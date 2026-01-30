@@ -1,6 +1,6 @@
 /* =========================================
    TRAVIAN WATCHMAN PRO - CONTENT STYLES
-   Version: 3.39 (Fixed: Zone Detection Z-Index)
+   Version: 3.47 (Shifted Hit Area 10px Right)
    ========================================= */
 
 /* -----------------------------------------
@@ -96,13 +96,17 @@
 #timer-list::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
 
 .alarm-item { 
-    contain: content; 
     margin: 5px 0; 
     border-bottom: 1px solid rgba(255,255,255,0.08); 
     padding: 5px 0; 
     display: flex; 
     flex-direction: column; 
-    overflow: hidden; 
+    overflow: visible !important; 
+    position: relative;
+}
+
+.alarm-item:hover {
+    z-index: 1000;
 }
 
 /* -----------------------------------------
@@ -117,7 +121,6 @@
 }
 
 /* LEFT HOVER ZONE (25%) */
-/* Z-Index increased to 16 to sit above the Trigger Text (15) */
 .pin-hover-zone {
     position: absolute;
     left: 0;
@@ -129,7 +132,6 @@
 }
 
 /* RIGHT HOVER ZONE (25%) */
-/* Z-Index increased to 16 to sit above the Trigger Text (15) */
 .right-hover-zone {
     position: absolute;
     right: 0;
@@ -141,7 +143,6 @@
 }
 
 /* PIN BUTTON (Left Side) */
-/* Z-Index 20 keeps it clickable above the zone */
 .watchman-pin {
     font-size: 13px;
     cursor: pointer;
@@ -160,7 +161,6 @@
 	margin-right: 1px;
 }
 
-/* Reveal Pin on LEFT Zone Hover */
 .pin-hover-zone:hover ~ .watchman-pin,
 .watchman-pin:hover {
     width: auto; 
@@ -199,6 +199,26 @@
     z-index: 15; 
 }
 
+/* MOVED 10px TO THE RIGHT 
+   Old: left: -20px, right: -5px
+   New: left: -10px, right: -15px
+*/
+.t::before {
+    content: '';
+    position: absolute;
+    top: -10px;
+    bottom: -10px;
+    left: -5px; 
+    right: -10px; 
+    z-index: 60;
+    cursor: help;
+}
+
+/* Ensure trigger stays above background elements */
+.trigger:hover {
+    z-index: 100 !important;
+}
+
 .name-container { 
     flex: 1; 
     margin-right: 6px; 
@@ -214,6 +234,10 @@
 .t { 
     color: #71d000; font-weight: bold; font-size: 13px; font-family: monospace; 
     flex-shrink: 0; margin-top: -1px; white-space: nowrap; margin-right: -5px;
+    
+    position: relative; 
+    z-index: 50; 
+    padding: 2px 5px; 
 }
 
 /* -----------------------------------------
@@ -225,7 +249,6 @@
     margin-left: 5px;
     flex-shrink: 0;
     position: relative;
-    /* Z-Index 30 ensures buttons are clickable above Right Zone (16) */
     z-index: 30; 
 }
 
@@ -242,7 +265,6 @@
     width: 0; opacity: 0; overflow: hidden; white-space: nowrap;
 }
 
-/* REVEAL EDIT BUTTON - ONLY ON RIGHT ZONE HOVER */
 .right-hover-zone:hover ~ .action-group .watchman-edit,
 .action-group:hover .watchman-edit {
     width: auto; 
@@ -296,3 +318,6 @@
 .baby-pink { color: #fa86c4 !important; text-shadow: 0 0 5px rgba(250, 134, 196, 0.4); } 
 .res-alert { color: #46f1fa !important; text-shadow: 0 0 4px rgba(252, 167, 48, 0.4); }
 .hero-gold { color: #ffcc00 !important; text-shadow: 0 0 4px rgba(252, 167, 48, 0.4); }
+.grain-green { color: #71d000 !important; text-shadow: 0 0 4px rgba(113, 208, 0, 0.4); }
+.culture-green { color: #228B22 !important; text-shadow: 0 0 4px rgba(34, 139, 34, 0.4); }
+.resource-orange { color: #FFA500 !important; text-shadow: 0 0 4px rgba(255, 165, 0, 0.4); }

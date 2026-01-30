@@ -1,6 +1,6 @@
 /**
  * TRAVIAN WATCHMAN PRO - CONTENT SCRIPT
- * Version: 3.46 (Updated: "Crop full in" Prefill Logic)
+ * Version: 3.72 (Fixed: Hero Timer Sanity Check)
  */
 
 // ==========================================
@@ -13,11 +13,16 @@ let currentAlarms = [];
 let suppressedAttacks = new Set(); 
 const uiRefs = new Map();
 
+let lastHeroStatusText = ""; 
+
 // Throttle Flag
 let isScanning = false;
 
 // Debounce counter for clearing attacks
 let noAttackConsecutiveScans = 0; 
+
+// Tooltip State
+let tooltipEl = null;
 
 // ==========================================
 // SERVER TAG GENERATION
@@ -50,43 +55,6 @@ const cleanText = (str) => str.replace(/\s+/g, ' ').trim();
 const cleanCoords = (str) => str.replace(/[^\d|−-]/g, '').replace('−', '-');
 const cleanNumber = (str) => parseInt(str.replace(/[^\d-]/g, ''), 10);
 
-// ==========================================
-// HOVER LISTENER FOR CROP TOOLTIP
-// ==========================================
-document.body.addEventListener('mouseover', (e) => {
-    const target = e.target.closest('#l4') || e.target.closest('.stockBar .crop'); 
-    
-    if (target) {
-        setTimeout(() => {
-            const tooltip = document.getElementById('travian_tooltip') || document.querySelector('.tip-contents');
-            if (!tooltip) return;
-
-            const text = tooltip.innerText;
-            const match = text.match(/Full in:\s*(\d+):(\d+):(\d+)/i);
-            
-            if (match) {
-                const h = parseInt(match[1], 10);
-                const m = parseInt(match[2], 10);
-                const s = parseInt(match[3], 10);
-                const ms = (h * 3600000) + (m * 60000) + (s * 1000);
-                
-                if (ms > 0 && ms < 7200000) { // < 2 Hours for Auto-Hover
-                    const vName = getActiveVillageName();
-                    const alarmName = `🌾 Granary Full | ${vName} ${serverTag}`;
-                    
-                    browser.runtime.sendMessage({ 
-                        type: "REFRESH_ALARMS", 
-                        buildings: [{ 
-                            name: alarmName, 
-                            delay: ms, 
-                            customType: 'resource' 
-                        }] 
-                    }).then(() => syncState(true));
-                }
-            }
-        }, 150);
-    }
-});
 
 // ==========================================
 // HELPERS
@@ -96,8 +64,9 @@ function parseSmartDuration(input) {
     if (!input) return null;
     let str = input.toString().trim();
     
+    // HH:MM:SS or HH.MM.SS
     if (str.includes(':') || str.includes('.')) {
-        let parts = str.replace('.', ':').split(':').map(n => parseInt(n, 10) || 0);
+        let parts = str.replace(/\./g, ':').split(':').map(n => parseInt(n, 10) || 0);
         if (parts.length === 3) return (parts[0] * 3600 * 1000) + (parts[1] * 60 * 1000) + (parts[2] * 1000);
         if (parts.length === 2) return (parts[0] * 60 * 1000) + (parts[1] * 1000);
     }
@@ -118,7 +87,6 @@ function formatDurationForPrompt(ms) {
     return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-// UPDATED: Reworked to prefill "Crop full in" on Overview
 function generateSmartBuildingName() {
     const possibleHeaders = [
         document.querySelector('.windowTitle'),
@@ -129,14 +97,16 @@ function generateSmartBuildingName() {
     const headerNode = possibleHeaders.find(el => el && el.innerText.trim().length > 0);
     let rawName = headerNode ? headerNode.innerText.trim() : "";
     
-    // Clean up typical header text
     rawName = rawName.replace(/[\t\n]/g, '').trim();
 
     if (!rawName) return "Reinforcements in";
 
-    // NEW LOGIC: Check for "Overview" (e.g. "Village overview")
     if (rawName.toLowerCase().includes('overview')) {
         return "Crop full in";
+    }
+	
+    else if (rawName.toLowerCase().includes('town hall')) {
+        return "Queue Party in";
     }
 
     const match = rawName.match(/^(.*?)\s(?:Level|Lvl|level)\s*(\d+)$/i);
@@ -247,6 +217,9 @@ function scan() {
         const found = [];
         let matchedBuildingIds = null; 
 
+        scanProduction(); 
+        scanNPCBuild();   
+
         try {
             const scanResult = scanBuildings(activeVillage);
             if (scanResult !== null) {
@@ -260,10 +233,9 @@ function scan() {
             if (heroStatuses && heroStatuses.length > 0) found.push(...heroStatuses); 
         } catch (e) { console.error("Hero Scan Error:", e); }
 
-        // KEEP ALIVE SCAN (Passive, ignores if > 2h)
         try {
-            const cropStatus = scanResources(activeVillage, false);
-            if (cropStatus.length > 0) found.push(...cropStatus);
+            const resStatus = scanResources();
+            if (resStatus.length > 0) found.push(...resStatus);
         } catch (e) { console.error("Resource Scan Error:", e); }
 
         try {
@@ -276,53 +248,268 @@ function scan() {
             if (sidebarAttacks.length > 0) found.push(...sidebarAttacks);
         } catch (e) { console.error("Sidebar Scan Error:", e); }
 
+        try {
+            const celebrations = scanCulturePoints();
+            if (celebrations.length > 0) found.push(...celebrations);
+        } catch (e) { console.error("CP Scan Error:", e); }
+
         if (matchedBuildingIds !== null) handleQueueCleanup(matchedBuildingIds, activeVillage);
         if (found.length > 0) browser.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: found });
         
     } catch (err) { console.error("Watchman Main Loop Error:", err); }
 }
 
-function scanResources(activeVillage, ignoreThreshold = false) {
-    if (!window.location.pathname.includes('dorf1.php')) return [];
+// ==========================================
+// NPC TRADE CALCULATOR (FORCED SINGLE LINE)
+// ==========================================
+
+function scanProduction() {
+    if (!window.location.pathname.includes('dorf1.php')) return;
     
-    const cropNode = document.getElementById('l4');
-    const granaryNode = document.getElementById('stockBarGranary') || document.querySelector('.stockBar .granary');
-    const prodTable = document.getElementById('production');
+    const table = document.getElementById('production');
+    if (!table) return;
     
-    if (!cropNode || !granaryNode || !prodTable) return [];
+    const rows = table.querySelectorAll('tbody tr');
+    let total = 0;
+    
+    rows.forEach(row => {
+        const numCell = row.querySelector('.num');
+        if (numCell) {
+           let val = parseInt(numCell.innerText.replace(/[^0-9-]/g, ''), 10);
+           if (!isNaN(val)) total += val;
+        }
+    });
+    
+    if (total > 0) {
+        localStorage.setItem('watchman_prod_total', total);
+    }
+}
 
-    const currentCrop = cleanNumber(cropNode.innerText);
-    let capacity = 0;
-    const capNode = granaryNode.querySelector('.capacity') || granaryNode.querySelector('.value') || document.querySelector('#stockBar .granary .capacity');
-    if (capNode) capacity = cleanNumber(capNode.innerText);
-    else capacity = cleanNumber(granaryNode.innerText);
+function scanNPCBuild() {
+    const costWrappers = document.querySelectorAll('.resourceWrapper, .contractCosts, .showCosts');
+    if (costWrappers.length === 0) return;
 
-    const prodRows = prodTable.querySelectorAll('tbody tr');
-    if (prodRows.length < 4) return [];
-    const cropRow = prodRows[prodRows.length - 1]; 
-    const prodNumNode = cropRow.querySelector('.num');
-    if (!prodNumNode) return [];
+    // Get current stock
+    const l1 = parseInt(document.getElementById('l1')?.innerText.replace(/\D/g,'') || '0');
+    const l2 = parseInt(document.getElementById('l2')?.innerText.replace(/\D/g,'') || '0');
+    const l3 = parseInt(document.getElementById('l3')?.innerText.replace(/\D/g,'') || '0');
+    const l4 = parseInt(document.getElementById('l4')?.innerText.replace(/\D/g,'') || '0');
+    const currentTotal = l1 + l2 + l3 + l4;
 
-    let prodText = cleanText(prodNumNode.innerText).replace('−', '-');
-    const productionPerHour = parseInt(prodText, 10);
+    const prodTotal = parseInt(localStorage.getItem('watchman_prod_total') || "0", 10);
 
-    if (isNaN(currentCrop) || isNaN(capacity) || isNaN(productionPerHour)) return [];
-    if (productionPerHour <= 0) return []; 
-    if (currentCrop >= capacity) return []; 
+    costWrappers.forEach(wrapper => {
+        if (wrapper.dataset.watchmanNpc) return;
 
-    const missingCrop = capacity - currentCrop;
-    const hoursToFill = missingCrop / productionPerHour;
-    const msToFill = Math.floor(hoursToFill * 3600 * 1000);
+        const c1 = getResourceValue(wrapper, 'r1');
+        const c2 = getResourceValue(wrapper, 'r2');
+        const c3 = getResourceValue(wrapper, 'r3');
+        const c4 = getResourceValue(wrapper, 'r4');
+        const costTotal = c1 + c2 + c3 + c4;
 
-    const alarmName = `🌾 Granary Full | ${activeVillage} ${serverTag}`;
+        if (costTotal === 0) return; 
 
-    // If ignoreThreshold is TRUE (Context Menu), allow up to 48h
-    // If ignoreThreshold is FALSE (Auto Scan), stricter 2h limit to avoid clutter
-    const limit = ignoreThreshold ? 172800000 : 7200000;
+        const canBuildDirectly = (l1 >= c1 && l2 >= c2 && l3 >= c3 && l4 >= c4);
+        
+        if (canBuildDirectly) {
+            wrapper.dataset.watchmanNpc = "true"; 
+            return; 
+        }
+        
+        let msg = "";
+        
+        if (currentTotal >= costTotal) {
+            msg = "NPC: Ready Now!";
+        } else {
+            if (prodTotal === 0) {
+                msg = "NPC: Visit 'Resources' tab to calc";
+            } else {
+                const missing = costTotal - currentTotal;
+                const hours = missing / prodTotal;
+                const seconds = Math.ceil(hours * 3600);
+                const now = new Date();
+                const doneTime = new Date(now.getTime() + seconds * 1000);
+                const timeStr = doneTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', hour12: false});
+                msg = `NPC: ${timeStr}`;
+            }
+        }
 
-    if (msToFill > limit) return [];
+        let textContainer = wrapper.nextElementSibling;
+        
+        while (textContainer && (textContainer.tagName === 'INPUT' || textContainer.classList.contains('clear'))) {
+            textContainer = textContainer.nextElementSibling;
+        }
 
-    return [{ name: alarmName, delay: msToFill, customType: 'resource' }];
+        const span = document.createElement('span');
+        span.style.cssText = "font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 12px; color: #777777; font-weight: bold; margin-left: 20px; white-space: nowrap;";
+        span.innerText = `${msg}`;
+
+        if (textContainer && (textContainer.classList.contains('upgradeBlocked') || textContainer.innerText.includes(':'))) {
+             const innerError = textContainer.querySelector('.errorMessage');
+             const targetNode = innerError || textContainer;
+             targetNode.style.whiteSpace = "nowrap"; 
+             targetNode.appendChild(span);
+        } else {
+             const div = document.createElement('div');
+             div.style.cssText = "font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 11px; color: #d3d3d3; font-weight: normal; margin-top: 4px; margin-bottom: -10px;";
+             div.innerText = msg;
+             wrapper.insertAdjacentElement('afterend', div);
+        }
+        
+        wrapper.dataset.watchmanNpc = "true";
+    });
+}
+
+function getResourceValue(wrapper, typePrefix) {
+    const icon = wrapper.querySelector(`.${typePrefix}, .${typePrefix}Big`);
+    if (!icon) return 0;
+    
+    let valueSpan = null;
+    if (icon.parentElement) {
+        valueSpan = icon.parentElement.querySelector('.value');
+    }
+    
+    if (valueSpan) {
+        return parseInt(valueSpan.innerText.replace(/\D/g, '') || "0");
+    }
+    return 0;
+}
+
+// ==========================================
+// SCANNERS
+// ==========================================
+
+function scanResources() {
+    const isResPage = window.location.href.includes('/village/statistics/resources') 
+                   || (window.location.href.includes('dorf3.php') && (window.location.search.includes('s=0') || !window.location.search.includes('s=')));
+    
+    if (!isResPage) return [];
+
+    let newAlarms = [];
+
+    const warehouseTable = document.getElementById('warehouse');
+    if (warehouseTable) {
+        const rows = warehouseTable.querySelectorAll('tbody tr');
+        rows.forEach(row => {
+            const cells = row.querySelectorAll('td');
+            if (cells.length < 7) return; 
+
+            let vName = "Village";
+            const vilCell = row.querySelector('.vil') || cells[0];
+            if (vilCell) vName = cleanText(vilCell.innerText);
+
+            const checks = [
+                { idx: 4, name: "Warehouse", icon: "📦" },
+                { idx: 6, name: "Granary", icon: "🌾" }
+            ];
+
+            checks.forEach(check => {
+                const cell = cells[check.idx];
+                if (!cell) return;
+
+                let delay = 0;
+                const timerSpan = cell.querySelector('.timer');
+                
+                if (timerSpan) {
+                    delay = ((timerSpan.getAttribute('value') | 0) * 1000);
+                } else {
+                    const text = cell.innerText.trim();
+                    if (/\d+:\d+:\d+/.test(text)) delay = parseSmartDuration(text);
+                }
+
+                if (delay > 0 && delay < 7200000) {
+                    newAlarms.push({ 
+                        name: `${check.icon} ${check.name} Full in | ${vName} ${serverTag}`, 
+                        delay: delay 
+                    });
+                }
+            });
+        });
+        return newAlarms; 
+    }
+
+    const table = document.getElementById('overview') || document.getElementById('resources') || document.querySelector('#content table');
+    if (!table) return [];
+
+    const rows = table.querySelectorAll('tbody tr');
+    rows.forEach(row => {
+        let vName = "Village";
+        const vilCell = row.querySelector('.vil') || row.querySelector('td:first-child');
+        if (vilCell) vName = cleanText(vilCell.innerText);
+
+        const resTypes = [
+            { id: 'wood', icon: '🪵', name: 'Wood', selectors: ['.lum', '.r1', 'td:nth-child(2)'] },
+            { id: 'clay', icon: '🧱', name: 'Clay', selectors: ['.clay', '.r2', 'td:nth-child(3)'] },
+            { id: 'iron', icon: '🔩', name: 'Iron', selectors: ['.iron', '.r3', 'td:nth-child(4)'] },
+            { id: 'crop', icon: '🌾', name: 'Crop', selectors: ['.crop', '.r4', 'td:nth-child(5)'] }
+        ];
+
+        resTypes.forEach(type => {
+            let cell = row.querySelector(type.selectors[0]);
+            if (!cell) cell = row.querySelector(type.selectors[1]);
+            
+            if (!cell && !row.querySelector('.lum')) { 
+                 cell = row.querySelector(type.selectors[2]);
+            }
+
+            if (cell) {
+                let delay = 0;
+                const timerSpan = cell.querySelector('.timer');
+                if (timerSpan) {
+                    delay = ((timerSpan.getAttribute('value') | 0) * 1000);
+                } else {
+                    const text = cell.innerText.trim();
+                    if (/\d+:\d+:\d+/.test(text)) delay = parseSmartDuration(text);
+                }
+
+                if (delay > 0 && delay < 7200000) { 
+                    const alarmName = `${type.icon} ${type.name} Full in | ${vName} ${serverTag}`;
+                    newAlarms.push({ name: alarmName, delay: delay });
+                }
+            }
+        });
+    });
+
+    return newAlarms;
+}
+
+function scanCulturePoints() {
+    const isCpPage = window.location.href.includes('/village/statistics/culturepoints') 
+                  || (window.location.href.includes('dorf3.php') && window.location.search.includes('s=2'));
+    if (!isCpPage) return [];
+
+    const table = document.getElementById('culture_points');
+    if (!table) return [];
+
+    const newAlarms = [];
+    const rows = table.querySelectorAll('tbody tr');
+
+    rows.forEach(row => {
+        const vilNode = row.querySelector('.vil');
+        const celNode = row.querySelector('.cel');
+
+        if (!vilNode || !celNode) return;
+
+        const vName = cleanText(vilNode.innerText);
+        let delay = 0;
+        
+        const timerSpan = celNode.querySelector('.timer');
+        if (timerSpan) {
+            delay = ((timerSpan.getAttribute('value') | 0) * 1000); 
+        } else {
+            const text = celNode.innerText.trim();
+            if (text && /\d/.test(text)) {
+                delay = parseSmartDuration(text);
+            }
+        }
+
+        if (delay > 0) {
+            const alarmName = `🎉 Celebrations Ends In | ${vName} ${serverTag}`;
+            newAlarms.push({ name: alarmName, delay: delay });
+        }
+    });
+    
+    return newAlarms;
 }
 
 function scanSidebarAttacks() {
@@ -465,7 +652,10 @@ function scanBuildings(activeVillage) {
 function handleQueueCleanup(matchedIds, activeVillage) {
     const now = Date.now();
     currentAlarms.forEach(a => {
-        if (a.name.includes('⚠️') || a.name.includes('⚔️') || a.name.includes('⭐') || a.name.includes('🌾')) return;
+        if (a.name.includes('⚠️') || a.name.includes('⚔️') || a.name.includes('⭐') || a.name.includes('🌾') || a.name.includes('🎭') || a.name.includes('📦')) return;
+        
+        if (a.name.includes('🪵') || a.name.includes('🧱') || a.name.includes('🔩')) return;
+
         const vTag = `(${activeVillage})`;
         if (!a.name.includes(vTag) || !a.name.includes(serverTag)) return;
         if (matchedIds.has(a.id || a.name)) return;
@@ -481,6 +671,14 @@ function scanHero(activeVillage, villageMap) {
 
     const foundHeroes = [];
 
+    const heroBox = document.querySelector('#sidebarBoxHero') || document.querySelector('.heroStatus');
+    const heroTextNode = heroBox ? heroBox.querySelector('.text') : null;
+    const currentHeroText = heroTextNode ? heroTextNode.innerText.trim() : "";
+
+    if (currentHeroText && currentHeroText !== lastHeroStatusText) {
+        lastHeroStatusText = currentHeroText;
+    }
+
     heroTimers.forEach(heroTimer => {
         const parent = heroTimer.closest('.heroStatus, #sidebarBoxHero, .tippy-content, #travian_tooltip');
         if (!parent) return;
@@ -488,11 +686,25 @@ function scanHero(activeVillage, villageMap) {
         const rawStatus = parent.querySelector('.text')?.innerText || "";
         const rawStatusLower = rawStatus.toLowerCase();
         
+        // --- FIX: Strict Context Check for Tooltips ---
+        const isTooltip = parent.classList.contains('tippy-content') || parent.id === 'travian_tooltip';
+        if (isTooltip) {
+             // Only process tooltip if it explicitly looks like a hero status
+             const heroKeywords = ['hero', 'adventure', 'oasis', 'reinforc', 'return', 'reviv', 'dead', 'status'];
+             const hasKeyword = heroKeywords.some(k => rawStatusLower.includes(k));
+             const hasCoords = /\([−-]?\d+[|/][−-]?\d+\)/.test(rawStatus);
+             
+             if (!hasKeyword && !hasCoords) return;
+        }
+        
         const delayValue = ((heroTimer.getAttribute('value') | 0) * 1000) + 2000;
+        
+        // --- FIX: Sanity Check ---
+        // Ignore alarms > 100 hours (360,000,000 ms) to prevent bugged timestamps
+        if (delayValue <= 0 || delayValue > 360000000) return;
+
         const scheduledTime = Date.now() + delayValue;
         
-        if (delayValue <= 0) return;
-
         const coordMatch = rawStatus.match(/\([−-]?\d+[|/][−-]?\d+\)/);
         let matchedVillageName = "";
         if (coordMatch) {
@@ -687,6 +899,47 @@ function rebuildUI() {
     }
 }
 
+// --- JS FLOATING TOOLTIP SETUP ---
+function createGlobalTooltip() {
+    if (document.getElementById('watchman-float-tooltip')) return;
+    const tt = document.createElement('div');
+    tt.id = 'watchman-float-tooltip';
+    tt.style.position = 'fixed';
+    tt.style.background = 'rgba(10, 10, 10, 0.98)';
+    tt.style.color = '#4ade80';
+    tt.style.padding = '4px 8px';
+    tt.style.borderRadius = '4px';
+    tt.style.fontSize = '11px';
+    tt.style.zIndex = '10000000'; // Higher than everything
+    tt.style.pointerEvents = 'none';
+    tt.style.border = '1px solid #444';
+    tt.style.boxShadow = '0 4px 10px rgba(0,0,0,0.5)';
+    tt.style.display = 'none';
+    tt.style.whiteSpace = 'nowrap';
+    document.body.appendChild(tt);
+    tooltipEl = tt;
+}
+
+function showTooltip(e, text) {
+    if (!tooltipEl) createGlobalTooltip();
+    tooltipEl.innerText = text;
+    tooltipEl.style.display = 'block';
+    moveTooltip(e);
+}
+
+function moveTooltip(e) {
+    if (!tooltipEl) return;
+    // Position: Bottom of tooltip is 15px above the mouse
+    const x = e.clientX - tooltipEl.offsetWidth - 10; 
+    const y = e.clientY - tooltipEl.offsetHeight - 15; 
+    tooltipEl.style.left = `${x}px`;
+    tooltipEl.style.top = `${y}px`;
+}
+
+function hideTooltip() {
+    if (tooltipEl) tooltipEl.style.display = 'none';
+}
+
 function createAlarmNode(a, uniqueId) {
     const isCustom = a.name.startsWith('⭐');
     let extraClass = "";
@@ -694,6 +947,8 @@ function createAlarmNode(a, uniqueId) {
     else if (a.name.includes('⚔️')) extraClass = "hero-gold";
     else if (a.name.includes('⚠️')) extraClass = "res-alert";
     else if (a.name.includes('🌾')) extraClass = "grain-green"; 
+    else if (a.name.includes('🎉')) extraClass = "culture-green"; 
+    else if (a.name.includes('🪵') || a.name.includes('🧱') || a.name.includes('🔩') || a.name.includes('📦')) extraClass = "resource-orange"; 
     
     const pinnedClass = a.isPinned ? "is-pinned-row" : "";
     const pinActive = a.isPinned ? "active-pin" : "";
@@ -777,6 +1032,23 @@ function setupAlarmListeners(node, a, uniqueId) {
         };
     }
     
+    // --- TIMER TOOLTIP LISTENERS (New) ---
+    const timerNode = node.querySelector('.t');
+    if (timerNode) {
+        timerNode.addEventListener('mouseenter', (e) => {
+            if (timerNode.dataset.finishTime) {
+                showTooltip(e, timerNode.dataset.finishTime);
+            }
+        });
+        timerNode.addEventListener('mousemove', (e) => {
+            moveTooltip(e);
+        });
+        timerNode.addEventListener('mouseleave', () => {
+            hideTooltip();
+        });
+    }
+    // --------------------------------------
+
     const handleTriggerClick = () => {
         if (node.querySelector('.inline-editor')) return;
         const now = Date.now();
@@ -819,6 +1091,16 @@ function tick() {
         if (!ref) return;
         const node = listContainer.querySelector(`[data-uid="${uniqueId}"]`);
         if (node && node.querySelector('.inline-editor')) return;
+        
+        // --- Store Time in Dataset for JS Tooltip (24H Format) ---
+        const fDate = new Date(a.scheduledTime);
+        const fTime = fDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+        const titleText = `Finish: ${fTime}`;
+        if (ref.timeNode.dataset.finishTime !== titleText) {
+            ref.timeNode.dataset.finishTime = titleText;
+        }
+        // -------------------------------------------
+
         const s = Math.max(0, ((a.scheduledTime - now) / 1000) | 0);
         let newText = "";
         const isSilenced = silencedAlarms.has(uniqueId);
@@ -832,7 +1114,7 @@ function tick() {
                     ref.nameNode.classList.remove('flashing-alarm'); 
                 }
             } else { 
-                ref.nameNode.classList.remove('hero-gold', 'baby-pink', 'lean-purple', 'res-alert', 'grain-green');
+                ref.nameNode.classList.remove('hero-gold', 'baby-pink', 'lean-purple', 'res-alert', 'grain-green', 'culture-green', 'resource-orange');
                 if (ref.timeNode.style.color !== "rgb(255, 68, 68)") {
                     ref.timeNode.style.color = "#ff4444"; 
                     ref.timeNode.classList.add('flashing-alarm'); 
@@ -931,9 +1213,7 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // NEW: Check for Village Overview Header ("Village overview" or similar localized text in dorf1.php)
         let prefilled = generateSmartBuildingName();
         
-        // If "Crop full in" is detected (via header check), or explicitly on dorf1.php
         if (prefilled === "Crop full in" || window.location.pathname.includes('dorf1.php')) {
-             // Pass 'true' to ignore the < 2h threshold for manual triggers
              const cropAlarms = scanResources(getActiveVillageName(), true);
              
              if (cropAlarms && cropAlarms.length > 0) {
