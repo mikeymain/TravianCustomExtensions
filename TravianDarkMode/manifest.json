@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Travian Legends Night Mode",
+  "version": "1.7",
+  "description": "Always night time.",
+  "icons": {
+    "48": "icon.png",
+    "96": "icon.png"
+  },
+  "permissions": ["storage", "scripting"],
+  "host_permissions": ["*://*.travian.com/*"],
+  "action": {
+    "default_icon": "icon.png",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.travian.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
