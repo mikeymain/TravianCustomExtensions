@@ -1359,7 +1359,7 @@ function startLoops() {
     // Wait 3 seconds before allowing hero scans to ensure alarms are loaded
     setTimeout(() => {
         heroScanReady = true;
-    }, 3000); // <--- CHANGE THIS NUMBER
+    }, 500); // <--- CHANGE THIS NUMBER
     
     scan();
 }
