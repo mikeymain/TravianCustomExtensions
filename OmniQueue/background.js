@@ -1,6 +1,6 @@
 /**
  * TRAVIAN WATCHMAN PRO - BACKGROUND SCRIPT
- * Version: 3.41
+ * Version: 3.42 (Robust Persistence)
  */
 
 let alarms = [];
@@ -50,9 +50,25 @@ function initAudio() {
     }
 }
 
-// Load State
+// Load State with Merge Strategy
 browser.storage.local.get(['watchmanAlarms', 'watchmanSoundMode']).then(res => {
-    if (res.watchmanAlarms) alarms = res.watchmanAlarms.map(a => ({ ...a, id: a.id || generateId(), isPinned: a.isPinned || false }));
+    // 1. Get saved alarms
+    const savedAlarms = (res.watchmanAlarms || []).map(a => ({ ...a, id: a.id || generateId(), isPinned: a.isPinned || false }));
+    
+    // 2. Merge with any alarms currently in memory (rare race condition handling)
+    const combined = [...savedAlarms, ...alarms];
+    
+    // 3. Deduplicate based on ID or Name
+    const uniqueMap = new Map();
+    combined.forEach(item => {
+        const key = item.id || item.name;
+        if (!uniqueMap.has(key)) {
+            uniqueMap.set(key, item);
+        }
+    });
+    
+    alarms = Array.from(uniqueMap.values());
+
     if (res.watchmanSoundMode) soundMode = res.watchmanSoundMode;
 });
 
@@ -147,9 +163,6 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case "DELETE_ALARM":
             const target = alarms.find(a => a.id === msg.id || a.name === msg.name);
             
-            // --- AUTO-CLEAR LOGIC ---
-            // If the user manually clicks "Delete", we ignore future attacks on this village (standard suppression).
-            // If the script sends 'autoClear: true' (because the attack ended naturally), we DO NOT suppress it.
             if (target && target.customType === 'attack' && !msg.autoClear) {
                 ignoredAttacks.add(target.name);
             }

@@ -1,7 +1,10 @@
 /**
  * TRAVIAN WATCHMAN PRO - CONTENT SCRIPT
- * Version: 3.72 (Fixed: Hero Timer Sanity Check)
+ * Version: 3.96 (Fixed: Added display: inline-block)
  */
+
+// Universal API
+const api = (typeof browser !== 'undefined') ? browser : chrome;
 
 // ==========================================
 // CONFIGURATION & STATE
@@ -15,8 +18,9 @@ const uiRefs = new Map();
 
 let lastHeroStatusText = ""; 
 
-// Throttle Flag
+// Throttle Flags
 let isScanning = false;
+let heroScanReady = false; 
 
 // Debounce counter for clearing attacks
 let noAttackConsecutiveScans = 0; 
@@ -64,7 +68,6 @@ function parseSmartDuration(input) {
     if (!input) return null;
     let str = input.toString().trim();
     
-    // HH:MM:SS or HH.MM.SS
     if (str.includes(':') || str.includes('.')) {
         let parts = str.replace(/\./g, ':').split(':').map(n => parseInt(n, 10) || 0);
         if (parts.length === 3) return (parts[0] * 3600 * 1000) + (parts[1] * 60 * 1000) + (parts[2] * 1000);
@@ -191,7 +194,7 @@ function getStyledDisplayName(rawName, isRecurring) {
 
     displayName = displayName.replace(serverTag, '').trim(); 
     displayName = displayName.replace('⚠️', '<span class="danger-icon">⚠️</span>');
-    if (isRecurring) displayName += `<span class="recurring-indicator" title="Recurring Alarm">↺</span>`; 
+    if (isRecurring) displayName += ` <span class="recurring-indicator" title="Recurring Alarm">↺</span>`; 
     
     return displayName;
 }
@@ -254,16 +257,16 @@ function scan() {
         } catch (e) { console.error("CP Scan Error:", e); }
 
         if (matchedBuildingIds !== null) handleQueueCleanup(matchedBuildingIds, activeVillage);
-        if (found.length > 0) browser.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: found });
+        if (found.length > 0) api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: found });
         
     } catch (err) { console.error("Watchman Main Loop Error:", err); }
 }
 
 // ==========================================
-// NPC TRADE CALCULATOR (FORCED SINGLE LINE)
+// NPC TRADE CALCULATOR
 // ==========================================
 
-function scanProduction() {
+function scanProduction(activeVillage) {
     if (!window.location.pathname.includes('dorf1.php')) return;
     
     const table = document.getElementById('production');
@@ -271,25 +274,37 @@ function scanProduction() {
     
     const rows = table.querySelectorAll('tbody tr');
     let total = 0;
-    
+    const prodMap = { w: 0, c: 0, i: 0, cr: 0 };
+
     rows.forEach(row => {
         const numCell = row.querySelector('.num');
         if (numCell) {
-           let val = parseInt(numCell.innerText.replace(/[^0-9-]/g, ''), 10);
-           if (!isNaN(val)) total += val;
+           const val = parseInt(numCell.innerText.replace(/[^0-9-]/g, ''), 10);
+           if (!isNaN(val)) {
+               total += val;
+               if (row.querySelector('.r1') || row.querySelector('.wood')) prodMap.w = val;
+               else if (row.querySelector('.r2') || row.querySelector('.clay')) prodMap.c = val;
+               else if (row.querySelector('.r3') || row.querySelector('.iron')) prodMap.i = val;
+               else if (row.querySelector('.r4') || row.querySelector('.crop')) prodMap.cr = val;
+           }
         }
     });
-    
+
     if (total > 0) {
         localStorage.setItem('watchman_prod_total', total);
+        if (activeVillage) {
+            localStorage.setItem('watchman_prod_map_' + activeVillage, JSON.stringify(prodMap));
+        }
     }
 }
 
 function scanNPCBuild() {
+    const url = window.location.href.toLowerCase();
+    if (url.includes('report') || url.includes('berichte.php')) return;
+
     const costWrappers = document.querySelectorAll('.resourceWrapper, .contractCosts, .showCosts');
     if (costWrappers.length === 0) return;
 
-    // Get current stock
     const l1 = parseInt(document.getElementById('l1')?.innerText.replace(/\D/g,'') || '0');
     const l2 = parseInt(document.getElementById('l2')?.innerText.replace(/\D/g,'') || '0');
     const l3 = parseInt(document.getElementById('l3')?.innerText.replace(/\D/g,'') || '0');
@@ -301,6 +316,7 @@ function scanNPCBuild() {
     costWrappers.forEach(wrapper => {
         if (wrapper.dataset.watchmanNpc) return;
 
+        // 1. SKIP IF READY
         const c1 = getResourceValue(wrapper, 'r1');
         const c2 = getResourceValue(wrapper, 'r2');
         const c3 = getResourceValue(wrapper, 'r3');
@@ -308,52 +324,87 @@ function scanNPCBuild() {
         const costTotal = c1 + c2 + c3 + c4;
 
         if (costTotal === 0) return; 
-
-        const canBuildDirectly = (l1 >= c1 && l2 >= c2 && l3 >= c3 && l4 >= c4);
-        
-        if (canBuildDirectly) {
+        if (currentTotal >= costTotal) {
             wrapper.dataset.watchmanNpc = "true"; 
             return; 
         }
-        
-        let msg = "";
-        
-        if (currentTotal >= costTotal) {
-            msg = "NPC: Ready Now!";
-        } else {
-            if (prodTotal === 0) {
-                msg = "NPC: Visit 'Resources' tab to calc";
-            } else {
-                const missing = costTotal - currentTotal;
-                const hours = missing / prodTotal;
-                const seconds = Math.ceil(hours * 3600);
-                const now = new Date();
-                const doneTime = new Date(now.getTime() + seconds * 1000);
-                const timeStr = doneTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', hour12: false});
-                msg = `NPC: ${timeStr}`;
+
+        // 2. FIND PLACEMENT
+        let sibling = wrapper.nextElementSibling;
+        while (sibling && (sibling.tagName === 'INPUT' || sibling.classList.contains('clear'))) {
+            sibling = sibling.nextElementSibling;
+        }
+
+        let durationNode = null;
+        let infoNode = null;
+
+        if (sibling && (sibling.classList.contains('duration') || sibling.querySelector('.clock') || sibling.querySelector('img[class*="clock"]'))) {
+            durationNode = sibling;
+            sibling = sibling.nextElementSibling;
+            while (sibling && (sibling.tagName === 'INPUT' || sibling.classList.contains('clear'))) {
+                sibling = sibling.nextElementSibling;
             }
         }
 
-        let textContainer = wrapper.nextElementSibling;
-        
-        while (textContainer && (textContainer.tagName === 'INPUT' || textContainer.classList.contains('clear'))) {
-            textContainer = textContainer.nextElementSibling;
+        if (sibling) {
+            if (sibling.classList.contains('errorMessage') || sibling.classList.contains('infoMessage')) {
+                infoNode = sibling;
+            } else if (sibling.querySelector) {
+                infoNode = sibling.querySelector('.errorMessage, .infoMessage');
+            }
         }
 
-        const span = document.createElement('span');
-        span.style.cssText = "font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 12px; color: #777777; font-weight: bold; margin-left: 20px; white-space: nowrap;";
-        span.innerText = `${msg}`;
-
-        if (textContainer && (textContainer.classList.contains('upgradeBlocked') || textContainer.innerText.includes(':'))) {
-             const innerError = textContainer.querySelector('.errorMessage');
-             const targetNode = innerError || textContainer;
-             targetNode.style.whiteSpace = "nowrap"; 
-             targetNode.appendChild(span);
+        // 3. CALCULATE MESSAGE
+        let msg = "";
+        
+        if (prodTotal === 0) {
+            msg = "NPC: Visit 'Resources' tab";
         } else {
-             const div = document.createElement('div');
-             div.style.cssText = "font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 11px; color: #d3d3d3; font-weight: normal; margin-top: 4px; margin-bottom: -10px;";
-             div.innerText = msg;
-             wrapper.insertAdjacentElement('afterend', div);
+            const missing = costTotal - currentTotal;
+            const hours = missing / prodTotal;
+            const seconds = Math.ceil(hours * 3600);
+            const now = new Date();
+            const doneTime = new Date(now.getTime() + seconds * 1000);
+            const timeStr = doneTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', hour12: false});
+            msg = `NPC: ${timeStr}`;
+        }
+
+        if (!msg) return;
+
+        // 4. INJECT INLINE SPAN (WITH display: inline-block)
+        if (infoNode) {
+            const span = document.createElement('span');
+            // Added display: inline-block; as requested
+            span.style.cssText = "display: inline-block; font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 12px; color: #777777; font-weight: bold; margin-left: 8px; white-space: nowrap;";
+            span.innerText = `${msg}`;
+
+            let inserted = false;
+            // Iterate children to find the Text Node containing "Enough resources"
+            for (let i = 0; i < infoNode.childNodes.length; i++) {
+                const node = infoNode.childNodes[i];
+                if (node.nodeType === 3 && node.textContent.includes("Enough resources")) {
+                    infoNode.insertBefore(span, node.nextSibling);
+                    inserted = true;
+                    break;
+                }
+            }
+
+            if (!inserted) {
+                const br = infoNode.querySelector('br');
+                if (br) infoNode.insertBefore(span, br);
+                else infoNode.appendChild(span);
+            }
+
+        } else {
+            // FALLBACK DIV
+            const div = document.createElement('div');
+            div.style.cssText = "font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 11px; color: #d3d3d3; font-weight: normal; margin-top: 4px; margin-bottom: -10px;";
+            div.innerText = msg;
+            
+            const target = durationNode || wrapper;
+            if (target && target.parentNode) {
+                target.parentNode.insertBefore(div, target.nextSibling);
+            }
         }
         
         wrapper.dataset.watchmanNpc = "true";
@@ -382,10 +433,33 @@ function getResourceValue(wrapper, typePrefix) {
 function scanResources() {
     const isResPage = window.location.href.includes('/village/statistics/resources') 
                    || (window.location.href.includes('dorf3.php') && (window.location.search.includes('s=0') || !window.location.search.includes('s=')));
-    
     if (!isResPage) return [];
 
     let newAlarms = [];
+    const scannedVillages = new Set(); 
+
+    const processResourceRow = (vName, cell, icon, name) => {
+        if (!cell) return;
+        let delay = 0;
+        const timerSpan = cell.querySelector('.timer');
+        if (timerSpan) {
+            delay = ((timerSpan.getAttribute('value') | 0) * 1000);
+        } else {
+            const text = cell.innerText.trim();
+            if (/\d+:\d+:\d+/.test(text)) delay = parseSmartDuration(text);
+        }
+
+        if (delay > 0 && delay < 7200000) { 
+            const alarmName = `${icon} ${name} Full in | ${vName} ${serverTag}`;
+            const newScheduledTime = Date.now() + delay;
+            currentAlarms.forEach(a => {
+                if (a.name === alarmName && Math.abs(a.scheduledTime - newScheduledTime) > 10000) {
+                     api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name });
+                }
+            });
+            newAlarms.push({ name: alarmName, delay: delay });
+        }
+    };
 
     const warehouseTable = document.getElementById('warehouse');
     if (warehouseTable) {
@@ -397,34 +471,55 @@ function scanResources() {
             let vName = "Village";
             const vilCell = row.querySelector('.vil') || cells[0];
             if (vilCell) vName = cleanText(vilCell.innerText);
+            scannedVillages.add(vName);
 
-            const checks = [
-                { idx: 4, name: "Warehouse", icon: "📦" },
-                { idx: 6, name: "Granary", icon: "🌾" }
-            ];
+            const whCell = cells[4];
+            if (whCell) {
+                const getVal = (i) => parseInt(cells[i]?.innerText.replace(/[^\d]/g, '') || "0", 10);
+                const wood = getVal(1);
+                const clay = getVal(2);
+                const iron = getVal(3);
+                
+                const prodData = localStorage.getItem('watchman_prod_map_' + vName);
+                let pW = 0, pC = 0, pI = 0;
+                let useProd = false;
 
-            checks.forEach(check => {
-                const cell = cells[check.idx];
-                if (!cell) return;
+                if (prodData) {
+                    try {
+                        const parsed = JSON.parse(prodData);
+                        pW = parsed.w; pC = parsed.c; pI = parsed.i;
+                        useProd = true;
+                    } catch(e) {}
+                }
 
                 let delay = 0;
-                const timerSpan = cell.querySelector('.timer');
-                
-                if (timerSpan) {
-                    delay = ((timerSpan.getAttribute('value') | 0) * 1000);
-                } else {
-                    const text = cell.innerText.trim();
-                    if (/\d+:\d+:\d+/.test(text)) delay = parseSmartDuration(text);
-                }
+                const timerSpan = whCell.querySelector('.timer');
+                if (timerSpan) delay = ((timerSpan.getAttribute('value') | 0) * 1000);
+                else { const text = whCell.innerText.trim(); if (/\d+:\d+:\d+/.test(text)) delay = parseSmartDuration(text); }
 
-                if (delay > 0 && delay < 7200000) {
-                    newAlarms.push({ 
-                        name: `${check.icon} ${check.name} Full in | ${vName} ${serverTag}`, 
-                        delay: delay 
-                    });
+                let finalName = "Warehouse";
+                let finalIcon = "📦";
+
+                if (delay > 0) {
+                    let projW = wood, projC = clay, projI = iron;
+                    if (useProd) {
+                        const hours = delay / 3600000;
+                        projW += (pW * hours);
+                        projC += (pC * hours);
+                        projI += (pI * hours);
+                    }
+                    const maxVal = Math.max(projW, projC, projI);
+                    if (maxVal > 0) {
+                        if (maxVal === projW) { finalName = "Wood"; finalIcon = "🪵"; }
+                        else if (maxVal === projC) { finalName = "Clay"; finalIcon = "🧱"; }
+                        else { finalName = "Iron"; finalIcon = "🔩"; }
+                    }
+                    processResourceRow(vName, whCell, finalIcon, finalName);
                 }
-            });
+            }
+            processResourceRow(vName, cells[6], "🌾", "Granary");
         });
+        performResourceCleanup(scannedVillages, newAlarms);
         return newAlarms; 
     }
 
@@ -436,6 +531,7 @@ function scanResources() {
         let vName = "Village";
         const vilCell = row.querySelector('.vil') || row.querySelector('td:first-child');
         if (vilCell) vName = cleanText(vilCell.innerText);
+        scannedVillages.add(vName);
 
         const resTypes = [
             { id: 'wood', icon: '🪵', name: 'Wood', selectors: ['.lum', '.r1', 'td:nth-child(2)'] },
@@ -447,30 +543,31 @@ function scanResources() {
         resTypes.forEach(type => {
             let cell = row.querySelector(type.selectors[0]);
             if (!cell) cell = row.querySelector(type.selectors[1]);
-            
-            if (!cell && !row.querySelector('.lum')) { 
-                 cell = row.querySelector(type.selectors[2]);
-            }
-
-            if (cell) {
-                let delay = 0;
-                const timerSpan = cell.querySelector('.timer');
-                if (timerSpan) {
-                    delay = ((timerSpan.getAttribute('value') | 0) * 1000);
-                } else {
-                    const text = cell.innerText.trim();
-                    if (/\d+:\d+:\d+/.test(text)) delay = parseSmartDuration(text);
-                }
-
-                if (delay > 0 && delay < 7200000) { 
-                    const alarmName = `${type.icon} ${type.name} Full in | ${vName} ${serverTag}`;
-                    newAlarms.push({ name: alarmName, delay: delay });
-                }
-            }
+            if (!cell && !row.querySelector('.lum')) cell = row.querySelector(type.selectors[2]);
+            if (cell) processResourceRow(vName, cell, type.icon, type.name);
         });
     });
 
+    performResourceCleanup(scannedVillages, newAlarms);
     return newAlarms;
+}
+
+function performResourceCleanup(scannedVillages, newAlarms) {
+    const newAlarmNames = new Set(newAlarms.map(a => a.name));
+    currentAlarms.forEach(a => {
+        if (!a.name.includes("Full in")) return;
+        let belongsToScanned = false;
+        for (const v of scannedVillages) {
+             const marker = `| ${v} ${serverTag}`; 
+             if (a.name.includes(marker)) {
+                 belongsToScanned = true;
+                 break;
+             }
+        }
+        if (belongsToScanned && !newAlarmNames.has(a.name)) {
+             api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name });
+        }
+    });
 }
 
 function scanCulturePoints() {
@@ -487,7 +584,6 @@ function scanCulturePoints() {
     rows.forEach(row => {
         const vilNode = row.querySelector('.vil');
         const celNode = row.querySelector('.cel');
-
         if (!vilNode || !celNode) return;
 
         const vName = cleanText(vilNode.innerText);
@@ -505,10 +601,15 @@ function scanCulturePoints() {
 
         if (delay > 0) {
             const alarmName = `🎉 Celebrations Ends In | ${vName} ${serverTag}`;
+            const newScheduledTime = Date.now() + delay;
+            currentAlarms.forEach(a => {
+                if (a.name === alarmName && Math.abs(a.scheduledTime - newScheduledTime) > 10000) {
+                     api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name });
+                }
+            });
             newAlarms.push({ name: alarmName, delay: delay });
         }
     });
-    
     return newAlarms;
 }
 
@@ -533,7 +634,7 @@ function scanSidebarAttacks() {
     currentAlarms.forEach(a => {
         if (a.customType === 'attack' && a.name.includes(serverTag)) {
             if (!currentDetectedNames.has(a.name)) {
-                browser.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name, autoClear: true });
+                api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name, autoClear: true });
             }
         }
     });
@@ -552,12 +653,11 @@ function scanSidebarAttacks() {
         if (noAttackConsecutiveScans === 20) {
              currentAlarms.forEach(a => {
                 if (a.name.startsWith('⚠️ ATTACK:') && a.name.includes(serverTag)) {
-                    browser.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name, autoClear: true });
+                    api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name, autoClear: true });
                 }
             });
         }
     }
-
     return foundNewAttacks;
 }
 
@@ -639,7 +739,7 @@ function scanBuildings(activeVillage) {
             usedAlarmIds.add(uid);
             if (bestMatch.name !== pb.name) {
                 bestMatch.name = pb.name; 
-                browser.runtime.sendMessage({ type: "EDIT_ALARM", id: bestMatch.id, newName: pb.name });
+                api.runtime.sendMessage({ type: "EDIT_ALARM", id: bestMatch.id, newName: pb.name });
             }
         } else {
             newAlarms.push({ name: pb.name, delay: pb.delay });
@@ -653,24 +753,24 @@ function handleQueueCleanup(matchedIds, activeVillage) {
     const now = Date.now();
     currentAlarms.forEach(a => {
         if (a.name.includes('⚠️') || a.name.includes('⚔️') || a.name.includes('⭐') || a.name.includes('🌾') || a.name.includes('🎭') || a.name.includes('📦')) return;
-        
         if (a.name.includes('🪵') || a.name.includes('🧱') || a.name.includes('🔩')) return;
 
         const vTag = `(${activeVillage})`;
         if (!a.name.includes(vTag) || !a.name.includes(serverTag)) return;
         if (matchedIds.has(a.id || a.name)) return;
         if ((a.scheduledTime - now) > 10000) {
-            browser.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name });
+            api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name });
         }
     });
 }
 
 function scanHero(activeVillage, villageMap) {
+    if (!heroScanReady) return [];
+
     const heroTimers = document.querySelectorAll('.heroStatus .timer, #sidebarBoxHero .timer, .tippy-content .timer, #travian_tooltip .timer');
     if (!heroTimers || heroTimers.length === 0) return [];
 
     const foundHeroes = [];
-
     const heroBox = document.querySelector('#sidebarBoxHero') || document.querySelector('.heroStatus');
     const heroTextNode = heroBox ? heroBox.querySelector('.text') : null;
     const currentHeroText = heroTextNode ? heroTextNode.innerText.trim() : "";
@@ -686,25 +786,18 @@ function scanHero(activeVillage, villageMap) {
         const rawStatus = parent.querySelector('.text')?.innerText || "";
         const rawStatusLower = rawStatus.toLowerCase();
         
-        // --- FIX: Strict Context Check for Tooltips ---
         const isTooltip = parent.classList.contains('tippy-content') || parent.id === 'travian_tooltip';
         if (isTooltip) {
-             // Only process tooltip if it explicitly looks like a hero status
              const heroKeywords = ['hero', 'adventure', 'oasis', 'reinforc', 'return', 'reviv', 'dead', 'status'];
              const hasKeyword = heroKeywords.some(k => rawStatusLower.includes(k));
              const hasCoords = /\([−-]?\d+[|/][−-]?\d+\)/.test(rawStatus);
-             
              if (!hasKeyword && !hasCoords) return;
         }
         
         const delayValue = ((heroTimer.getAttribute('value') | 0) * 1000) + 2000;
-        
-        // --- FIX: Sanity Check ---
-        // Ignore alarms > 100 hours (360,000,000 ms) to prevent bugged timestamps
         if (delayValue <= 0 || delayValue > 360000000) return;
 
         const scheduledTime = Date.now() + delayValue;
-        
         const coordMatch = rawStatus.match(/\([−-]?\d+[|/][−-]?\d+\)/);
         let matchedVillageName = "";
         if (coordMatch) {
@@ -721,10 +814,10 @@ function scanHero(activeVillage, villageMap) {
         if (rawStatusLower.includes("oasis")) { actionLabel = "Going to Oasis"; targetName = originName; }
         else if (rawStatusLower.includes("adventure")) { actionLabel = "Going to Adventure"; targetName = originName; }
         else if (rawStatusLower.includes("reinforce")) { actionLabel = "Reinforcing"; targetName = matchedVillageName || (coordMatch ? coordMatch[0] : originName); }
-        else { actionLabel = "Returning to"; targetName = matchedVillageName || (coordMatch ? coordMatch[0] : originName); }
+        else if (rawStatusLower.includes("attack")) { actionLabel = "Attacking from"; targetName = originName; }
+		else { actionLabel = "Returning to"; targetName = matchedVillageName || (coordMatch ? coordMatch[0] : originName); }
 
         const heroName = `<span class="hero-icon">⚔️</span> ${cleanText(`${actionLabel} | ${targetName}`)} ${serverTag}`;
-        
         const serverHeroExists = currentAlarms.some(a => a.name.includes(actionLabel) && a.name.includes(serverTag) && Math.abs(a.scheduledTime - scheduledTime) < 30000);
 
         if (!serverHeroExists && !localTracked.has(heroName)) {
@@ -804,7 +897,7 @@ function scanAttacks(activeVillage) {
 async function syncState(force = false) {
     if (!force && document.querySelector('.inline-editor')) return;
     
-    const res = await browser.runtime.sendMessage({ type: "GET_ACTIVE_ALARMS" });
+    const res = await api.runtime.sendMessage({ type: "GET_ACTIVE_ALARMS" });
     if (!res) return;
 
     let alarms = res.alarms || [];
@@ -830,7 +923,6 @@ async function syncState(force = false) {
 
     currentAlarms.sort((a, b) => {
         if (!!a.isPinned !== !!b.isPinned) return a.isPinned ? -1 : 1; 
-
         const aDone = (a.scheduledTime - now) <= 0;
         const bDone = (b.scheduledTime - now) <= 0;
         if (aDone !== bDone) return aDone ? -1 : 1; 
@@ -899,7 +991,6 @@ function rebuildUI() {
     }
 }
 
-// --- JS FLOATING TOOLTIP SETUP ---
 function createGlobalTooltip() {
     if (document.getElementById('watchman-float-tooltip')) return;
     const tt = document.createElement('div');
@@ -910,7 +1001,7 @@ function createGlobalTooltip() {
     tt.style.padding = '4px 8px';
     tt.style.borderRadius = '4px';
     tt.style.fontSize = '11px';
-    tt.style.zIndex = '10000000'; // Higher than everything
+    tt.style.zIndex = '10000000';
     tt.style.pointerEvents = 'none';
     tt.style.border = '1px solid #444';
     tt.style.boxShadow = '0 4px 10px rgba(0,0,0,0.5)';
@@ -929,7 +1020,6 @@ function showTooltip(e, text) {
 
 function moveTooltip(e) {
     if (!tooltipEl) return;
-    // Position: Bottom of tooltip is 15px above the mouse
     const x = e.clientX - tooltipEl.offsetWidth - 10; 
     const y = e.clientY - tooltipEl.offsetHeight - 15; 
     tooltipEl.style.left = `${x}px`;
@@ -985,7 +1075,7 @@ function setupAlarmListeners(node, a, uniqueId) {
             e.stopPropagation();
             pinBtn.classList.toggle('active-pin');
             node.classList.toggle('is-pinned-row');
-            browser.runtime.sendMessage({ type: "TOGGLE_PIN", id: a.id }).then(() => syncState(true));
+            api.runtime.sendMessage({ type: "TOGGLE_PIN", id: a.id }).then(() => syncState(true));
         };
     }
 
@@ -1027,12 +1117,11 @@ function setupAlarmListeners(node, a, uniqueId) {
             const newDelay = parseSmartDuration(newTimeStr);
             
             if (newNameVal !== nameToEdit || (newDelay !== null)) {
-                browser.runtime.sendMessage({ type: "EDIT_ALARM", id: a.id, newName: finalName, newDelay: newDelay }).then(() => syncState(true));
+                api.runtime.sendMessage({ type: "EDIT_ALARM", id: a.id, newName: finalName, newDelay: newDelay }).then(() => syncState(true));
             }
         };
     }
     
-    // --- TIMER TOOLTIP LISTENERS (New) ---
     const timerNode = node.querySelector('.t');
     if (timerNode) {
         timerNode.addEventListener('mouseenter', (e) => {
@@ -1047,7 +1136,6 @@ function setupAlarmListeners(node, a, uniqueId) {
             hideTooltip();
         });
     }
-    // --------------------------------------
 
     const handleTriggerClick = () => {
         if (node.querySelector('.inline-editor')) return;
@@ -1056,13 +1144,13 @@ function setupAlarmListeners(node, a, uniqueId) {
         const isRecurring = a.recurring && a.recurring > 0;
         if (isDone || isRecurring) {
             if (!silencedAlarms.has(uniqueId)) { 
-                if (isDone) browser.runtime.sendMessage({ type: "STOP_SOUND_ONLY" }); 
+                if (isDone) api.runtime.sendMessage({ type: "STOP_SOUND_ONLY" }); 
                 silencedAlarms.add(uniqueId); 
                 syncState(); 
                 if (!isDone) setTimeout(() => { if (silencedAlarms.has(uniqueId)) { silencedAlarms.delete(uniqueId); syncState(); } }, 5000);
             } else {
-                if (isRecurring) browser.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: [{ name: a.name, delay: a.recurring, recurring: a.recurring, customType: a.customType }] });
-                browser.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name }).then(syncState);
+                if (isRecurring) api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: [{ name: a.name, delay: a.recurring, recurring: a.recurring, customType: a.customType }] });
+                api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name }).then(syncState);
             }
         }
     };
@@ -1079,7 +1167,7 @@ function setupAlarmListeners(node, a, uniqueId) {
     node.querySelector('.watchman-del').onclick = (e) => { 
         e.stopPropagation(); 
         if (a.customType === 'attack') suppressedAttacks.add(a.name);
-        browser.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name }).then(syncState); 
+        api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name }).then(syncState); 
     };
 }
 
@@ -1092,14 +1180,12 @@ function tick() {
         const node = listContainer.querySelector(`[data-uid="${uniqueId}"]`);
         if (node && node.querySelector('.inline-editor')) return;
         
-        // --- Store Time in Dataset for JS Tooltip (24H Format) ---
         const fDate = new Date(a.scheduledTime);
         const fTime = fDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
         const titleText = `Finish: ${fTime}`;
         if (ref.timeNode.dataset.finishTime !== titleText) {
             ref.timeNode.dataset.finishTime = titleText;
         }
-        // -------------------------------------------
 
         const s = Math.max(0, ((a.scheduledTime - now) / 1000) | 0);
         let newText = "";
@@ -1133,10 +1219,10 @@ function tick() {
 }
 
 function loadShortcuts() {
-    browser.storage.local.get({ watchmanShortcuts: [], watchmanHasInitialized: false }).then(async res => {
+    api.storage.local.get({ watchmanShortcuts: [], watchmanHasInitialized: false }).then(async res => {
         let list = res.watchmanShortcuts;
         if (!res.watchmanHasInitialized || (list && list.length === 0 && !res.watchmanHasInitialized)) {
-            await browser.storage.local.set({ watchmanShortcuts: DEFAULT_SHORTCUTS, watchmanHasInitialized: true });
+            await api.storage.local.set({ watchmanShortcuts: DEFAULT_SHORTCUTS, watchmanHasInitialized: true });
             list = DEFAULT_SHORTCUTS;
         }
         const anchor = document.getElementById('dynamic-options-anchor');
@@ -1167,16 +1253,16 @@ async function editShortcut(oldLabel, oldMs) {
     if (newMs === null) return;
     const newLabel = prompt("Edit label:", oldLabel);
     if (!newLabel) return;
-    const res = await browser.storage.local.get({ watchmanShortcuts: [] });
+    const res = await api.storage.local.get({ watchmanShortcuts: [] });
     const newList = res.watchmanShortcuts.map(s => { if (s.label === oldLabel) return { ...s, label: newLabel, ms: newMs, minutes: undefined }; return s; });
-    await browser.storage.local.set({ watchmanShortcuts: newList });
+    await api.storage.local.set({ watchmanShortcuts: newList });
     loadShortcuts();
 }
 
 async function toggleRecurringShortcut(label) {
-    const res = await browser.storage.local.get({ watchmanShortcuts: [] });
+    const res = await api.storage.local.get({ watchmanShortcuts: [] });
     const newList = res.watchmanShortcuts.map(s => { if (s.label === label) return { ...s, isRecurring: !s.isRecurring }; return s; });
-    await browser.storage.local.set({ watchmanShortcuts: newList });
+    await api.storage.local.set({ watchmanShortcuts: newList });
     loadShortcuts();
 }
 
@@ -1188,27 +1274,27 @@ async function handleDropdownAction(val, label, isRecurring) {
             const defaultLabel = formatDurationForPrompt(ms) + "m";
             const labelStr = prompt("Enter label:", defaultLabel);
             if (labelStr) {
-                const res = await browser.storage.local.get({ watchmanShortcuts: DEFAULT_SHORTCUTS });
+                const res = await api.storage.local.get({ watchmanShortcuts: DEFAULT_SHORTCUTS });
                 const newList = [...res.watchmanShortcuts, { label: labelStr, ms: ms, isRecurring: false }];
-                await browser.storage.local.set({ watchmanShortcuts: newList, watchmanHasInitialized: true });
+                await api.storage.local.set({ watchmanShortcuts: newList, watchmanHasInitialized: true });
                 loadShortcuts();
             }
         }
         return;
     }
     const vName = getActiveVillageName();
-    browser.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: [{ name: `⭐ ${label} | ${vName} ${serverTag}`, delay: val, recurring: isRecurring ? val : 0 }] }).then(() => syncState());
+    api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: [{ name: `⭐ ${label} | ${vName} ${serverTag}`, delay: val, recurring: isRecurring ? val : 0 }] }).then(() => syncState());
 }
 
 async function deleteShortcut(label) {
-    const res = await browser.storage.local.get({ watchmanShortcuts: [] });
+    const res = await api.storage.local.get({ watchmanShortcuts: [] });
     const newList = res.watchmanShortcuts.filter(s => s.label !== label);
-    await browser.storage.local.set({ watchmanShortcuts: newList, watchmanHasInitialized: true });
+    await api.storage.local.set({ watchmanShortcuts: newList, watchmanHasInitialized: true });
     loadShortcuts();
 }
 
 // UPDATED CONTEXT MENU LISTENER
-browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.type === "OPEN_CONTEXT_ADD") {
         // NEW: Check for Village Overview Header ("Village overview" or similar localized text in dorf1.php)
         let prefilled = generateSmartBuildingName();
@@ -1217,7 +1303,7 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
              const cropAlarms = scanResources(getActiveVillageName(), true);
              
              if (cropAlarms && cropAlarms.length > 0) {
-                 browser.runtime.sendMessage({ 
+                 api.runtime.sendMessage({ 
                      type: "REFRESH_ALARMS", 
                      buildings: cropAlarms 
                  }).then(() => syncState(true));
@@ -1236,7 +1322,7 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             let d = calculateDelayFromSmartText(text, sourceNode);
             if (d === null) { const t = prompt("Could not auto-detect time. Enter duration (e.g. 15, 1:30):"); if (t) d = parseSmartDuration(t); }
             if (d !== null && d > 0) {
-                browser.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: [{ name: `⭐ ${name} | ${getActiveVillageName()} ${serverTag}`, delay: d - 5000, customType: 'manual' }] }).then(() => syncState(true));
+                api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: [{ name: `⭐ ${name} | ${getActiveVillageName()} ${serverTag}`, delay: d - 5000, customType: 'manual' }] }).then(() => syncState(true));
             }
         }, 50);
     }
@@ -1258,7 +1344,7 @@ function handleContextParser(text) {
         const delay = targetDate.getTime() - now.getTime();
         if (delay > 0) {
             const vName = getActiveVillageName();
-            browser.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: [{ name: `⭐ Resources | ${vName} ${serverTag}`, delay: delay, customType: 'manual' }] }).then(() => syncState(true));
+            api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: [{ name: `⭐ Resources | ${vName} ${serverTag}`, delay: delay, customType: 'manual' }] }).then(() => syncState(true));
         }
     }
 }
@@ -1268,6 +1354,13 @@ function startLoops() {
     const loop = () => { tick(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
     new MutationObserver(() => scan()).observe(document.body, { childList: true, subtree: true });
+    
+    // --- FIX: STARTUP DELAY FOR HERO SCAN ---
+    // Wait 3 seconds before allowing hero scans to ensure alarms are loaded
+    setTimeout(() => {
+        heroScanReady = true;
+    }, 3000); // <--- CHANGE THIS NUMBER
+    
     scan();
 }
 
@@ -1300,7 +1393,7 @@ function createWidget() {
                 div.querySelectorAll('.audio-option').forEach(o => o.classList.remove('is-active-mode'));
                 opt.classList.add('is-active-mode');
             }
-            browser.runtime.sendMessage({ type: "SET_SOUND_MODE", mode: mode }).then(() => syncState());
+            api.runtime.sendMessage({ type: "SET_SOUND_MODE", mode: mode }).then(() => syncState());
             audioMenu.style.display = 'none';
         };
     });
@@ -1315,11 +1408,11 @@ function createWidget() {
         if (delay !== null && delay > 0) {
             const vName = getActiveVillageName();
             const finalName = `⭐ ${nameVal} | ${vName} ${serverTag}`;
-            browser.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: [{ name: finalName, delay: delay, customType: 'manual' }] }).then(() => syncState());
+            api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: [{ name: finalName, delay: delay, customType: 'manual' }] }).then(() => syncState());
         } else { alert("Invalid time format."); }
     };
     const clearBtn = div.querySelector('#clear-all');
-    clearBtn.onclick = async () => { if (currentAlarms.length === 0) return; if (confirm("Clear all active timers?")) { const deletePromises = currentAlarms.map(a => browser.runtime.sendMessage({ type: "DELETE_ALARM", name: a.name })); await Promise.all(deletePromises); silencedAlarms.clear(); syncState(); } };
+    clearBtn.onclick = async () => { if (currentAlarms.length === 0) return; if (confirm("Clear all active timers?")) { const deletePromises = currentAlarms.map(a => api.runtime.sendMessage({ type: "DELETE_ALARM", name: a.name })); await Promise.all(deletePromises); silencedAlarms.clear(); syncState(); } };
     return { timerWidget: div, listContainer, toggleBtn, audioBtn };
 }
 
