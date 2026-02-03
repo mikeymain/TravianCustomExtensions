@@ -1,9 +1,22 @@
 const ALARM_NAME = "fetchRankStats";
-const INTERVAL_MINUTES = 180; 
 const api = (typeof browser !== 'undefined') ? browser : chrome;
 
+// Calculate the timestamp for the next "Top of the Hour"
+function getNextTopHour() {
+    const now = new Date();
+    const next = new Date(now);
+    next.setHours(now.getHours() + 1, 0, 0, 0);
+    return next.getTime();
+}
+
 api.runtime.onInstalled.addListener(() => {
-    api.alarms.create(ALARM_NAME, { periodInMinutes: INTERVAL_MINUTES });
+    api.alarms.clear(ALARM_NAME).then(() => {
+        api.alarms.create(ALARM_NAME, {
+            when: getNextTopHour(),
+            periodInMinutes: 60 
+        });
+        performBackgroundFetch();
+    });
 });
 
 api.alarms.onAlarm.addListener((alarm) => {
@@ -11,20 +24,22 @@ api.alarms.onAlarm.addListener((alarm) => {
 });
 
 async function performBackgroundFetch() {
-    const storage = await api.storage.local.get(['serverUrl', 'rankHistory']);
+    const storage = await api.storage.local.get(['serverUrl']);
     const serverUrl = storage.serverUrl;
-    let history = storage.rankHistory || [];
     
-    // Get last entry to serve as base
+    if (!serverUrl) return;
+
+    const storageKey = `history_${serverUrl}`;
+    const storageRes = await api.storage.local.get([storageKey]);
+    let history = storageRes[storageKey] || [];
+    
     const lastEntry = history.length > 0 ? history[history.length - 1] : { top10: [] };
     const current = { ...lastEntry, timestamp: Date.now() };
 
-    if (!serverUrl) return;
-
     let foundAny = false;
 
-    // Helper: Number Parser
     const cleanNum = (str) => {
+        if (typeof str === 'number') return str;
         if (!str) return null;
         str = str.replace(/<[^>]*>/g, '').trim().toLowerCase();
         let mult = 1;
@@ -36,7 +51,6 @@ async function performBackgroundFetch() {
         return digits ? parseInt(digits) : null;
     };
 
-    // Helper: JSON Extractor
     const extractReactData = (html) => {
         try {
             const marker = 'viewData:';
@@ -57,21 +71,17 @@ async function performBackgroundFetch() {
                 const res = {};
                 if (data.populationRank?.serverRank?.length) res.rankPop = data.populationRank.serverRank.at(-1).rank;
                 if (data.resourceRank?.rank) res.rankProd = data.resourceRank.rank.server;
-                
                 if (data.resourceRank?.production?.perDay) {
                     const p = data.resourceRank.production.perDay;
                     res.pointsProd = (p.r1||0)+(p.r2||0)+(p.r3||0)+(p.r4||0);
                 }
-                
                 if (data.culturePointsRank?.rank?.perDay) {
                     res.rankCp = data.culturePointsRank.rank.perDay.serverRank;
                     res.cpProd = data.culturePointsRank.rank.perDay.cpProduction;
                 }
-                
                 if (data.villageStrength) {
                     if (data.villageStrength.defenceRanks) res.rankDef = data.villageStrength.defenceRanks.server;
                     if (data.villageStrength.offenceRanks) res.rankOff = data.villageStrength.offenceRanks.server;
-                    
                     if (data.villageStrength.offenceStrength && Array.isArray(data.villageStrength.offenceStrength)) {
                         let max = 0; data.villageStrength.offenceStrength.forEach(v => { if(v.strength>max) max=v.strength; });
                         res.pointsOff = Math.ceil(max);
@@ -87,14 +97,12 @@ async function performBackgroundFetch() {
         return null;
     };
 
-    // 1. Fetch Top 10
     try {
         const topRes = await fetch(`${serverUrl}/statistics/player/top10`, { credentials: 'include' });
         if(topRes.ok) {
             const topText = await topRes.text();
             const doc = new DOMParser().parseFromString(topText, 'text/html');
             const tables = doc.querySelectorAll('table');
-
             const extract = (table) => {
                 if(!table) return null;
                 const own = table.querySelector('tr.own');
@@ -103,23 +111,19 @@ async function performBackgroundFetch() {
                 const v = cleanNum(own.querySelector('.val.lc')?.innerText || own.querySelector('.val')?.innerText);
                 return { rank: r, val: v };
             };
-
-            let idxPvp = 1, idxPve = 2, idxDef = 3, idxRob = 4;
+            let idxPvp = 1, idxDef = 2, idxPve = 3, idxRob = 4;
             if (tables.length === 4) { idxPvp=0; idxPve=1; idxDef=2; idxRob=3; } 
-
             if(tables[idxPvp]) { const d=extract(tables[idxPvp]); if(d) { current.rankPvp=d.rank; foundAny=true; } }
-            if(tables[idxPve]) { const d=extract(tables[idxPve]); if(d) { current.rankPve=d.rank; foundAny=true; } }
             if(tables[idxDef]) { const d=extract(tables[idxDef]); if(d) { current.rankDefTop=d.rank; foundAny=true; } }
+            if(tables[idxPve]) { const d=extract(tables[idxPve]); if(d) { current.rankPve=d.rank; foundAny=true; } }
             if(tables[idxRob]) { const d=extract(tables[idxRob]); if(d) { current.rankRob=d.rank; current.valRob=d.val; foundAny=true; } }
         }
     } catch(e) {}
 
-    // 2. Fetch General
     try {
         const genRes = await fetch(`${serverUrl}/statistics/general`, { credentials: 'include' });
         if(genRes.ok) {
             const genText = await genRes.text();
-            
             const json = extractReactData(genText);
             if (json) {
                 if(json.rankPop) { current.rankPop=json.rankPop; foundAny=true; }
@@ -132,7 +136,6 @@ async function performBackgroundFetch() {
                 if(json.pointsOff) current.pointsOff=json.pointsOff;
                 if(json.pointsDef) current.pointsDef=json.pointsDef;
             }
-            
             const doc = new DOMParser().parseFromString(genText, 'text/html');
             const scan = (c) => { const el=doc.querySelector(`.rankDisplay.${c}`); return el?cleanNum(el.innerText):null; };
             if(!current.rankPop) current.rankPop=scan('Population');
@@ -140,15 +143,6 @@ async function performBackgroundFetch() {
             if(!current.rankCp) current.rankCp=scan('CPperDay');
             if(!current.rankDef) current.rankDef=scan('Defensive');
             if(!current.rankOff) current.rankOff=scan('Offensive');
-            
-            const tables = doc.querySelectorAll('table');
-            if(tables[0]) {
-                const own = tables[0].querySelector('tr.own');
-                if(own) {
-                    const val = cleanNum(own.querySelector('.pop')?.innerText || own.querySelector('.val')?.innerText);
-                    if(val) current.valPop = val;
-                }
-            }
             
             const icons = Array.from(doc.querySelectorAll('.inlineIcon i'));
             if(!current.pointsDef) {
@@ -166,9 +160,38 @@ async function performBackgroundFetch() {
         }
     } catch(e) {}
 
+    try {
+        const ovRes = await fetch(`${serverUrl}/statistics/player/overview`, { credentials: 'include' });
+        if(ovRes.ok) {
+            const ovText = await ovRes.text();
+            const doc = new DOMParser().parseFromString(ovText, 'text/html');
+            const tables = doc.querySelectorAll('table');
+            
+            // --- UPDATED POPULATION LOGIC FOR BACKGROUND ---
+            // Look for the table with the .pop cell
+            for (const table of tables) {
+                const own = table.querySelector('tr.own');
+                if (own) {
+                    const popCell = own.querySelector('.pop');
+                    if (popCell) {
+                        const val = cleanNum(popCell.innerText);
+                        const rank = cleanNum(own.querySelector('.ra')?.innerText);
+                        if(val) current.valPop = val;
+                        if(rank) current.rankPop = rank;
+                        foundAny = true;
+                        break;
+                    }
+                }
+            }
+        }
+    } catch(e) {}
+
     if (foundAny) {
         history.push(current);
-        if (history.length > 1000) history.shift();
-        api.storage.local.set({ rankHistory: history });
+        if (history.length > 2000) history.shift();
+        
+        const saveObj = {};
+        saveObj[storageKey] = history;
+        api.storage.local.set(saveObj);
     }
 }
