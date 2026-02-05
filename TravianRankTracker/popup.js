@@ -220,8 +220,8 @@ function extractReactData(html) {
             const data = JSON.parse(html.substring(jsonStart, jsonEnd));
             const res = {};
             if (data.populationRank?.serverRank?.length) res.rankPop = data.populationRank.serverRank[data.populationRank.serverRank.length-1].rank;
-            if (data.resourceRank?.rank) res.rankProd = data.resourceRank.rank.server;
-            if (data.resourceRank?.production?.perDay) {
+            if (data.resourceRank?.rank.perDay) res.rankProd = data.resourceRank.rank.perDay.serverRank;
+            if (data.resourceRank?.production?.rank?.perDay) {
                 const p = data.resourceRank.production.perDay;
                 res.pointsProd = (p.r1||0)+(p.r2||0)+(p.r3||0)+(p.r4||0);
             }
@@ -576,7 +576,7 @@ async function loadGraph(filter, api, storageKey) {
                 { label: 'Prod Rank', data: data.map(x => x.rankProd), borderColor: '#e6b800', yAxisID: 'y', hidden: isHidden('Prod Rank', true), spanGaps: true },
                 { label: 'Offensive Strength', data: data.map(x => Math.ceil(x.pointsOff||0)), borderColor: '#ff8888', borderDash:[2,2], yAxisID: 'y1', hidden: isHidden('Offensive Strength', true), spanGaps: true },
                 { label: 'Defensive Strength', data: data.map(x => Math.ceil(x.pointsDef||0)), borderColor: '#88ff88', borderDash:[2,2], yAxisID: 'y1', hidden: isHidden('Defensive Strength', true), spanGaps: true },
-                { label: 'Res Raided 24h', data: data.map(x => x.valRob), borderColor: '#5bc0de', borderDash:[5,5], yAxisID: 'y1', hidden: isHidden('Res Raided 24h', false), spanGaps: true },
+                { label: 'Res Raided This Week', data: data.map(x => x.valRob), borderColor: '#5bc0de', borderDash:[5,5], yAxisID: 'y1', hidden: isHidden('Res Raided 24h', false), spanGaps: true },
                 { label: 'CP/Day', data: data.map(x => x.cpProd), borderColor: '#4ade80', borderDash:[2,2], yAxisID: 'y1', hidden: isHidden('CP/Day', true), spanGaps: true }
             ]
         },
