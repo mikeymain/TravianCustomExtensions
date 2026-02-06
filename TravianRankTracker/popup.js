@@ -13,62 +13,83 @@ document.addEventListener('DOMContentLoaded', async () => {
                     await api.tabs.sendMessage(tabs[0].id, { action: "TOGGLE_OVERLAY" });
                     window.close(); 
                 } catch (e) {
-                    console.error("Could not pin overlay.", e);
+                    // Ignore error if not on Travian tab
                 }
             }
         });
     }
 
+    // --- SMART INITIALIZATION ---
+    // 1. Get Stored URL first (so we know where to fetch from if you are on YouTube/Google)
+    const storageRes = await api.storage.local.get(['serverUrl']);
+    let serverOrigin = storageRes.serverUrl;
+    
+    // 2. Check current tab to see if we can update the stored URL
     const tabs = await api.tabs.query({ active: true, currentWindow: true });
     const tab = tabs[0];
-    
-    let serverOrigin = null;
-    let storageKey = null;
+    let isTravianTab = false;
 
-    if (tab && tab.url && tab.url.includes("travian")) {
+    if (tab && tab.url && (tab.url.includes("travian.") || tab.url.includes("travian-"))) {
         try {
             const urlObj = new URL(tab.url);
-            serverOrigin = urlObj.origin;
-            storageKey = `history_${serverOrigin}`;
-
-            api.storage.local.set({ serverUrl: serverOrigin });
-            
-            const updateEl = document.getElementById('last-update');
-            if(updateEl) updateEl.innerText += " (Updating...)";
-
-            await loadFromStorage(api, storageKey);
-            
-            const histTab = document.getElementById('view-hist');
-            if (histTab && histTab.style.display !== 'none') {
-                 loadGraph('all', api, storageKey);
+            // specific check to avoid forums or lobby
+            if (!urlObj.host.startsWith('forum') && !urlObj.host.startsWith('lobby')) {
+                serverOrigin = urlObj.origin; 
+                // Update storage so we remember for next time
+                await api.storage.local.set({ serverUrl: serverOrigin });
+                isTravianTab = true;
             }
+        } catch (e) {}
+    }
 
-            if (tab.url.includes("/statistics")) {
-                await scrapeActiveScreen(tab.id, api, serverOrigin, storageKey);
-            } else {
-                await fetchData(serverOrigin, api, storageKey);
-            }
-        } catch (e) {
-            console.error("Travian Rank Tracker: Error", e);
-            document.querySelectorAll('.loading').forEach(el => el.innerText = "Error identifying server");
+    // 3. EXECUTE UPDATE
+    if (serverOrigin) {
+        const storageKey = `history_${serverOrigin}`;
+        
+        const updateEl = document.getElementById('last-update');
+        if(updateEl) updateEl.innerText = "(Updating...)";
+
+        // A. Load existing history immediately (fast render)
+        await loadFromStorage(api, storageKey);
+        
+        // B. Load graph if visible
+        const histTab = document.getElementById('view-hist');
+        if (histTab && histTab.style.display !== 'none') {
+             loadGraph('all', api, storageKey);
         }
+
+        // C. Fetch Fresh Data
+        // If we are literally on the stats page, scraping is faster/better
+        if (isTravianTab && tab.url.includes("/statistics")) {
+             await scrapeActiveScreen(tab.id, api, serverOrigin, storageKey);
+        } else {
+             // If we are on the Map, Building view, or YouTube, fetch via API
+             await fetchData(serverOrigin, api, storageKey);
+        }
+
     } else {
-        document.querySelectorAll('.loading').forEach(el => el.innerText = "Open Travian to update");
+        // First time use case
+        document.querySelectorAll('.loading').forEach(el => el.innerText = "Please open Travian once to set up the tracker.");
     }
     
-    document.getElementById('reset-btn').addEventListener('click', () => {
-        if(confirm("Clear history for THIS server?")) {
-            if(storageKey) {
-                const clearObj = {};
-                clearObj[storageKey] = [];
-                api.storage.local.set(clearObj).then(() => {
-                    loadGraph('all', api, storageKey);
-                    document.getElementById('top10-list').innerHTML = '<div style="text-align:center; padding:10px; color:#666;">No Data</div>';
-                    document.getElementById('stats-list').innerHTML = '<div style="text-align:center; padding:10px; color:#666;">No Data</div>';
-                });
+    // Reset Button Logic
+    const rBtn = document.getElementById('reset-btn');
+    if(rBtn) {
+        rBtn.addEventListener('click', () => {
+            if(confirm("Clear history for THIS server?")) {
+                if(serverOrigin) {
+                    const k = `history_${serverOrigin}`;
+                    const clearObj = {};
+                    clearObj[k] = [];
+                    api.storage.local.set(clearObj).then(() => {
+                        loadGraph('all', api, k);
+                        document.getElementById('top10-list').innerHTML = '<div style="text-align:center; padding:10px; color:#666;">No Data</div>';
+                        document.getElementById('stats-list').innerHTML = '<div style="text-align:center; padding:10px; color:#666;">No Data</div>';
+                    });
+                }
             }
-        }
-    });
+        });
+    }
 });
 
 // --- STRATEGIES ---
@@ -80,127 +101,116 @@ async function scrapeActiveScreen(tabId, api, serverOrigin, storageKey) {
         });
         
         if (result && result[0]) {
-            const html = result[0].result;
-            const storageRes = await api.storage.local.get([storageKey]);
-            let history = storageRes[storageKey] || [];
-            
-            const lastData = history.length > 0 ? history[history.length - 1] : { top10: [] };
-            const merged = { ...lastData, timestamp: Date.now() };
-            
-            const jsonData = extractReactData(html);
-            if (jsonData) {
-                if (jsonData.rankPop) merged.rankPop = jsonData.rankPop;
-                if (jsonData.rankProd) merged.rankProd = jsonData.rankProd;
-                if (jsonData.pointsProd) merged.pointsProd = jsonData.pointsProd;
-                if (jsonData.rankCp) merged.rankCp = jsonData.rankCp;
-                if (jsonData.cpProd) merged.cpProd = jsonData.cpProd;
-                if (jsonData.rankDef) merged.rankDef = jsonData.rankDef;
-                if (jsonData.rankOff) merged.rankOff = jsonData.rankOff;
-                if (jsonData.pointsOff) merged.pointsOff = jsonData.pointsOff;
-                if (jsonData.pointsDef) merged.pointsDef = jsonData.pointsDef;
-            }
-
-            const scannedData = parseStatsRobust(html);
-            if (!merged.rankPop && scannedData.rankPop) merged.rankPop = scannedData.rankPop;
-            if (scannedData.valPop) merged.valPop = scannedData.valPop;
-            
-            if (!merged.rankProd && scannedData.rankProd) merged.rankProd = scannedData.rankProd;
-            if (!merged.rankCp && scannedData.rankCp) merged.rankCp = scannedData.rankCp;
-            if (!merged.cpProd && scannedData.cpProd) merged.cpProd = scannedData.cpProd;
-            if (!merged.rankDef && scannedData.rankDef) merged.rankDef = scannedData.rankDef;
-            if (!merged.rankOff && scannedData.rankOff) merged.rankOff = scannedData.rankOff;
-            
-            if (scannedData.rankPvp) merged.rankPvp = scannedData.rankPvp;
-            if (scannedData.rankPve) merged.rankPve = scannedData.rankPve;
-            if (scannedData.rankDefTop) merged.rankDefTop = scannedData.rankDefTop;
-            if (scannedData.rankRob) merged.rankRob = scannedData.rankRob;
-            if (scannedData.valRob)  merged.valRob  = scannedData.valRob;
-
-            if (!merged.pointsOff && scannedData.pointsOff) merged.pointsOff = scannedData.pointsOff;
-            if (!merged.pointsDef && scannedData.pointsDef) merged.pointsDef = scannedData.pointsDef;
-            
-            if (scannedData.foundTop10) {
-                merged.top10 = scannedData.top10List;
-            } else {
-                const top10Data = await fetchTop10(serverOrigin);
-                if (top10Data.top10.length > 0) merged.top10 = top10Data.top10;
-                if (top10Data.rankPvp) merged.rankPvp = top10Data.rankPvp;
-                if (top10Data.rankPve) merged.rankPve = top10Data.rankPve;
-                if (top10Data.rankDefTop) merged.rankDefTop = top10Data.rankDefTop;
-                if (top10Data.rankRob) merged.rankRob = top10Data.rankRob;
-                if (top10Data.valRob)  merged.valRob  = top10Data.valRob;
-            }
-
-            const newHistory = await saveToHistory(merged, api, storageKey);
-            renderUI(merged, newHistory);
+            processHtmlData(result[0].result, api, serverOrigin, storageKey);
         }
     } catch (e) {
-        console.warn("Scrape failed", e);
+        console.warn("Scrape failed, falling back to fetch", e);
         fetchData(serverOrigin, api, storageKey);
     }
 }
 
 async function fetchData(serverOrigin, api, storageKey) {
     try {
-        const storageRes = await api.storage.local.get([storageKey]);
-        let history = storageRes[storageKey] || [];
-        const lastData = history.length > 0 ? history[history.length - 1] : { top10: [] };
-        const merged = { ...lastData, timestamp: Date.now() };
-
         // 1. Fetch General Stats
-        try {
-            const genRes = await fetch(`${serverOrigin}/statistics/general`, { credentials: 'include' });
-            if (genRes.ok) {
-                const genText = await genRes.text();
-                const jsonData = extractReactData(genText);
-                if (jsonData) {
-                    if (jsonData.rankPop) merged.rankPop = jsonData.rankPop;
-                    if (jsonData.rankProd) merged.rankProd = jsonData.rankProd;
-                    if (jsonData.pointsProd) merged.pointsProd = jsonData.pointsProd;
-                    if (jsonData.rankCp) merged.rankCp = jsonData.rankCp;
-                    if (jsonData.cpProd) merged.cpProd = jsonData.cpProd;
-                    if (jsonData.rankDef) merged.rankDef = jsonData.rankDef;
-                    if (jsonData.rankOff) merged.rankOff = jsonData.rankOff;
-                    if (jsonData.pointsOff) merged.pointsOff = jsonData.pointsOff;
-                    if (jsonData.pointsDef) merged.pointsDef = jsonData.pointsDef;
+        // We use credentials: 'include' to pass your login cookies
+        const genRes = await fetch(`${serverOrigin}/statistics/general`, { credentials: 'include' });
+        if (genRes.ok) {
+            const genText = await genRes.text();
+            
+            // 2. If logged out, we might get a login page. Simple check:
+            if (genText.includes('name="login"')) {
+                document.getElementById('stats-list').innerHTML = '<div class="error">Please log in to Travian</div>';
+                return;
+            }
+
+            // 3. Process the General page
+            // We pass the "fetched" HTML to the processor
+            // But we might also need the Overview page for accurate Pop/Rank
+            let mergedData = await processHtmlData(genText, api, serverOrigin, storageKey, true); // true = don't save yet
+            
+            // 4. Fetch Player Overview (Specific for Population Rank/Value)
+            try {
+                const ovRes = await fetch(`${serverOrigin}/statistics/player/overview`, { credentials: 'include' });
+                if (ovRes.ok) {
+                    const ovText = await ovRes.text();
+                    const ovData = parseStatsRobust(ovText);
+                    // Merge overview specific data
+                    if (ovData.valPop) mergedData.valPop = ovData.valPop;
+                    if (ovData.rankPop) mergedData.rankPop = ovData.rankPop;
                 }
-                const genData = parseStatsRobust(genText);
-                if (!merged.rankProd && genData.rankProd) merged.rankProd = genData.rankProd;
-                if (!merged.rankCp && genData.rankCp)   merged.rankCp   = genData.rankCp;
-                if (!merged.cpProd && genData.cpProd)   merged.cpProd   = genData.cpProd;
-                if (!merged.rankDef && genData.rankDef) merged.rankDef = genData.rankDef;
-                if (!merged.rankOff && genData.rankOff) merged.rankOff = genData.rankOff;
-                if (genData.rankPvp) merged.rankPvp = genData.rankPvp;
-                if (!merged.pointsOff && genData.pointsOff) merged.pointsOff = genData.pointsOff;
-                if (!merged.pointsDef && genData.pointsDef) merged.pointsDef = genData.pointsDef;
-            }
-        } catch(e) {}
+            } catch(e) {}
 
-        // 2. Fetch Player Overview (Specific for Population Rank/Value)
-        try {
-            const ovRes = await fetch(`${serverOrigin}/statistics/player/overview`, { credentials: 'include' });
-            if (ovRes.ok) {
-                const ovText = await ovRes.text();
-                const ovData = parseStatsRobust(ovText);
-                if (ovData.valPop) merged.valPop = ovData.valPop;
-                if (ovData.rankPop) merged.rankPop = ovData.rankPop;
-            }
-        } catch(e) {}
+            // 5. Fetch Top 10
+            const top10Data = await fetchTop10(serverOrigin);
+            if (top10Data.top10.length > 0) mergedData.top10 = top10Data.top10;
+            // Merge extra top10 stats
+            ['rankPvp','rankPve','rankDefTop','rankRob','valRob'].forEach(k => {
+                if(top10Data[k]) mergedData[k] = top10Data[k];
+            });
 
-        const top10Data = await fetchTop10(serverOrigin);
-        if (top10Data.top10.length > 0) merged.top10 = top10Data.top10;
-        if (top10Data.rankPvp) merged.rankPvp = top10Data.rankPvp;
-        if (top10Data.rankPve) merged.rankPve = top10Data.rankPve;
-        if (top10Data.rankDefTop) merged.rankDefTop = top10Data.rankDefTop;
-        if (top10Data.rankRob) merged.rankRob = top10Data.rankRob;
-        if (top10Data.valRob)  merged.valRob  = top10Data.valRob;
+            // 6. Finally Save
+            const newHistory = await saveToHistory(mergedData, api, storageKey);
+            renderUI(mergedData, newHistory);
 
-        const newHistory = await saveToHistory(merged, api, storageKey);
-        renderUI(merged, newHistory);
+        } else {
+             document.getElementById('stats-list').innerHTML = '<div class="error">Connection Error</div>';
+        }
     } catch(err) {
         console.error("Fatal fetch error", err);
-        document.getElementById('stats-list').innerHTML = '<div class="error">Connection Failed</div>';
+        document.getElementById('stats-list').innerHTML = '<div class="error">Could not connect to Server</div>';
     }
+}
+
+// Helper to process HTML from either scrape or fetch
+async function processHtmlData(html, api, serverOrigin, storageKey, returnOnly = false) {
+    const storageRes = await api.storage.local.get([storageKey]);
+    let history = storageRes[storageKey] || [];
+    const lastData = history.length > 0 ? history[history.length - 1] : { top10: [] };
+    const merged = { ...lastData, timestamp: Date.now() };
+
+    // JSON Parse (React Data)
+    const jsonData = extractReactData(html);
+    if (jsonData) {
+        if (jsonData.rankPop) merged.rankPop = jsonData.rankPop;
+        if (jsonData.rankProd) merged.rankProd = jsonData.rankProd; // Uses rankDaily
+        if (jsonData.pointsProd) merged.pointsProd = jsonData.pointsProd;
+        if (jsonData.rankCp) merged.rankCp = jsonData.rankCp;
+        if (jsonData.cpProd) merged.cpProd = jsonData.cpProd;
+        if (jsonData.rankDef) merged.rankDef = jsonData.rankDef;
+        if (jsonData.rankOff) merged.rankOff = jsonData.rankOff;
+        if (jsonData.pointsOff) merged.pointsOff = jsonData.pointsOff;
+        if (jsonData.pointsDef) merged.pointsDef = jsonData.pointsDef;
+    }
+
+    // HTML Parse (Fallback)
+    const scannedData = parseStatsRobust(html);
+    if (!merged.rankPop && scannedData.rankPop) merged.rankPop = scannedData.rankPop;
+    if (scannedData.valPop) merged.valPop = scannedData.valPop;
+    if (!merged.rankProd && scannedData.rankProd) merged.rankProd = scannedData.rankProd;
+    if (!merged.rankCp && scannedData.rankCp) merged.rankCp = scannedData.rankCp;
+    if (!merged.cpProd && scannedData.cpProd) merged.cpProd = scannedData.cpProd;
+    if (!merged.rankDef && scannedData.rankDef) merged.rankDef = scannedData.rankDef;
+    if (!merged.rankOff && scannedData.rankOff) merged.rankOff = scannedData.rankOff;
+    
+    // Top 10 from HTML
+    if (scannedData.foundTop10) merged.top10 = scannedData.top10List;
+    ['rankPvp','rankPve','rankDefTop','rankRob','valRob'].forEach(k => {
+        if(scannedData[k]) merged[k] = scannedData[k];
+    });
+
+    if (returnOnly) return merged;
+
+    // Fetch Top 10 if not found in HTML
+    if (!scannedData.foundTop10) {
+        const top10Data = await fetchTop10(serverOrigin);
+        if (top10Data.top10.length > 0) merged.top10 = top10Data.top10;
+        ['rankPvp','rankPve','rankDefTop','rankRob','valRob'].forEach(k => {
+            if(top10Data[k]) merged[k] = top10Data[k];
+        });
+    }
+
+    const newHistory = await saveToHistory(merged, api, storageKey);
+    renderUI(merged, newHistory);
 }
 
 // --- PARSERS ---
@@ -220,8 +230,15 @@ function extractReactData(html) {
             const data = JSON.parse(html.substring(jsonStart, jsonEnd));
             const res = {};
             if (data.populationRank?.serverRank?.length) res.rankPop = data.populationRank.serverRank[data.populationRank.serverRank.length-1].rank;
-            if (data.resourceRank?.rank.perDay) res.rankProd = data.resourceRank.rank.perDay.serverRank;
-            if (data.resourceRank?.production?.rank?.perDay) {
+            
+            // *** FIX: USE DAILY RANK ***
+            if (data.resourceRank?.rankDaily) {
+                res.rankProd = data.resourceRank.rankDaily.server;
+            } else if (data.resourceRank?.rank) {
+                res.rankProd = data.resourceRank.rank.server;
+            }
+
+            if (data.resourceRank?.production?.perDay) {
                 const p = data.resourceRank.production.perDay;
                 res.pointsProd = (p.r1||0)+(p.r2||0)+(p.r3||0)+(p.r4||0);
             }
@@ -232,11 +249,11 @@ function extractReactData(html) {
             if (data.villageStrength) {
                 if (data.villageStrength.defenceRanks) res.rankDef = data.villageStrength.defenceRanks.server;
                 if (data.villageStrength.offenceRanks) res.rankOff = data.villageStrength.offenceRanks.server;
-                if (data.villageStrength.offenceStrength && Array.isArray(data.villageStrength.offenceStrength)) {
+                if (data.villageStrength.offenceStrength) {
                     let max = 0; data.villageStrength.offenceStrength.forEach(v => { if(v.strength>max) max=v.strength; });
                     res.pointsOff = Math.ceil(max);
                 }
-                if (data.villageStrength.defenceStrength && Array.isArray(data.villageStrength.defenceStrength)) {
+                if (data.villageStrength.defenceStrength) {
                     let sum = 0; data.villageStrength.defenceStrength.forEach(v => { sum += (v.strength || 0); });
                     res.pointsDef = Math.ceil(sum);
                 }
@@ -280,10 +297,7 @@ function parseStatsRobust(html) {
 
     const tables = doc.querySelectorAll('table');
     
-    // --- UPDATED POPULATION LOGIC ---
-    // Specifically look for a table that has a .pop cell in the 'own' or 'hl' row.
     for (const table of tables) {
-        // Updated: check for both .own and .hl
         const own = table.querySelector('tr.own') || table.querySelector('tr.hl');
         if (own) {
             const popCell = own.querySelector('.pop');
@@ -294,7 +308,7 @@ function parseStatsRobust(html) {
             }
         }
     }
-    // Fallback logic
+    // Fallback for pop val
     if (!res.valPop && tables[0]) {
          const own = tables[0].querySelector('tr.own') || tables[0].querySelector('tr.hl');
          if(own) {
@@ -305,7 +319,6 @@ function parseStatsRobust(html) {
 
     const processTable = (table, label) => {
         if (!table) return null;
-        // Updated: check for both .own and .hl
         const own = table.querySelector('tr.own') || table.querySelector('tr.hl');
         if (!own) return null;
         const r = cleanSmartNum(own.querySelector('.ra')?.innerText);
@@ -351,7 +364,6 @@ async function fetchTop10(serverOrigin) {
         const tables = doc.querySelectorAll('table');
         const extract = (table, label) => {
             if (!table) return null;
-            // Updated: check for both .own and .hl
             const own = table.querySelector('tr.own') || table.querySelector('tr.hl');
             if (!own) return null;
             const r = cleanSmartNum(own.querySelector('.ra')?.innerText);
@@ -397,7 +409,6 @@ async function saveToHistory(current, api, storageKey) {
     return hist;
 }
 
-// Helper: Get historic data point by specific target time
 function getHistoryPoint(history, targetTime) {
     if(!history || !history.length) return null;
     let closest = null;
@@ -497,26 +508,24 @@ function setupTabs() {
     const v1=document.getElementById('view-curr'), v2=document.getElementById('view-hist');
     const api = (typeof browser !== 'undefined') ? browser : chrome;
     b1.onclick=()=>{ b1.classList.add('active'); b2.classList.remove('active'); v1.style.display='block'; v2.style.display='none'; };
-    b2.onclick=()=>{ b2.classList.add('active'); b1.classList.remove('active'); v1.style.display='none'; v2.style.display='block'; 
-        api.tabs.query({active:true, currentWindow:true}).then(tabs => {
-            if(tabs[0] && tabs[0].url) {
-                try {
-                    const k = `history_${new URL(tabs[0].url).origin}`;
-                    loadGraph('all', api, k);
-                } catch(e){}
-            }
-        });
+    b2.onclick=async()=>{ 
+        b2.classList.add('active'); b1.classList.remove('active'); v1.style.display='none'; v2.style.display='block'; 
+        // Load graph for stored URL
+        const storageRes = await api.storage.local.get(['serverUrl']);
+        if(storageRes.serverUrl) {
+            const k = `history_${storageRes.serverUrl}`;
+            loadGraph('all', api, k);
+        }
     };
     document.querySelectorAll('.c-btn').forEach(btn=>{
-        btn.onclick=()=>{
+        btn.onclick=async()=>{
             document.querySelectorAll('.c-btn').forEach(b=>b.classList.remove('active'));
             btn.classList.add('active'); 
-            api.tabs.query({active:true, currentWindow:true}).then(tabs => {
-                if(tabs[0] && tabs[0].url) {
-                    const k = `history_${new URL(tabs[0].url).origin}`;
-                    loadGraph(btn.dataset.f, api, k);
-                }
-            });
+            const storageRes = await api.storage.local.get(['serverUrl']);
+            if(storageRes.serverUrl) {
+                const k = `history_${storageRes.serverUrl}`;
+                loadGraph(btn.dataset.f, api, k);
+            }
         };
     });
 }
@@ -529,6 +538,7 @@ async function loadGraph(filter, api, storageKey) {
     const isHidden = (l, d) => prefs[l] !== undefined ? prefs[l] : d;
     if(!hist.length) return;
     
+    // Cleanup bad data
     hist = hist.map(item => { 
         if(item.valRob > 100000000000) item.valRob = null; 
         if(item.valRes && !item.valRob) item.valRob = item.valRes;
