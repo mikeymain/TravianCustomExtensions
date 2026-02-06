@@ -1,6 +1,6 @@
 /**
  * TRAVIAN WATCHMAN PRO - CONTENT SCRIPT
- * Version: 3.96 (Fixed: Added display: inline-block)
+ * Version: 3.99 (Fixed: Granary Empty Logic & Negative Numbers)
  */
 
 // Universal API
@@ -57,7 +57,8 @@ const DEFAULT_SHORTCUTS = [
 
 const cleanText = (str) => str.replace(/\s+/g, ' ').trim();
 const cleanCoords = (str) => str.replace(/[^\d|−-]/g, '').replace('−', '-');
-const cleanNumber = (str) => parseInt(str.replace(/[^\d-]/g, ''), 10);
+// UPDATED: Handle unicode minus correctly
+const cleanNumber = (str) => parseInt(str.replace('−', '-').replace(/[^\d-]/g, ''), 10);
 
 
 // ==========================================
@@ -106,10 +107,6 @@ function generateSmartBuildingName() {
 
     if (rawName.toLowerCase().includes('overview')) {
         return "Crop full in";
-    }
-	
-    else if (rawName.toLowerCase().includes('town hall')) {
-        return "Queue Party in";
     }
 
     const match = rawName.match(/^(.*?)\s(?:Level|Lvl|level)\s*(\d+)$/i);
@@ -279,7 +276,9 @@ function scanProduction(activeVillage) {
     rows.forEach(row => {
         const numCell = row.querySelector('.num');
         if (numCell) {
-           const val = parseInt(numCell.innerText.replace(/[^0-9-]/g, ''), 10);
+           // UPDATED: Replace unicode minus '−' with hyphen '-' for correct negative parsing
+           const val = parseInt(numCell.innerText.replace('−', '-').replace(/[^0-9-]/g, ''), 10);
+           
            if (!isNaN(val)) {
                total += val;
                if (row.querySelector('.r1') || row.querySelector('.wood')) prodMap.w = val;
@@ -290,11 +289,10 @@ function scanProduction(activeVillage) {
         }
     });
 
-    if (total > 0) {
-        localStorage.setItem('watchman_prod_total', total);
-        if (activeVillage) {
-            localStorage.setItem('watchman_prod_map_' + activeVillage, JSON.stringify(prodMap));
-        }
+    // Save total even if negative
+    localStorage.setItem('watchman_prod_total', total);
+    if (activeVillage) {
+        localStorage.setItem('watchman_prod_map_' + activeVillage, JSON.stringify(prodMap));
     }
 }
 
@@ -331,6 +329,7 @@ function scanNPCBuild() {
 
         // 2. FIND PLACEMENT
         let sibling = wrapper.nextElementSibling;
+        
         while (sibling && (sibling.tagName === 'INPUT' || sibling.classList.contains('clear'))) {
             sibling = sibling.nextElementSibling;
         }
@@ -357,8 +356,10 @@ function scanNPCBuild() {
         // 3. CALCULATE MESSAGE
         let msg = "";
         
-        if (prodTotal === 0) {
-            msg = "NPC: Visit 'Resources' tab";
+        // NEW: Check for Negative/Zero Production
+        if (prodTotal <= 0) {
+            if (prodTotal === 0) msg = "NPC: Visit 'Resources' tab";
+            else msg = "NPC: Negative Prod";
         } else {
             const missing = costTotal - currentTotal;
             const hours = missing / prodTotal;
@@ -371,15 +372,13 @@ function scanNPCBuild() {
 
         if (!msg) return;
 
-        // 4. INJECT INLINE SPAN (WITH display: inline-block)
+        // 4. INJECT INLINE SPAN
         if (infoNode) {
             const span = document.createElement('span');
-            // Added display: inline-block; as requested
-            span.style.cssText = "display: inline-block; font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 12px; color: #777777; font-weight: bold; margin-left: 8px; white-space: nowrap;";
+            span.style.cssText = "display: inline-block; font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 12px; color: #777777; font-weight: bold; margin-left: 10px; white-space: nowrap;";
             span.innerText = `${msg}`;
 
             let inserted = false;
-            // Iterate children to find the Text Node containing "Enough resources"
             for (let i = 0; i < infoNode.childNodes.length; i++) {
                 const node = infoNode.childNodes[i];
                 if (node.nodeType === 3 && node.textContent.includes("Enough resources")) {
@@ -396,7 +395,6 @@ function scanNPCBuild() {
             }
 
         } else {
-            // FALLBACK DIV
             const div = document.createElement('div');
             div.style.cssText = "font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 11px; color: #d3d3d3; font-weight: normal; margin-top: 4px; margin-bottom: -10px;";
             div.innerText = msg;
@@ -438,7 +436,15 @@ function scanResources() {
     let newAlarms = [];
     const scannedVillages = new Set(); 
 
-    const processResourceRow = (vName, cell, icon, name) => {
+    // Helper to get production map for current village
+    const getProd = (vName) => {
+        const raw = localStorage.getItem('watchman_prod_map_' + vName);
+        if(raw) { try { return JSON.parse(raw); } catch(e){} }
+        return { w:0, c:0, i:0, cr:0 };
+    };
+
+    // UPDATED: Added isNegativeProd param
+    const processResourceRow = (vName, cell, icon, name, isNegativeProd) => {
         if (!cell) return;
         let delay = 0;
         const timerSpan = cell.querySelector('.timer');
@@ -450,7 +456,10 @@ function scanResources() {
         }
 
         if (delay > 0 && delay < 7200000) { 
-            const alarmName = `${icon} ${name} Full in | ${vName} ${serverTag}`;
+            // CHANGE: Detect Empty vs Full
+            const stateLabel = isNegativeProd ? "Empty in" : "Full in";
+            const alarmName = `${icon} ${name} ${stateLabel} | ${vName} ${serverTag}`;
+            
             const newScheduledTime = Date.now() + delay;
             currentAlarms.forEach(a => {
                 if (a.name === alarmName && Math.abs(a.scheduledTime - newScheduledTime) > 10000) {
@@ -514,10 +523,14 @@ function scanResources() {
                         else if (maxVal === projC) { finalName = "Clay"; finalIcon = "🧱"; }
                         else { finalName = "Iron"; finalIcon = "🔩"; }
                     }
-                    processResourceRow(vName, whCell, finalIcon, finalName);
+                    // Warehouse usually positive
+                    processResourceRow(vName, whCell, finalIcon, finalName, false);
                 }
             }
-            processResourceRow(vName, cells[6], "🌾", "Granary");
+            // CHECK CROP PRODUCTION FOR GRANARY
+            const prod = getProd(vName);
+            const isCropNeg = (prod.cr < 0);
+            processResourceRow(vName, cells[6], "🌾", "Granary", isCropNeg);
         });
         performResourceCleanup(scannedVillages, newAlarms);
         return newAlarms; 
@@ -540,11 +553,23 @@ function scanResources() {
             { id: 'crop', icon: '🌾', name: 'Crop', selectors: ['.crop', '.r4', 'td:nth-child(5)'] }
         ];
 
+        // Fetch production to determine if neg
+        const prod = getProd(vName);
+
         resTypes.forEach(type => {
             let cell = row.querySelector(type.selectors[0]);
             if (!cell) cell = row.querySelector(type.selectors[1]);
             if (!cell && !row.querySelector('.lum')) cell = row.querySelector(type.selectors[2]);
-            if (cell) processResourceRow(vName, cell, type.icon, type.name);
+            
+            if (cell) {
+                let isNeg = false;
+                if (type.id === 'wood' && prod.w < 0) isNeg = true;
+                if (type.id === 'clay' && prod.c < 0) isNeg = true;
+                if (type.id === 'iron' && prod.i < 0) isNeg = true;
+                if (type.id === 'crop' && prod.cr < 0) isNeg = true;
+                
+                processResourceRow(vName, cell, type.icon, type.name, isNeg);
+            }
         });
     });
 
@@ -555,7 +580,9 @@ function scanResources() {
 function performResourceCleanup(scannedVillages, newAlarms) {
     const newAlarmNames = new Set(newAlarms.map(a => a.name));
     currentAlarms.forEach(a => {
-        if (!a.name.includes("Full in")) return;
+        // Updated to catch both "Full in" and "Empty in"
+        if (!a.name.includes("Full in") && !a.name.includes("Empty in")) return;
+        
         let belongsToScanned = false;
         for (const v of scannedVillages) {
              const marker = `| ${v} ${serverTag}`; 
@@ -753,6 +780,7 @@ function handleQueueCleanup(matchedIds, activeVillage) {
     const now = Date.now();
     currentAlarms.forEach(a => {
         if (a.name.includes('⚠️') || a.name.includes('⚔️') || a.name.includes('⭐') || a.name.includes('🌾') || a.name.includes('🎭') || a.name.includes('📦')) return;
+        
         if (a.name.includes('🪵') || a.name.includes('🧱') || a.name.includes('🔩')) return;
 
         const vTag = `(${activeVillage})`;
@@ -771,6 +799,7 @@ function scanHero(activeVillage, villageMap) {
     if (!heroTimers || heroTimers.length === 0) return [];
 
     const foundHeroes = [];
+
     const heroBox = document.querySelector('#sidebarBoxHero') || document.querySelector('.heroStatus');
     const heroTextNode = heroBox ? heroBox.querySelector('.text') : null;
     const currentHeroText = heroTextNode ? heroTextNode.innerText.trim() : "";
@@ -795,9 +824,11 @@ function scanHero(activeVillage, villageMap) {
         }
         
         const delayValue = ((heroTimer.getAttribute('value') | 0) * 1000) + 2000;
+        
         if (delayValue <= 0 || delayValue > 360000000) return;
 
         const scheduledTime = Date.now() + delayValue;
+        
         const coordMatch = rawStatus.match(/\([−-]?\d+[|/][−-]?\d+\)/);
         let matchedVillageName = "";
         if (coordMatch) {
