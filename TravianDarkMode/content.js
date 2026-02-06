@@ -1,30 +1,49 @@
-// 1. Define CSS ONLY for the white interface boxes (No body/background overrides)
+// 1. Define CSS ONLY for the white interface boxes (No body/background overrides) 
 const cssRules = `
     /* --- UI Box Recoloring (White -> Dark Gray) --- */
     
     /* Target the specific containers that are usually white 'paper' */
     .buildingList, 
-    .villageInfobox,
-    .stockBar /* Top resource bar */
+    .villageInfobox
     {
         background-color: rgba(40, 44, 52, 0.95) !important; /* Dark gray */
         color: #e0e0e0 !important; /* Light text */
     }
-		/* Fix table rows/cells */
-    #production th, #production .num, #production .res, #troops th, #troops td.un, #troops .num, #movements th {
-        color: #ffffff !important;
-    }
-		/* Fix table rows/cells */
-    .allianceBonusOverview {
+		/* --- Fix Village Table Header --- */
+    th.villageName {
         color: #333333 !important;
+	}
+		/* text in dorf1 boxes "gray" */
+    #production th, #production .num, #production .res, #troops td.un, #troops .num, .villageInfobox  th, #movements th {
+        color: #ebebeb !important;
     }
-    /* Fix text headers to pop against the dark gray */
-    h1, h5, .buildingList, b {
-        color: #ffffff !important;
+		/* Fix table rows/cells "black" */
+    #titleInHeader h1, .allianceBonusOverview {
+        color: #333333 !important;
     }
 	/* Fix timers */
     .dur_r, .buildDuration {
         color: #cccccc !important;
+    }
+	/* Fix timers */
+    .mainVillage {
+        color: #949494 !important;
+	}
+	/* fix adventure text */
+    .mov .adventure {
+        color: #88e9f2 !important;
+	}
+	/* ---  Fix for Adventure Icon --- */
+    img.hero_on_adventure {
+        /* invert(1): Flips it back from the dark background (keep this).
+           hue-rotate(0deg): Keeps original colors (try changing 0deg to 90deg or 180deg if you want to shift the color).
+        */
+        filter: invert(1) hue-rotate(0deg) !important;
+    }
+	/* --- Fix Tooltips --- */
+    /* Targets the div by its unique bottom margin */
+    .tippy-box {
+        color: #777777 !important; 
     }
 `;
 
