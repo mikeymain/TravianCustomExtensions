@@ -11,6 +11,12 @@
     "*://*.travian.us/*",
     "*://*.travian.de/*"
   ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "travian-rank-tracker@my-addons",
+      "strict_min_version": "109.0"
+    }
+  },
   "background": {
     "scripts": ["background.js"]
   },
@@ -31,13 +37,8 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["chart.js", "style.css"],
+      "resources": ["chart.js"],
       "matches": ["<all_urls>"]
     }
-  ],
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "travianranktracker@myextension.com"
-    }
-  }
+  ]
 }

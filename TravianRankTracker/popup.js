@@ -20,11 +20,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- SMART INITIALIZATION ---
-    // 1. Get Stored URL first (so we know where to fetch from if you are on YouTube/Google)
     const storageRes = await api.storage.local.get(['serverUrl']);
     let serverOrigin = storageRes.serverUrl;
     
-    // 2. Check current tab to see if we can update the stored URL
     const tabs = await api.tabs.query({ active: true, currentWindow: true });
     const tab = tabs[0];
     let isTravianTab = false;
@@ -32,10 +30,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (tab && tab.url && (tab.url.includes("travian.") || tab.url.includes("travian-"))) {
         try {
             const urlObj = new URL(tab.url);
-            // specific check to avoid forums or lobby
             if (!urlObj.host.startsWith('forum') && !urlObj.host.startsWith('lobby')) {
                 serverOrigin = urlObj.origin; 
-                // Update storage so we remember for next time
                 await api.storage.local.set({ serverUrl: serverOrigin });
                 isTravianTab = true;
             }
@@ -45,30 +41,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 3. EXECUTE UPDATE
     if (serverOrigin) {
         const storageKey = `history_${serverOrigin}`;
-        
         const updateEl = document.getElementById('last-update');
         if(updateEl) updateEl.innerText = "(Updating...)";
 
-        // A. Load existing history immediately (fast render)
         await loadFromStorage(api, storageKey);
         
-        // B. Load graph if visible
         const histTab = document.getElementById('view-hist');
         if (histTab && histTab.style.display !== 'none') {
              loadGraph('all', api, storageKey);
         }
 
-        // C. Fetch Fresh Data
-        // If we are literally on the stats page, scraping is faster/better
         if (isTravianTab && tab.url.includes("/statistics")) {
              await scrapeActiveScreen(tab.id, api, serverOrigin, storageKey);
         } else {
-             // If we are on the Map, Building view, or YouTube, fetch via API
              await fetchData(serverOrigin, api, storageKey);
         }
 
     } else {
-        // First time use case
         document.querySelectorAll('.loading').forEach(el => el.innerText = "Please open Travian once to set up the tracker.");
     }
     
@@ -88,6 +77,59 @@ document.addEventListener('DOMContentLoaded', async () => {
                     });
                 }
             }
+        });
+    }
+
+    // --- BACKUP & RESTORE LOGIC ---
+    const btnBackup = document.getElementById('btn-backup');
+    if (btnBackup) {
+        btnBackup.addEventListener('click', async () => {
+            try {
+                const allData = await api.storage.local.get(null);
+                const blob = new Blob([JSON.stringify(allData, null, 2)], {type: "application/json"});
+                const url = URL.createObjectURL(blob);
+                
+                const a = document.createElement('a');
+                a.href = url;
+                const dateStr = new Date().toISOString().slice(0,10);
+                a.download = `travian_tracker_backup_${dateStr}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            } catch (e) {
+                alert("Failed to create backup: " + e.message);
+            }
+        });
+    }
+
+    const btnRestore = document.getElementById('btn-restore');
+    if (btnRestore) {
+        btnRestore.addEventListener('click', () => {
+            document.getElementById('file-input').click();
+        });
+    }
+
+    const fileInput = document.getElementById('file-input');
+    if (fileInput) {
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async (ev) => {
+                try {
+                    const data = JSON.parse(ev.target.result);
+                    await api.storage.local.clear();
+                    await api.storage.local.set(data);
+                    alert("Data restored successfully! The extension will now reload.");
+                    location.reload(); 
+                } catch(err) {
+                    alert("Error restoring data. Is this a valid backup file?");
+                    console.error(err);
+                }
+            };
+            reader.readAsText(file);
         });
     }
 });
@@ -111,44 +153,50 @@ async function scrapeActiveScreen(tabId, api, serverOrigin, storageKey) {
 
 async function fetchData(serverOrigin, api, storageKey) {
     try {
-        // 1. Fetch General Stats
-        // We use credentials: 'include' to pass your login cookies
         const genRes = await fetch(`${serverOrigin}/statistics/general`, { credentials: 'include' });
         if (genRes.ok) {
             const genText = await genRes.text();
             
-            // 2. If logged out, we might get a login page. Simple check:
             if (genText.includes('name="login"')) {
                 document.getElementById('stats-list').innerHTML = '<div class="error">Please log in to Travian</div>';
                 return;
             }
 
-            // 3. Process the General page
-            // We pass the "fetched" HTML to the processor
-            // But we might also need the Overview page for accurate Pop/Rank
-            let mergedData = await processHtmlData(genText, api, serverOrigin, storageKey, true); // true = don't save yet
+            let mergedData = await processHtmlData(genText, api, serverOrigin, storageKey, true); 
             
-            // 4. Fetch Player Overview (Specific for Population Rank/Value)
             try {
                 const ovRes = await fetch(`${serverOrigin}/statistics/player/overview`, { credentials: 'include' });
                 if (ovRes.ok) {
                     const ovText = await ovRes.text();
                     const ovData = parseStatsRobust(ovText);
-                    // Merge overview specific data
                     if (ovData.valPop) mergedData.valPop = ovData.valPop;
                     if (ovData.rankPop) mergedData.rankPop = ovData.rankPop;
                 }
             } catch(e) {}
 
-            // 5. Fetch Top 10
+            // --- NEW: Fetch Total Production from village stats ---
+            try {
+                const prodRes = await fetch(`${serverOrigin}/village/statistics/resources/production`, { credentials: 'include' });
+                if (prodRes.ok) {
+                    const prodText = await prodRes.text();
+                    const prodDoc = new DOMParser().parseFromString(prodText, 'text/html');
+                    // Matches: <tr class="sum">...<span class="total">34,924</span>
+                    const totalSpan = prodDoc.querySelector('.sum .total');
+                    if (totalSpan) {
+                        mergedData.valProd = cleanSmartNum(totalSpan.innerText);
+                    }
+                }
+            } catch(e) {
+                console.log("Prod fetch failed", e);
+            }
+            // --------------------------------------------------
+
             const top10Data = await fetchTop10(serverOrigin);
             if (top10Data.top10.length > 0) mergedData.top10 = top10Data.top10;
-            // Merge extra top10 stats
             ['rankPvp','rankPve','rankDefTop','rankRob','valRob'].forEach(k => {
                 if(top10Data[k]) mergedData[k] = top10Data[k];
             });
 
-            // 6. Finally Save
             const newHistory = await saveToHistory(mergedData, api, storageKey);
             renderUI(mergedData, newHistory);
 
@@ -161,18 +209,16 @@ async function fetchData(serverOrigin, api, storageKey) {
     }
 }
 
-// Helper to process HTML from either scrape or fetch
 async function processHtmlData(html, api, serverOrigin, storageKey, returnOnly = false) {
     const storageRes = await api.storage.local.get([storageKey]);
     let history = storageRes[storageKey] || [];
     const lastData = history.length > 0 ? history[history.length - 1] : { top10: [] };
     const merged = { ...lastData, timestamp: Date.now() };
 
-    // JSON Parse (React Data)
     const jsonData = extractReactData(html);
     if (jsonData) {
         if (jsonData.rankPop) merged.rankPop = jsonData.rankPop;
-        if (jsonData.rankProd) merged.rankProd = jsonData.rankProd; // Uses rankDaily
+        if (jsonData.rankProd) merged.rankProd = jsonData.rankProd; 
         if (jsonData.pointsProd) merged.pointsProd = jsonData.pointsProd;
         if (jsonData.rankCp) merged.rankCp = jsonData.rankCp;
         if (jsonData.cpProd) merged.cpProd = jsonData.cpProd;
@@ -182,7 +228,6 @@ async function processHtmlData(html, api, serverOrigin, storageKey, returnOnly =
         if (jsonData.pointsDef) merged.pointsDef = jsonData.pointsDef;
     }
 
-    // HTML Parse (Fallback)
     const scannedData = parseStatsRobust(html);
     if (!merged.rankPop && scannedData.rankPop) merged.rankPop = scannedData.rankPop;
     if (scannedData.valPop) merged.valPop = scannedData.valPop;
@@ -192,7 +237,9 @@ async function processHtmlData(html, api, serverOrigin, storageKey, returnOnly =
     if (!merged.rankDef && scannedData.rankDef) merged.rankDef = scannedData.rankDef;
     if (!merged.rankOff && scannedData.rankOff) merged.rankOff = scannedData.rankOff;
     
-    // Top 10 from HTML
+    if (!merged.pointsDef && scannedData.pointsDef) merged.pointsDef = scannedData.pointsDef;
+    if (!merged.pointsOff && scannedData.pointsOff) merged.pointsOff = scannedData.pointsOff;
+
     if (scannedData.foundTop10) merged.top10 = scannedData.top10List;
     ['rankPvp','rankPve','rankDefTop','rankRob','valRob'].forEach(k => {
         if(scannedData[k]) merged[k] = scannedData[k];
@@ -200,7 +247,6 @@ async function processHtmlData(html, api, serverOrigin, storageKey, returnOnly =
 
     if (returnOnly) return merged;
 
-    // Fetch Top 10 if not found in HTML
     if (!scannedData.foundTop10) {
         const top10Data = await fetchTop10(serverOrigin);
         if (top10Data.top10.length > 0) merged.top10 = top10Data.top10;
@@ -213,7 +259,6 @@ async function processHtmlData(html, api, serverOrigin, storageKey, returnOnly =
     renderUI(merged, newHistory);
 }
 
-// --- PARSERS ---
 function extractReactData(html) {
     try {
         const marker = 'viewData:';
@@ -231,7 +276,6 @@ function extractReactData(html) {
             const res = {};
             if (data.populationRank?.serverRank?.length) res.rankPop = data.populationRank.serverRank[data.populationRank.serverRank.length-1].rank;
             
-            // *** FIX: USE DAILY RANK ***
             if (data.resourceRank?.rankDaily) {
                 res.rankProd = data.resourceRank.rankDaily.server;
             } else if (data.resourceRank?.rank) {
@@ -248,14 +292,31 @@ function extractReactData(html) {
             }
             if (data.villageStrength) {
                 if (data.villageStrength.defenceRanks) res.rankDef = data.villageStrength.defenceRanks.server;
-                if (data.villageStrength.offenceRanks) res.rankOff = data.villageStrength.offenceRanks.server;
-                if (data.villageStrength.offenceStrength) {
-                    let max = 0; data.villageStrength.offenceStrength.forEach(v => { if(v.strength>max) max=v.strength; });
-                    res.pointsOff = Math.ceil(max);
-                }
                 if (data.villageStrength.defenceStrength) {
                     let sum = 0; data.villageStrength.defenceStrength.forEach(v => { sum += (v.strength || 0); });
                     res.pointsDef = Math.ceil(sum);
+                }
+
+                let maxOff = -1;
+                let maxVillageId = null;
+
+                if (data.villageStrength.offenceStrength) {
+                    data.villageStrength.offenceStrength.forEach(v => { 
+                        if(v.strength > maxOff) {
+                            maxOff = v.strength;
+                            maxVillageId = v.villageId;
+                        }
+                    });
+                    if (maxOff > -1) res.pointsOff = Math.ceil(maxOff);
+                }
+
+                if (maxVillageId && data.villageStrength.villages && data.villageStrength.villages[maxVillageId]) {
+                    const vData = data.villageStrength.villages[maxVillageId];
+                    if (vData.offenceRanks) {
+                        res.rankOff = vData.offenceRanks.server;
+                    }
+                } else if (data.villageStrength.offenceRanks) {
+                    res.rankOff = data.villageStrength.offenceRanks.server;
                 }
             }
             return res;
@@ -288,15 +349,15 @@ function parseStatsRobust(html) {
     res.rankDef = getRank('Defensive');
     
     const icons = Array.from(doc.querySelectorAll('.inlineIcon i'));
-    const defI = icons.find(i => i.className.includes('defence_medium'));
+    const defI = icons.find(i => i.className.includes('defence_medium') || i.className.includes('def_medium'));
     if(defI?.nextElementSibling) res.pointsDef = cleanSmartNum(defI.nextElementSibling.innerText);
-    const offI = icons.find(i => i.className.includes('offence_medium') || i.className.includes('of ence_medium'));
+    const offI = icons.find(i => i.className.includes('offence_medium') || i.className.includes('of ence_medium') || i.className.includes('off_medium'));
     if(offI?.nextElementSibling) res.pointsOff = cleanSmartNum(offI.nextElementSibling.innerText);
+    
     const cpDiv = doc.querySelector('.cpProduction'); 
     if (cpDiv) res.cpProd = cleanSmartNum(cpDiv.innerText);
 
     const tables = doc.querySelectorAll('table');
-    
     for (const table of tables) {
         const own = table.querySelector('tr.own') || table.querySelector('tr.hl');
         if (own) {
@@ -308,7 +369,6 @@ function parseStatsRobust(html) {
             }
         }
     }
-    // Fallback for pop val
     if (!res.valPop && tables[0]) {
          const own = tables[0].querySelector('tr.own') || tables[0].querySelector('tr.hl');
          if(own) {
@@ -333,23 +393,10 @@ function parseStatsRobust(html) {
     if (tables.length > 0) {
         let idxPvp = 1, idxDef = 2, idxPve = 3, idxRob = 4;
         if(tables.length === 4) { idxPvp=0; idxPve=1; idxDef=2; idxRob=3; } 
-
-        if(tables[idxPvp]) { 
-            const d=processTable(tables[idxPvp], "PvP of the week"); 
-            if(d) { res.rankPvp=d.rank; res.foundTop10=true; } 
-        }
-        if(tables[idxDef]) { 
-            const d=processTable(tables[idxDef], "Defenders of the week"); 
-            if(d) { res.rankDefTop=d.rank; res.foundTop10=true; } 
-        }
-        if(tables[idxPve]) { 
-            const d=processTable(tables[idxPve], "PvE of the week"); 
-            if(d) { res.rankPve=d.rank; res.foundTop10=true; } 
-        }
-        if(tables[idxRob]) { 
-            const d=processTable(tables[idxRob], "Robbers of the week"); 
-            if(d) { res.rankRob=d.rank; res.valRob=d.val; res.foundTop10=true; } 
-        }
+        if(tables[idxPvp]) { const d=processTable(tables[idxPvp], "PvP of the week"); if(d) { res.rankPvp=d.rank; res.foundTop10=true; } }
+        if(tables[idxDef]) { const d=processTable(tables[idxDef], "Defenders of the week"); if(d) { res.rankDefTop=d.rank; res.foundTop10=true; } }
+        if(tables[idxPve]) { const d=processTable(tables[idxPve], "PvE of the week"); if(d) { res.rankPve=d.rank; res.foundTop10=true; } }
+        if(tables[idxRob]) { const d=processTable(tables[idxRob], "Robbers of the week"); if(d) { res.rankRob=d.rank; res.valRob=d.val; res.foundTop10=true; } }
     }
     return res;
 }
@@ -371,10 +418,8 @@ async function fetchTop10(serverOrigin) {
             if (r) { result.top10.push({ label: label, rank: r, val: v }); return { rank: r, val: v }; }
             return null;
         };
-        
         let idxPvp = 1, idxDef = 2, idxPve = 3, idxRob = 4;
         if(tables.length === 4) { idxPvp=0; idxPve=1; idxDef=2; idxRob=3; } 
-
         if (tables[idxPvp]) { const d = extract(tables[idxPvp], "PvP of the week"); if(d) result.rankPvp = d.rank; }
         if (tables[idxDef]) { const d = extract(tables[idxDef], "Defenders of the week"); if(d) result.rankDefTop = d.rank; }
         if (tables[idxPve]) { const d = extract(tables[idxPve], "PvE of the week"); if(d) result.rankPve = d.rank; }
@@ -383,7 +428,6 @@ async function fetchTop10(serverOrigin) {
     return result;
 }
 
-// --- UI & STORAGE ---
 async function loadFromStorage(api, storageKey) {
     if(!storageKey) return;
     const res = await api.storage.local.get([storageKey]);
@@ -402,7 +446,6 @@ async function saveToHistory(current, api, storageKey) {
         hist.push(current); 
     }
     if(hist.length > 2000) hist.shift();
-    
     const saveObj = {};
     saveObj[storageKey] = hist;
     await api.storage.local.set(saveObj);
@@ -415,10 +458,7 @@ function getHistoryPoint(history, targetTime) {
     let minDiff = Infinity;
     for(const item of history) {
         const diff = Math.abs(item.timestamp - targetTime);
-        if(diff < minDiff) { 
-            minDiff = diff; 
-            closest = item; 
-        }
+        if(diff < minDiff) { minDiff = diff; closest = item; }
     }
     return closest;
 }
@@ -426,7 +466,6 @@ function getHistoryPoint(history, targetTime) {
 function renderUI(data, history) {
     if(!data) return;
     const now = new Date();
-    
     const time3h = now.getTime() - (3 * 60 * 60 * 1000);
     const timeDay = new Date(now).setHours(0,0,0,0);
     const timeWeek = new Date(now);
@@ -493,8 +532,9 @@ function renderUI(data, history) {
         const rowDiff = getDiffRow(val, points, keyRank, keyPoints, false);
         genHtml += `<div>${rowMain}${rowDiff}</div><div style="border-bottom:1px solid #3d3d3d; margin-bottom:4px;"></div>`;
     };
+	
     addGen("Population", data.rankPop, data.valPop, 'rankPop', 'valPop');
-    addGen("Production", data.rankProd, null, 'rankProd', null);
+    addGen("Production", data.rankProd, data.valProd, 'rankProd', 'valProd'); 
     addGen("Offensive Strength", data.rankOff, data.pointsOff, 'rankOff', 'pointsOff');
     addGen("Defensive Strength", data.rankDef, data.pointsDef, 'rankDef', 'pointsDef');
     addGen("CP Rank", data.rankCp, data.cpProd, 'rankCp', 'cpProd');
@@ -508,23 +548,45 @@ function setupTabs() {
     const v1=document.getElementById('view-curr'), v2=document.getElementById('view-hist');
     const api = (typeof browser !== 'undefined') ? browser : chrome;
     b1.onclick=()=>{ b1.classList.add('active'); b2.classList.remove('active'); v1.style.display='block'; v2.style.display='none'; };
+    
+    // UPDATED: History Tab Click
     b2.onclick=async()=>{ 
         b2.classList.add('active'); b1.classList.remove('active'); v1.style.display='none'; v2.style.display='block'; 
-        // Load graph for stored URL
-        const storageRes = await api.storage.local.get(['serverUrl']);
-        if(storageRes.serverUrl) {
-            const k = `history_${storageRes.serverUrl}`;
-            loadGraph('all', api, k);
+        
+        // 1. Get saved filter (default to 'all')
+        const prefs = await api.storage.local.get(['serverUrl', 'graphFilter']);
+        const filter = prefs.graphFilter || 'all';
+
+        // 2. Update active button state immediately
+        document.querySelectorAll('.c-btn').forEach(btn => {
+            if (btn.dataset.f === filter) btn.classList.add('active');
+            else btn.classList.remove('active');
+        });
+
+        if(prefs.serverUrl) {
+            const k = `history_${prefs.serverUrl}`;
+            loadGraph(filter, api, k);
         }
     };
+
+    // UPDATED: Graph Control Buttons
     document.querySelectorAll('.c-btn').forEach(btn=>{
         btn.onclick=async()=>{
-            document.querySelectorAll('.c-btn').forEach(b=>b.classList.remove('active'));
+            if(btn.id === 'btn-backup' || btn.id === 'btn-restore') return;
+            
+            // 1. Save selection to storage
+            const filter = btn.dataset.f;
+            await api.storage.local.set({ graphFilter: filter });
+
+            document.querySelectorAll('.c-btn').forEach(b=>{
+               if(b.id !== 'btn-backup' && b.id !== 'btn-restore') b.classList.remove('active');
+            });
             btn.classList.add('active'); 
+            
             const storageRes = await api.storage.local.get(['serverUrl']);
             if(storageRes.serverUrl) {
                 const k = `history_${storageRes.serverUrl}`;
-                loadGraph(btn.dataset.f, api, k);
+                loadGraph(filter, api, k);
             }
         };
     });
@@ -537,8 +599,6 @@ async function loadGraph(filter, api, storageKey) {
     const prefs = res.graphPrefs || {};
     const isHidden = (l, d) => prefs[l] !== undefined ? prefs[l] : d;
     if(!hist.length) return;
-    
-    // Cleanup bad data
     hist = hist.map(item => { 
         if(item.valRob > 100000000000) item.valRob = null; 
         if(item.valRes && !item.valRob) item.valRob = item.valRes;
@@ -577,18 +637,21 @@ async function loadGraph(filter, api, storageKey) {
         data: {
             labels: data.map(x => { const d = new Date(x.timestamp); return `${d.getDate()}/${d.getMonth()+1} ${d.getHours()}h`; }),
             datasets: [
-                { label: 'Pop Rank', data: data.map(x => x.rankPop), borderColor: '#bbb', yAxisID: 'y', hidden: isHidden('Pop Rank', false), spanGaps: true },
-                { label: 'PvP of the week', data: data.map(x => x.rankPvp), borderColor: '#d9534f', yAxisID: 'y', hidden: isHidden('PvP of the week', false), spanGaps: true },
-                { label: 'Defenders of the week', data: data.map(x => x.rankDefTop), borderColor: '#71d000', yAxisID: 'y', hidden: isHidden('Defenders of the week', false), spanGaps: true },
-                { label: 'PvE of the week', data: data.map(x => x.rankPve), borderColor: '#f0ad4e', yAxisID: 'y', hidden: isHidden('PvE of the week', false), spanGaps: true },
-                { label: 'Robbers of the week', data: data.map(x => x.rankRob), borderColor: '#337ab7', yAxisID: 'y', hidden: isHidden('Robbers of the week', true), spanGaps: true },
-                { label: 'CP Rank', data: data.map(x => x.rankCp), borderColor: '#9333ea', yAxisID: 'y', hidden: isHidden('CP Rank', true), spanGaps: true },
-                { label: 'Prod Rank', data: data.map(x => x.rankProd), borderColor: '#e6b800', yAxisID: 'y', hidden: isHidden('Prod Rank', true), spanGaps: true },
+				
                 { label: 'Offensive Strength', data: data.map(x => Math.ceil(x.pointsOff||0)), borderColor: '#ff8888', borderDash:[2,2], yAxisID: 'y1', hidden: isHidden('Offensive Strength', true), spanGaps: true },
                 { label: 'Defensive Strength', data: data.map(x => Math.ceil(x.pointsDef||0)), borderColor: '#88ff88', borderDash:[2,2], yAxisID: 'y1', hidden: isHidden('Defensive Strength', true), spanGaps: true },
-                { label: 'Res Raided This Week', data: data.map(x => x.valRob), borderColor: '#5bc0de', borderDash:[5,5], yAxisID: 'y1', hidden: isHidden('Res Raided 24h', false), spanGaps: true },
-                { label: 'CP/Day', data: data.map(x => x.cpProd), borderColor: '#4ade80', borderDash:[2,2], yAxisID: 'y1', hidden: isHidden('CP/Day', true), spanGaps: true }
-            ]
+                { label: 'PvP of the week', data: data.map(x => x.rankPvp), borderColor: '#d9534f', yAxisID: 'y', hidden: isHidden('PvP of the week', false), spanGaps: true },
+                { label: 'Defenders of the week', data: data.map(x => x.rankDefTop), borderColor: '#71d000', yAxisID: 'y', hidden: isHidden('Defenders of the week', false), spanGaps: true },
+                { label: 'Res Raided This Week', data: data.map(x => x.valRob), borderColor: '#5bc0de', borderDash:[5,5], yAxisID: 'y1', hidden: isHidden('Res Raided This Week', false), spanGaps: true },
+                { label: 'Robbers of the week', data: data.map(x => x.rankRob), borderColor: '#337ab7', yAxisID: 'y', hidden: isHidden('Robbers of the week', true), spanGaps: true },
+                { label: 'PvE of the week', data: data.map(x => x.rankPve), borderColor: '#f0ad4e', yAxisID: 'y', hidden: isHidden('PvE of the week', false), spanGaps: true },
+                { label: 'Pop Rank', data: data.map(x => x.rankPop), borderColor: '#bbb', yAxisID: 'y', hidden: isHidden('Pop Rank', false), spanGaps: true },
+				{ label: 'Population', data: data.map(x => x.valPop || 0), borderColor: '#eeeeee', borderDash:[2,2], yAxisID: 'y1', hidden: isHidden('Total Population', true), spanGaps: true },
+				{ label: 'Production Rank', data: data.map(x => x.rankProd), borderColor: '#e6b800', yAxisID: 'y', hidden: isHidden('Prod Rank', true), spanGaps: true },
+                { label: 'Production per Hour', data: data.map(x => x.valProd || 0), borderColor: '#00e6e6', borderDash:[2,2], yAxisID: 'y1', hidden: isHidden('Production/hr', false), spanGaps: true },
+                { label: 'CP Rank', data: data.map(x => x.rankCp), borderColor: '#9333ea', yAxisID: 'y', hidden: isHidden('CP Rank', true), spanGaps: true },
+                { label: 'CP per Day', data: data.map(x => x.cpProd), borderColor: '#4ade80', borderDash:[2,2], yAxisID: 'y1', hidden: isHidden('CP/Day', true), spanGaps: true }
+			]
         },
         options: {
             responsive: true, maintainAspectRatio: false,
