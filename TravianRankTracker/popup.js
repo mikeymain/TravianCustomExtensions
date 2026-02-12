@@ -466,18 +466,19 @@ function getHistoryPoint(history, targetTime) {
 function renderUI(data, history) {
     if(!data) return;
     const now = new Date();
+    
+    // 3 Hours ago
     const time3h = now.getTime() - (3 * 60 * 60 * 1000);
-    const timeDay = new Date(now).setHours(0,0,0,0);
-    const timeWeek = new Date(now);
-    const day = timeWeek.getDay(); 
-    const diff = timeWeek.getDate() - (day === 0 ? 6 : day - 1);
-    timeWeek.setDate(diff);
-    timeWeek.setHours(0,0,0,0);
-    const timeWeekTs = timeWeek.getTime();
+    
+    // UPDATED: Rolling 24 Hours
+    const timeDay = now.getTime() - (24 * 60 * 60 * 1000); 
+
+    // UPDATED: Rolling 7 Days (instead of reset at start of week)
+    const timeWeek = now.getTime() - (7 * 24 * 60 * 60 * 1000);
 
     const h3 = getHistoryPoint(history, time3h);
     const hD = getHistoryPoint(history, timeDay);
-    const hW = getHistoryPoint(history, timeWeekTs);
+    const hW = getHistoryPoint(history, timeWeek);
 
     const getDiffRow = (currRank, currVal, keyRank, keyVal, isTop10Obj = false, label = '') => {
         const getOld = (histObj) => {
