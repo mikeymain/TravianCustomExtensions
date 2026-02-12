@@ -1,10 +1,10 @@
 /**
  * TRAVIAN WATCHMAN PRO - BACKGROUND SCRIPT
- * Version: 3.42 (Robust Persistence)
+ * Version: 5.7 (Smart Delete Logic)
  */
 
 let alarms = [];
-let soundMode = 'all'; // 'all', 'attacks', 'none'
+let soundMode = 'all'; 
 let ignoredAttacks = new Set(); 
 
 // ==========================================
@@ -50,15 +50,12 @@ function initAudio() {
     }
 }
 
-// Load State with Merge Strategy
+// Load State
 browser.storage.local.get(['watchmanAlarms', 'watchmanSoundMode']).then(res => {
-    // 1. Get saved alarms
     const savedAlarms = (res.watchmanAlarms || []).map(a => ({ ...a, id: a.id || generateId(), isPinned: a.isPinned || false }));
     
-    // 2. Merge with any alarms currently in memory (rare race condition handling)
+    // Merge
     const combined = [...savedAlarms, ...alarms];
-    
-    // 3. Deduplicate based on ID or Name
     const uniqueMap = new Map();
     combined.forEach(item => {
         const key = item.id || item.name;
@@ -68,7 +65,6 @@ browser.storage.local.get(['watchmanAlarms', 'watchmanSoundMode']).then(res => {
     });
     
     alarms = Array.from(uniqueMap.values());
-
     if (res.watchmanSoundMode) soundMode = res.watchmanSoundMode;
 });
 
@@ -77,8 +73,7 @@ function saveState() {
 }
 
 function startAlarmSound(type) {
-    if (soundMode === 'none' || isPlaying || pauseActive) return; 
-    if (soundMode === 'attacks' && type !== 'attack') return;
+    if (isPlaying || pauseActive) return; 
 
     initAudio();
     
@@ -101,20 +96,45 @@ function stopAlarmSound() {
 // Timer Loop
 setInterval(() => {
     const now = Date.now();
-    let shouldTrigger = false;
-    let triggerType = 'normal'; 
+    let shouldSave = false;
+    let triggerSound = false;
+    let soundType = 'normal'; 
     
+    const specialRegex = /[⭐⚔️⚠️🌾🎉🪵🧱🔩📦]/;
+
     alarms.forEach(a => {
         if ((now >= a.scheduledTime && !a.notified && !a.silenced) || (a.notified && !a.silenced)) {
-            shouldTrigger = true;
+            shouldSave = true;
             a.notified = true; 
-            if (a.customType === 'attack') triggerType = 'attack';
+            
+            let thisAlarmIsAttack = (a.customType === 'attack');
+            let thisAlarmIsStandardBuilding = !specialRegex.test(a.name) && !thisAlarmIsAttack;
+
+            let isAudible = false;
+
+            if (soundMode === 'all') {
+                isAudible = true;
+            } else if (soundMode === 'attacks') {
+                if (thisAlarmIsAttack) isAudible = true;
+            } else if (soundMode === 'no_buildings') {
+                if (thisAlarmIsAttack || !thisAlarmIsStandardBuilding) isAudible = true;
+            }
+
+            if (isAudible) {
+                triggerSound = true;
+                if (thisAlarmIsAttack) soundType = 'attack'; 
+            }
         }
     });
 
-    if (shouldTrigger) {
-        saveState(); 
-        startAlarmSound(triggerType);
+    if (shouldSave) saveState();
+
+    if (triggerSound) {
+        if (isPlaying && audioAttack && !audioAttack.paused && soundType === 'normal') {
+            // Do nothing
+        } else {
+            startAlarmSound(soundType);
+        }
     } else {
         stopAlarmSound();
     }
@@ -132,7 +152,10 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 const newScheduledTime = now + delay;
                 
                 if (newB.customType === 'attack') {
+                    // FIX: Check if name is in ignored list. 
+                    // This list will now ONLY contain Sirens (🚨), not Trackers (⚠️).
                     if (ignoredAttacks.has(newB.name)) return; 
+                    
                     const existingAttack = alarms.find(a => a.name === newB.name);
                     if (existingAttack) { existingAttack.scheduledTime = newScheduledTime; return; }
                 }
@@ -163,15 +186,21 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case "DELETE_ALARM":
             const target = alarms.find(a => a.id === msg.id || a.name === msg.name);
             
+            // --- CRITICAL CHANGE HERE ---
             if (target && target.customType === 'attack' && !msg.autoClear) {
-                ignoredAttacks.add(target.name);
+                // ONLY ignore if it is a SIREN (🚨).
+                // If it is a TRACKER (⚠️), we do NOT add it to ignoredAttacks.
+                // This allows the content script to regenerate it on the next scan.
+                if (target.name.includes('🚨')) {
+                    ignoredAttacks.add(target.name);
+                }
             }
+            // ----------------------------
 
             if (msg.id) alarms = alarms.filter(a => a.id !== msg.id);
             else if (msg.name) alarms = alarms.filter(a => a.name !== msg.name);
             
             saveState();
-            if (!alarms.some(a => a.notified && !a.silenced)) stopAlarmSound();
             break;
             
         case "ATTACK_CLEARED":
@@ -201,7 +230,7 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
         case "SET_SOUND_MODE":
             soundMode = msg.mode;
-            if (soundMode === 'none') stopAlarmSound();
+            stopAlarmSound(); 
             saveState();
             return Promise.resolve({ soundMode });
     }

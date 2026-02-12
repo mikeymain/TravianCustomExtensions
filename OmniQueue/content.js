@@ -1,6 +1,6 @@
 /**
  * TRAVIAN WATCHMAN PRO - CONTENT SCRIPT
- * Version: 3.99 (Fixed: Granary Empty Logic & Negative Numbers)
+ * Version: 5.8 (Remote Fetch & Auto-Regen)
  */
 
 // Universal API
@@ -13,20 +13,23 @@ let lastNamesKey = "";
 let silencedAlarms = new Set();
 let localTracked = new Set();
 let currentAlarms = [];
+
+// "suppressedAttacks" tracks deleted Sirens (🚨)
 let suppressedAttacks = new Set(); 
+
 const uiRefs = new Map();
 
-let lastHeroStatusText = ""; 
+// Track unique sirens to prevent loops
+let acknowledgedSirens = new Set(); 
 
-// Throttle Flags
+let lastHeroStatusText = ""; 
 let isScanning = false;
 let heroScanReady = false; 
-
-// Debounce counter for clearing attacks
-let noAttackConsecutiveScans = 0; 
-
-// Tooltip State
+let lastRallyFetchTime = 0;
+let isFetchingRally = false;
 let tooltipEl = null;
+
+let globalVillageMap = {}; 
 
 // ==========================================
 // SERVER TAG GENERATION
@@ -57,7 +60,6 @@ const DEFAULT_SHORTCUTS = [
 
 const cleanText = (str) => str.replace(/\s+/g, ' ').trim();
 const cleanCoords = (str) => str.replace(/[^\d|−-]/g, '').replace('−', '-');
-// UPDATED: Handle unicode minus correctly
 const cleanNumber = (str) => parseInt(str.replace('−', '-').replace(/[^\d-]/g, ''), 10);
 
 
@@ -191,6 +193,7 @@ function getStyledDisplayName(rawName, isRecurring) {
 
     displayName = displayName.replace(serverTag, '').trim(); 
     displayName = displayName.replace('⚠️', '<span class="danger-icon">⚠️</span>');
+    displayName = displayName.replace('🚨', '<span class="danger-icon" style="font-size:1.2em;">🚨</span>');
     if (isRecurring) displayName += ` <span class="recurring-indicator" title="Recurring Alarm">↺</span>`; 
     
     return displayName;
@@ -238,14 +241,9 @@ function scan() {
             if (resStatus.length > 0) found.push(...resStatus);
         } catch (e) { console.error("Resource Scan Error:", e); }
 
+        // Deep Attack Scanner
         try {
-            const attacks = scanAttacks(activeVillage);
-            if (attacks.length > 0) found.push(...attacks);
-        } catch (e) { console.error("Attack Scan Error:", e); }
-
-        try {
-            const sidebarAttacks = scanSidebarAttacks();
-            if (sidebarAttacks.length > 0) found.push(...sidebarAttacks);
+            scanForSidebarAttacksAndFetch();
         } catch (e) { console.error("Sidebar Scan Error:", e); }
 
         try {
@@ -260,25 +258,185 @@ function scan() {
 }
 
 // ==========================================
-// NPC TRADE CALCULATOR
+// DUAL-ALARM ATTACK SYSTEM (REMOTE FETCH)
+// ==========================================
+
+function scanForSidebarAttacksAndFetch() {
+    const foundAlarms = [];
+    const villagesToFetch = new Set();
+    let hasAnyAttack = false;
+
+    const listEntries = document.querySelectorAll('.villageList .listEntry');
+    
+    if (listEntries) {
+        listEntries.forEach(entry => {
+            if (entry.classList.contains('attack')) {
+                hasAnyAttack = true;
+                
+                // 1. EXTRACT DATA
+                const nameNode = entry.querySelector('.name');
+                const villageName = nameNode ? cleanText(nameNode.innerText) : "Unknown Village";
+                const sirenKey = `SIREN_${villageName}`; 
+
+                const link = entry.querySelector('a');
+                const isActive = entry.classList.contains('active');
+                let vid = null;
+
+                if (link && link.href) {
+                    const match = link.href.match(/newdid=(\d+)/);
+                    if (match) vid = match[1];
+                }
+
+                // 2. QUEUE FETCH (Aggressive)
+                // If we found a VID, use it. 
+                // If it's active but no VID in link, check global map or DOM.
+                if (vid) {
+                    villagesToFetch.add(vid);
+                } else if (isActive) {
+                    // Try to find VID from the active link itself or surrounding elements
+                    // If all else fails, use 'CURRENT' which fetches without newdid (context free)
+                    villagesToFetch.add('CURRENT'); 
+                }
+
+                // 3. CREATE SIREN (Immediate Alert)
+                if (!acknowledgedSirens.has(sirenKey) && !suppressedAttacks.has(sirenKey)) {
+                    foundAlarms.push({
+                        name: `🚨 Attack on ${villageName} (Scanning...) ${serverTag}`,
+                        delay: 100, 
+                        customType: 'attack',
+                        uniqueKey: sirenKey
+                    });
+                }
+            }
+        });
+    }
+
+    // 4. EXECUTE FETCHES (For Trackers)
+    const now = Date.now();
+    if (villagesToFetch.size > 0 && !isFetchingRally && (now - lastRallyFetchTime > 5000)) {
+        lastRallyFetchTime = now;
+        
+        const fetchPromises = Array.from(villagesToFetch).map(idKey => {
+            const vid = (idKey === 'CURRENT') ? null : idKey;
+            return fetchAndParseRallyPoint(vid);
+        });
+        
+        Promise.allSettled(fetchPromises).then(results => {
+            const allFetchedAlarms = [];
+            results.forEach(res => {
+                if (res.status === 'fulfilled' && res.value) {
+                    allFetchedAlarms.push(...res.value);
+                }
+            });
+            
+            if (allFetchedAlarms.length > 0) {
+                 api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: allFetchedAlarms });
+            }
+        });
+    }
+    
+    // 5. CLEANUP
+    if (!hasAnyAttack) {
+         const hasActiveAttackAlarms = currentAlarms.some(a => a.customType === 'attack' && a.name.includes(serverTag));
+         if (hasActiveAttackAlarms) {
+            if (typeof window.noAttackConsecutiveScans === 'undefined') window.noAttackConsecutiveScans = 0;
+            window.noAttackConsecutiveScans++;
+            
+            if (window.noAttackConsecutiveScans > 15) {
+                currentAlarms.forEach(a => {
+                    if (a.customType === 'attack' && a.name.includes(serverTag)) {
+                        api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name, autoClear: true });
+                    }
+                });
+                acknowledgedSirens.clear();
+                suppressedAttacks.clear();
+            }
+         }
+    } else {
+        window.noAttackConsecutiveScans = 0;
+    }
+
+    if (foundAlarms.length > 0) {
+        api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: foundAlarms });
+    }
+}
+
+// Fetcher Function (Strictly for Trackers ⚠️)
+async function fetchAndParseRallyPoint(vid) {
+    isFetchingRally = true;
+    
+    // Construct strict URL with filter params
+    let url = window.location.origin + '/build.php?gid=16&tt=1&filter=1&subfilters=1';
+    
+    // If we have a VID, we MUST append newdid to force the server to switch context
+    // This allows us to see attacks on Village B while sitting in Village A
+    if (vid) url += `&newdid=${vid}`;
+
+    try {
+        const response = await fetch(url);
+        const text = await response.text();
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(text, 'text/html');
+
+        const foundAlarms = [];
+        const infoBodies = doc.querySelectorAll('tbody.infos');
+        
+        infoBodies.forEach(infoBody => {
+            const timer = infoBody.querySelector('.timer');
+            if (!timer) return;
+
+            const seconds = parseInt(timer.getAttribute('value'), 10);
+            if (isNaN(seconds) || seconds <= 0) return;
+
+            let headlineText = "Unknown Attack";
+            let sibling = infoBody.previousElementSibling;
+            while (sibling) {
+                if (sibling.tagName === 'THEAD') {
+                    const headline = sibling.querySelector('.troopHeadline');
+                    if (headline) headlineText = cleanText(headline.innerText);
+                    break;
+                }
+                sibling = sibling.previousElementSibling;
+            }
+
+            // Always create Tracker. If user deletes it, it comes back next scan.
+            const trackerName = `⚠️ ${headlineText} ${serverTag}`;
+            const trackerExists = currentAlarms.some(a => a.name === trackerName);
+            
+            if (!trackerExists) {
+                foundAlarms.push({
+                    name: trackerName,
+                    delay: seconds * 1000,
+                    customType: 'attack'
+                });
+            }
+        });
+
+        return foundAlarms;
+
+    } catch (e) {
+        console.error(`Watchman: Failed to fetch rally point for VID ${vid}`, e);
+        return [];
+    } finally {
+        isFetchingRally = false;
+    }
+}
+
+// ==========================================
+// SCANNERS (Legacy/Other)
 // ==========================================
 
 function scanProduction(activeVillage) {
     if (!window.location.pathname.includes('dorf1.php')) return;
-    
     const table = document.getElementById('production');
     if (!table) return;
-    
     const rows = table.querySelectorAll('tbody tr');
     let total = 0;
     const prodMap = { w: 0, c: 0, i: 0, cr: 0 };
-
     rows.forEach(row => {
         const numCell = row.querySelector('.num');
         if (numCell) {
-           // UPDATED: Replace unicode minus '−' with hyphen '-' for correct negative parsing
            const val = parseInt(numCell.innerText.replace('−', '-').replace(/[^0-9-]/g, ''), 10);
-           
            if (!isNaN(val)) {
                total += val;
                if (row.querySelector('.r1') || row.querySelector('.wood')) prodMap.w = val;
@@ -288,8 +446,6 @@ function scanProduction(activeVillage) {
            }
         }
     });
-
-    // Save total even if negative
     localStorage.setItem('watchman_prod_total', total);
     if (activeVillage) {
         localStorage.setItem('watchman_prod_map_' + activeVillage, JSON.stringify(prodMap));
@@ -299,44 +455,32 @@ function scanProduction(activeVillage) {
 function scanNPCBuild() {
     const url = window.location.href.toLowerCase();
     if (url.includes('report') || url.includes('berichte.php')) return;
-
     const costWrappers = document.querySelectorAll('.resourceWrapper, .contractCosts, .showCosts');
     if (costWrappers.length === 0) return;
-
     const l1 = parseInt(document.getElementById('l1')?.innerText.replace(/\D/g,'') || '0');
     const l2 = parseInt(document.getElementById('l2')?.innerText.replace(/\D/g,'') || '0');
     const l3 = parseInt(document.getElementById('l3')?.innerText.replace(/\D/g,'') || '0');
     const l4 = parseInt(document.getElementById('l4')?.innerText.replace(/\D/g,'') || '0');
     const currentTotal = l1 + l2 + l3 + l4;
-
     const prodTotal = parseInt(localStorage.getItem('watchman_prod_total') || "0", 10);
-
     costWrappers.forEach(wrapper => {
         if (wrapper.dataset.watchmanNpc) return;
-
-        // 1. SKIP IF READY
         const c1 = getResourceValue(wrapper, 'r1');
         const c2 = getResourceValue(wrapper, 'r2');
         const c3 = getResourceValue(wrapper, 'r3');
         const c4 = getResourceValue(wrapper, 'r4');
         const costTotal = c1 + c2 + c3 + c4;
-
         if (costTotal === 0) return; 
         if (currentTotal >= costTotal) {
             wrapper.dataset.watchmanNpc = "true"; 
             return; 
         }
-
-        // 2. FIND PLACEMENT
         let sibling = wrapper.nextElementSibling;
-        
         while (sibling && (sibling.tagName === 'INPUT' || sibling.classList.contains('clear'))) {
             sibling = sibling.nextElementSibling;
         }
-
         let durationNode = null;
         let infoNode = null;
-
         if (sibling && (sibling.classList.contains('duration') || sibling.querySelector('.clock') || sibling.querySelector('img[class*="clock"]'))) {
             durationNode = sibling;
             sibling = sibling.nextElementSibling;
@@ -344,7 +488,6 @@ function scanNPCBuild() {
                 sibling = sibling.nextElementSibling;
             }
         }
-
         if (sibling) {
             if (sibling.classList.contains('errorMessage') || sibling.classList.contains('infoMessage')) {
                 infoNode = sibling;
@@ -352,11 +495,7 @@ function scanNPCBuild() {
                 infoNode = sibling.querySelector('.errorMessage, .infoMessage');
             }
         }
-
-        // 3. CALCULATE MESSAGE
         let msg = "";
-        
-        // NEW: Check for Negative/Zero Production
         if (prodTotal <= 0) {
             if (prodTotal === 0) msg = "NPC: Visit 'Resources' tab";
             else msg = "NPC: Negative Prod";
@@ -369,15 +508,11 @@ function scanNPCBuild() {
             const timeStr = doneTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', hour12: false});
             msg = `NPC: ${timeStr}`;
         }
-
         if (!msg) return;
-
-        // 4. INJECT INLINE SPAN
         if (infoNode) {
             const span = document.createElement('span');
             span.style.cssText = "display: inline-block; font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 12px; color: #777777; font-weight: bold; margin-left: 10px; white-space: nowrap;";
             span.innerText = `${msg}`;
-
             let inserted = false;
             for (let i = 0; i < infoNode.childNodes.length; i++) {
                 const node = infoNode.childNodes[i];
@@ -387,24 +522,20 @@ function scanNPCBuild() {
                     break;
                 }
             }
-
             if (!inserted) {
                 const br = infoNode.querySelector('br');
                 if (br) infoNode.insertBefore(span, br);
                 else infoNode.appendChild(span);
             }
-
         } else {
             const div = document.createElement('div');
             div.style.cssText = "font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 11px; color: #d3d3d3; font-weight: normal; margin-top: 4px; margin-bottom: -10px;";
             div.innerText = msg;
-            
             const target = durationNode || wrapper;
             if (target && target.parentNode) {
                 target.parentNode.insertBefore(div, target.nextSibling);
             }
         }
-        
         wrapper.dataset.watchmanNpc = "true";
     });
 }
@@ -412,21 +543,15 @@ function scanNPCBuild() {
 function getResourceValue(wrapper, typePrefix) {
     const icon = wrapper.querySelector(`.${typePrefix}, .${typePrefix}Big`);
     if (!icon) return 0;
-    
     let valueSpan = null;
     if (icon.parentElement) {
         valueSpan = icon.parentElement.querySelector('.value');
     }
-    
     if (valueSpan) {
         return parseInt(valueSpan.innerText.replace(/\D/g, '') || "0");
     }
     return 0;
 }
-
-// ==========================================
-// SCANNERS
-// ==========================================
 
 function scanResources() {
     const isResPage = window.location.href.includes('/village/statistics/resources') 
@@ -435,15 +560,11 @@ function scanResources() {
 
     let newAlarms = [];
     const scannedVillages = new Set(); 
-
-    // Helper to get production map for current village
     const getProd = (vName) => {
         const raw = localStorage.getItem('watchman_prod_map_' + vName);
         if(raw) { try { return JSON.parse(raw); } catch(e){} }
         return { w:0, c:0, i:0, cr:0 };
     };
-
-    // UPDATED: Added isNegativeProd param
     const processResourceRow = (vName, cell, icon, name, isNegativeProd) => {
         if (!cell) return;
         let delay = 0;
@@ -454,12 +575,9 @@ function scanResources() {
             const text = cell.innerText.trim();
             if (/\d+:\d+:\d+/.test(text)) delay = parseSmartDuration(text);
         }
-
         if (delay > 0 && delay < 7200000) { 
-            // CHANGE: Detect Empty vs Full
             const stateLabel = isNegativeProd ? "Empty in" : "Full in";
             const alarmName = `${icon} ${name} ${stateLabel} | ${vName} ${serverTag}`;
-            
             const newScheduledTime = Date.now() + delay;
             currentAlarms.forEach(a => {
                 if (a.name === alarmName && Math.abs(a.scheduledTime - newScheduledTime) > 10000) {
@@ -469,30 +587,25 @@ function scanResources() {
             newAlarms.push({ name: alarmName, delay: delay });
         }
     };
-
     const warehouseTable = document.getElementById('warehouse');
     if (warehouseTable) {
         const rows = warehouseTable.querySelectorAll('tbody tr');
         rows.forEach(row => {
             const cells = row.querySelectorAll('td');
             if (cells.length < 7) return; 
-
             let vName = "Village";
             const vilCell = row.querySelector('.vil') || cells[0];
             if (vilCell) vName = cleanText(vilCell.innerText);
             scannedVillages.add(vName);
-
             const whCell = cells[4];
             if (whCell) {
                 const getVal = (i) => parseInt(cells[i]?.innerText.replace(/[^\d]/g, '') || "0", 10);
                 const wood = getVal(1);
                 const clay = getVal(2);
                 const iron = getVal(3);
-                
                 const prodData = localStorage.getItem('watchman_prod_map_' + vName);
                 let pW = 0, pC = 0, pI = 0;
                 let useProd = false;
-
                 if (prodData) {
                     try {
                         const parsed = JSON.parse(prodData);
@@ -500,15 +613,12 @@ function scanResources() {
                         useProd = true;
                     } catch(e) {}
                 }
-
                 let delay = 0;
                 const timerSpan = whCell.querySelector('.timer');
                 if (timerSpan) delay = ((timerSpan.getAttribute('value') | 0) * 1000);
                 else { const text = whCell.innerText.trim(); if (/\d+:\d+:\d+/.test(text)) delay = parseSmartDuration(text); }
-
                 let finalName = "Warehouse";
                 let finalIcon = "📦";
-
                 if (delay > 0) {
                     let projW = wood, projC = clay, projI = iron;
                     if (useProd) {
@@ -523,11 +633,9 @@ function scanResources() {
                         else if (maxVal === projC) { finalName = "Clay"; finalIcon = "🧱"; }
                         else { finalName = "Iron"; finalIcon = "🔩"; }
                     }
-                    // Warehouse usually positive
                     processResourceRow(vName, whCell, finalIcon, finalName, false);
                 }
             }
-            // CHECK CROP PRODUCTION FOR GRANARY
             const prod = getProd(vName);
             const isCropNeg = (prod.cr < 0);
             processResourceRow(vName, cells[6], "🌾", "Granary", isCropNeg);
@@ -535,44 +643,35 @@ function scanResources() {
         performResourceCleanup(scannedVillages, newAlarms);
         return newAlarms; 
     }
-
     const table = document.getElementById('overview') || document.getElementById('resources') || document.querySelector('#content table');
     if (!table) return [];
-
     const rows = table.querySelectorAll('tbody tr');
     rows.forEach(row => {
         let vName = "Village";
         const vilCell = row.querySelector('.vil') || row.querySelector('td:first-child');
         if (vilCell) vName = cleanText(vilCell.innerText);
         scannedVillages.add(vName);
-
         const resTypes = [
             { id: 'wood', icon: '🪵', name: 'Wood', selectors: ['.lum', '.r1', 'td:nth-child(2)'] },
             { id: 'clay', icon: '🧱', name: 'Clay', selectors: ['.clay', '.r2', 'td:nth-child(3)'] },
             { id: 'iron', icon: '🔩', name: 'Iron', selectors: ['.iron', '.r3', 'td:nth-child(4)'] },
             { id: 'crop', icon: '🌾', name: 'Crop', selectors: ['.crop', '.r4', 'td:nth-child(5)'] }
         ];
-
-        // Fetch production to determine if neg
         const prod = getProd(vName);
-
         resTypes.forEach(type => {
             let cell = row.querySelector(type.selectors[0]);
             if (!cell) cell = row.querySelector(type.selectors[1]);
             if (!cell && !row.querySelector('.lum')) cell = row.querySelector(type.selectors[2]);
-            
             if (cell) {
                 let isNeg = false;
                 if (type.id === 'wood' && prod.w < 0) isNeg = true;
                 if (type.id === 'clay' && prod.c < 0) isNeg = true;
                 if (type.id === 'iron' && prod.i < 0) isNeg = true;
                 if (type.id === 'crop' && prod.cr < 0) isNeg = true;
-                
                 processResourceRow(vName, cell, type.icon, type.name, isNeg);
             }
         });
     });
-
     performResourceCleanup(scannedVillages, newAlarms);
     return newAlarms;
 }
@@ -580,9 +679,7 @@ function scanResources() {
 function performResourceCleanup(scannedVillages, newAlarms) {
     const newAlarmNames = new Set(newAlarms.map(a => a.name));
     currentAlarms.forEach(a => {
-        // Updated to catch both "Full in" and "Empty in"
         if (!a.name.includes("Full in") && !a.name.includes("Empty in")) return;
-        
         let belongsToScanned = false;
         for (const v of scannedVillages) {
              const marker = `| ${v} ${serverTag}`; 
@@ -601,21 +698,16 @@ function scanCulturePoints() {
     const isCpPage = window.location.href.includes('/village/statistics/culturepoints') 
                   || (window.location.href.includes('dorf3.php') && window.location.search.includes('s=2'));
     if (!isCpPage) return [];
-
     const table = document.getElementById('culture_points');
     if (!table) return [];
-
     const newAlarms = [];
     const rows = table.querySelectorAll('tbody tr');
-
     rows.forEach(row => {
         const vilNode = row.querySelector('.vil');
         const celNode = row.querySelector('.cel');
         if (!vilNode || !celNode) return;
-
         const vName = cleanText(vilNode.innerText);
         let delay = 0;
-        
         const timerSpan = celNode.querySelector('.timer');
         if (timerSpan) {
             delay = ((timerSpan.getAttribute('value') | 0) * 1000); 
@@ -625,7 +717,6 @@ function scanCulturePoints() {
                 delay = parseSmartDuration(text);
             }
         }
-
         if (delay > 0) {
             const alarmName = `🎉 Celebrations Ends In | ${vName} ${serverTag}`;
             const newScheduledTime = Date.now() + delay;
@@ -640,60 +731,25 @@ function scanCulturePoints() {
     return newAlarms;
 }
 
-function scanSidebarAttacks() {
-    const listEntries = document.querySelectorAll('.villageList .listEntry');
-    if (!listEntries || listEntries.length === 0) return [];
-
-    const currentDetectedNames = new Set();
-    const foundNewAttacks = [];
-
-    listEntries.forEach(entry => {
-        if (entry.classList.contains('attack')) {
-            const nameNode = entry.querySelector('.name');
-            if (nameNode) {
-                const vName = cleanText(nameNode.innerText);
-                const distinctName = `⚠️ ATTACK: ${vName} ${serverTag}`;
-                currentDetectedNames.add(distinctName);
-            }
-        }
-    });
-
-    currentAlarms.forEach(a => {
-        if (a.customType === 'attack' && a.name.includes(serverTag)) {
-            if (!currentDetectedNames.has(a.name)) {
-                api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name, autoClear: true });
-            }
-        }
-    });
-
-    if (currentDetectedNames.size > 0) {
-        noAttackConsecutiveScans = 0;
-        currentDetectedNames.forEach(attackName => {
-            const alreadyExists = currentAlarms.some(a => a.name === attackName);
-            const isSuppressed = suppressedAttacks.has(attackName);
-            if (!alreadyExists && !isSuppressed) {
-                foundNewAttacks.push({ name: attackName, delay: 1000, customType: 'attack' });
-            }
-        });
-    } else {
-        noAttackConsecutiveScans++;
-        if (noAttackConsecutiveScans === 20) {
-             currentAlarms.forEach(a => {
-                if (a.name.startsWith('⚠️ ATTACK:') && a.name.includes(serverTag)) {
-                    api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name, autoClear: true });
-                }
-            });
-        }
-    }
-    return foundNewAttacks;
-}
-
 function scanVillages() {
     const map = {};
     const items = document.querySelectorAll('.villageList li, .villageList .listEntry');
     items.forEach(item => {
         const nameNode = item.querySelector('.name');
         const coordNode = item.querySelector('.coordinates.coordinatesWrapper') || item.querySelector('.coordinatesGrid .coordinatesWrapper');
+        
+        // Populate Global Map
+        const link = item.querySelector('a');
+        let vid = null;
+        if (link && link.href) {
+            const match = link.href.match(/newdid=(\d+)/);
+            if (match) vid = match[1];
+        }
+        if (nameNode && vid) {
+            const vName = cleanText(nameNode.innerText);
+            globalVillageMap[vid] = vName;
+        }
+
         if (nameNode && coordNode) {
             const vName = cleanText(nameNode.innerText);
             const key = cleanCoords(coordNode.innerText.trim());
@@ -711,30 +767,24 @@ function getActiveVillageName() {
 function scanBuildings(activeVillage) {
     const buildingList = document.querySelector('.buildingList');
     if (!buildingList) return null; 
-
     const rows = buildingList.querySelectorAll('li, tr');
     const now = Date.now();
     const rawBuildings = [];
-
     rows.forEach(row => {
         const t = row.querySelector('.timer');
         if (!t || row.classList.contains('masterBuilder')) return;
-        
         const txt = row.innerText;
         const match = txt.match(/(.*?)\s+Level\s+(\d+)/i);
         const bName = match ? cleanText(match[1]) : cleanText(txt.split('Level')[0]);
         const bLevel = match ? match[2].trim() : "";
         const delayValue = ((t.getAttribute('value') | 0) * 1000) + 1700;
-        
         rawBuildings.push({
             bName: bName, bLevel: bLevel,
             baseName: `${bName} lvl ${bLevel} (${activeVillage}) ${serverTag}`,
             delay: delayValue, scheduledTime: now + delayValue
         });
     });
-
     rawBuildings.sort((a, b) => a.scheduledTime - b.scheduledTime);
-
     const nameCounts = {};
     const processedBuildings = rawBuildings.map(b => {
         if (!nameCounts[b.baseName]) nameCounts[b.baseName] = 0;
@@ -743,11 +793,9 @@ function scanBuildings(activeVillage) {
         if (nameCounts[b.baseName] > 1) finalName = `${b.baseName} #${nameCounts[b.baseName]}`;
         return { ...b, name: finalName };
     });
-
     const newAlarms = [];
     const matchedIds = new Set();
     const usedAlarmIds = new Set(); 
-
     processedBuildings.forEach(pb => {
         const bestMatch = currentAlarms.find(a => {
             if (usedAlarmIds.has(a.id || a.name)) return false; 
@@ -759,7 +807,6 @@ function scanBuildings(activeVillage) {
             if (a.name.startsWith(looseStart) && a.name.includes(looseEnd)) return true;
             return false;
         });
-
         if (bestMatch) {
             const uid = bestMatch.id || bestMatch.name;
             matchedIds.add(uid);
@@ -772,7 +819,6 @@ function scanBuildings(activeVillage) {
             newAlarms.push({ name: pb.name, delay: pb.delay });
         }
     });
-
     return { newBuildings: newAlarms, matchedIds };
 }
 
@@ -780,9 +826,7 @@ function handleQueueCleanup(matchedIds, activeVillage) {
     const now = Date.now();
     currentAlarms.forEach(a => {
         if (a.name.includes('⚠️') || a.name.includes('⚔️') || a.name.includes('⭐') || a.name.includes('🌾') || a.name.includes('🎭') || a.name.includes('📦')) return;
-        
         if (a.name.includes('🪵') || a.name.includes('🧱') || a.name.includes('🔩')) return;
-
         const vTag = `(${activeVillage})`;
         if (!a.name.includes(vTag) || !a.name.includes(serverTag)) return;
         if (matchedIds.has(a.id || a.name)) return;
@@ -794,27 +838,20 @@ function handleQueueCleanup(matchedIds, activeVillage) {
 
 function scanHero(activeVillage, villageMap) {
     if (!heroScanReady) return [];
-
     const heroTimers = document.querySelectorAll('.heroStatus .timer, #sidebarBoxHero .timer, .tippy-content .timer, #travian_tooltip .timer');
     if (!heroTimers || heroTimers.length === 0) return [];
-
     const foundHeroes = [];
-
     const heroBox = document.querySelector('#sidebarBoxHero') || document.querySelector('.heroStatus');
     const heroTextNode = heroBox ? heroBox.querySelector('.text') : null;
     const currentHeroText = heroTextNode ? heroTextNode.innerText.trim() : "";
-
     if (currentHeroText && currentHeroText !== lastHeroStatusText) {
         lastHeroStatusText = currentHeroText;
     }
-
     heroTimers.forEach(heroTimer => {
         const parent = heroTimer.closest('.heroStatus, #sidebarBoxHero, .tippy-content, #travian_tooltip');
         if (!parent) return;
-
         const rawStatus = parent.querySelector('.text')?.innerText || "";
         const rawStatusLower = rawStatus.toLowerCase();
-        
         const isTooltip = parent.classList.contains('tippy-content') || parent.id === 'travian_tooltip';
         if (isTooltip) {
              const heroKeywords = ['hero', 'adventure', 'oasis', 'reinforc', 'return', 'reviv', 'dead', 'status'];
@@ -822,104 +859,32 @@ function scanHero(activeVillage, villageMap) {
              const hasCoords = /\([−-]?\d+[|/][−-]?\d+\)/.test(rawStatus);
              if (!hasKeyword && !hasCoords) return;
         }
-        
         const delayValue = ((heroTimer.getAttribute('value') | 0) * 1000) + 2000;
-        
         if (delayValue <= 0 || delayValue > 360000000) return;
-
         const scheduledTime = Date.now() + delayValue;
-        
         const coordMatch = rawStatus.match(/\([−-]?\d+[|/][−-]?\d+\)/);
         let matchedVillageName = "";
         if (coordMatch) {
             const key = cleanCoords(coordMatch[0]);
             matchedVillageName = villageMap[key];
         }
-
         const homeLink = parent.querySelector('a[href*="id="]');
         let originName = homeLink ? cleanText(homeLink.innerText.split('\n')[0]) : (activeVillage || "Home Village");
-
         let actionLabel = "";
         let targetName = "";
-
         if (rawStatusLower.includes("oasis")) { actionLabel = "Going to Oasis"; targetName = originName; }
         else if (rawStatusLower.includes("adventure")) { actionLabel = "Going to Adventure"; targetName = originName; }
         else if (rawStatusLower.includes("reinforce")) { actionLabel = "Reinforcing"; targetName = matchedVillageName || (coordMatch ? coordMatch[0] : originName); }
         else if (rawStatusLower.includes("attack")) { actionLabel = "Attacking from"; targetName = originName; }
 		else { actionLabel = "Returning to"; targetName = matchedVillageName || (coordMatch ? coordMatch[0] : originName); }
-
         const heroName = `<span class="hero-icon">⚔️</span> ${cleanText(`${actionLabel} | ${targetName}`)} ${serverTag}`;
         const serverHeroExists = currentAlarms.some(a => a.name.includes(actionLabel) && a.name.includes(serverTag) && Math.abs(a.scheduledTime - scheduledTime) < 30000);
-
         if (!serverHeroExists && !localTracked.has(heroName)) {
             localTracked.add(heroName);
             foundHeroes.push({ name: heroName, delay: delayValue });
         }
     });
     return foundHeroes;
-}
-
-function scanAttacks(activeVillage) {
-    const p = new URLSearchParams(window.location.search);
-    if (p.get('gid') !== '16' || p.get('tt') !== '1' || p.get('filter') !== '1' || p.get('subfilters') !== '1') return [];
-    const buildDiv = document.getElementById('build');
-    if (!buildDiv) return [];
-    
-    const attacksOnScreen = [];
-    const found = [];
-    const now = Date.now();
-    const timers = buildDiv.querySelectorAll('.timer, [id^="timer"]');
-    
-    timers.forEach(t => {
-        const row = t.closest('tr') || t.closest('.troop_details');
-        if (!row) return;
-        const html = row.innerHTML;
-        const text = row.innerText.toLowerCase();
-        const isReturn = text.includes('return') || html.includes('def3');
-        if (!isReturn) {
-            let type = text.includes('raid') ? "Raid" : "Attack";
-            const coordMatch = text.match(/\([−-]?\d+[|/][−-]?\d+\)/);
-            const targetStr = coordMatch ? coordMatch[0] : activeVillage;
-            const baseName = cleanText(`⚠️${type} | ${targetStr} ${serverTag}`);
-            const delayValue = ((t.getAttribute('value') | 0) * 1000) + 1700;
-            if (delayValue > 0) {
-                attacksOnScreen.push({ baseName: baseName, delay: delayValue, scheduledTime: now + delayValue });
-            }
-        }
-    });
-    
-    const groups = {};
-    attacksOnScreen.forEach(a => { if (!groups[a.baseName]) groups[a.baseName] = []; groups[a.baseName].push(a); });
-    
-    for (const baseName in groups) {
-        let items = groups[baseName];
-        const relevantAlarms = currentAlarms.filter(a => a.name === baseName || (a.name.startsWith(baseName) && a.name.includes('#')));
-        const usedIndices = new Set();
-        const claimedNames = new Set();
-        
-        relevantAlarms.forEach(alarm => {
-            const matchIdx = items.findIndex((item, idx) => !usedIndices.has(idx) && Math.abs(alarm.scheduledTime - item.scheduledTime) < 20000);
-            if (matchIdx !== -1) {
-                usedIndices.add(matchIdx);
-                claimedNames.add(alarm.name);
-                found.push({ name: alarm.name, delay: items[matchIdx].delay });
-            }
-        });
-        
-        const unmatchedItems = items.map((item, idx) => ({ item, idx })).filter(x => !usedIndices.has(x.idx)).sort((a, b) => a.item.delay - b.item.delay);
-        unmatchedItems.forEach(entry => {
-            const item = entry.item;
-            let suffix = 1;
-            let finalName = baseName;
-            while (claimedNames.has(finalName) || found.some(f => f.name === finalName)) {
-                suffix++;
-                finalName = `${baseName} #${suffix}`;
-            }
-            claimedNames.add(finalName);
-            found.push({ name: finalName, delay: item.delay });
-        });
-    }
-    return found;
 }
 
 // ==========================================
@@ -941,6 +906,7 @@ async function syncState(force = false) {
         const mode = res.soundMode || 'all';
         if (mode === 'all') { btn.innerText = "🔊"; btn.style.opacity = "1"; }
         else if (mode === 'attacks') { btn.innerText = "⚔️"; btn.style.opacity = "1"; }
+        else if (mode === 'no_buildings') { btn.innerText = "🏗️"; btn.style.opacity = "1"; } // NEW ICON
         else { btn.innerText = "🔇"; btn.style.opacity = "1"; }
 
         const opts = document.querySelectorAll('.audio-option');
@@ -1066,6 +1032,7 @@ function createAlarmNode(a, uniqueId) {
     let extraClass = "";
     if (isCustom) extraClass = (a.customType === 'manual') ? "baby-pink" : "lean-purple";
     else if (a.name.includes('⚔️')) extraClass = "hero-gold";
+    else if (a.name.includes('🚨')) extraClass = "hero-gold";
     else if (a.name.includes('⚠️')) extraClass = "res-alert";
     else if (a.name.includes('🌾')) extraClass = "grain-green"; 
     else if (a.name.includes('🎉')) extraClass = "culture-green"; 
@@ -1197,7 +1164,19 @@ function setupAlarmListeners(node, a, uniqueId) {
 
     node.querySelector('.watchman-del').onclick = (e) => { 
         e.stopPropagation(); 
-        if (a.customType === 'attack') suppressedAttacks.add(a.name);
+        
+        // MODIFIED DELETE LOGIC
+        if (a.customType === 'attack') {
+            if (a.name.startsWith('🚨')) {
+                // IT'S A SIREN: Delete and Suppress
+                if (a.uniqueKey) acknowledgedSirens.add(a.uniqueKey);
+                suppressedAttacks.add(a.name);
+            } else {
+                // IT'S A TRACKER: Just Delete (Do NOT Suppress)
+                // It will regenerate on the next scan if the attack is real
+            }
+        }
+        
         api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name }).then(syncState); 
     };
 }
@@ -1387,7 +1366,7 @@ function startLoops() {
     new MutationObserver(() => scan()).observe(document.body, { childList: true, subtree: true });
     
     // --- FIX: STARTUP DELAY FOR HERO SCAN ---
-    // Wait 3 seconds before allowing hero scans to ensure alarms are loaded
+    // Wait 0.5 seconds before allowing hero scans to ensure alarms are loaded
     setTimeout(() => {
         heroScanReady = true;
     }, 500); // <--- CHANGE THIS NUMBER
@@ -1420,6 +1399,7 @@ function createWidget() {
             if (btn) {
                 if (mode === 'all') btn.innerText = "🔊";
                 else if (mode === 'attacks') btn.innerText = "⚔️";
+                else if (mode === 'no_buildings') btn.innerText = "🏗️";
                 else btn.innerText = "🔇";
                 div.querySelectorAll('.audio-option').forEach(o => o.classList.remove('is-active-mode'));
                 opt.classList.add('is-active-mode');
@@ -1466,6 +1446,7 @@ const WIDGET_HTML = `
                 <div id="audio-trigger-btn" title="Sound Settings">🔊</div>
                 <div id="audio-dropdown-menu">
                     <div class="audio-option" data-mode="all"><span>🔊</span> All Sounds</div>
+                    <div class="audio-option" data-mode="no_buildings"><span>🏗️</span> No Building</div>
                     <div class="audio-option" data-mode="attacks"><span>⚔️</span> Attacks Only</div>
                     <div class="audio-option" data-mode="none"><span>🔇</span> Mute All</div>
                 </div>
