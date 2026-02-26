@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "Travian CP Predictor",
+  "version": "2.0",
+  "description": "Calculates settlement time on-demand with accurate celebration simulation.",
+  "permissions": ["storage", "notifications", "alarms"],
+  "host_permissions": [
+    "*://*.travian.com/*",
+    "*://*.travian.us/*",
+    "*://*.travian.net/*",
+    "*://*.travian.co.uk/*",
+    "*://*.travian.ae/*"
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "cp-planner@my-addons",
+      "strict_min_version": "109.0"
+    }
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "CP Planner",
+    "default_icon": "icon128.png"
+  },
+  "background": {
+    "scripts": ["shared.js", "background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.travian.com/*",
+        "*://*.travian.us/*",
+        "*://*.travian.net/*",
+        "*://*.travian.co.uk/*"
+      ],
+      "js": ["shared.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["alarm.mp3"],
+      "matches": [
+        "*://*.travian.com/*",
+        "*://*.travian.us/*",
+        "*://*.travian.net/*",
+        "*://*.travian.co.uk/*",
+        "*://*.travian.ae/*"
+      ]
+    }
+  ]
+}

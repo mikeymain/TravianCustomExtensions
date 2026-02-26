@@ -1,0 +1,347 @@
+/* =========================================================================
+   Travian Settlement Planner — Modern UI Styles
+   ========================================================================= */
+
+:root {
+    /* Modern Color Palette */
+    --bg-base: #1a1a1a;       /* Deepest background */
+    --bg-card: #1a1a1a;       /* Elevated surface */
+    --bg-card-hover: #27272a;
+    --bg-input: #27272a;
+    
+    --border-light: #27272a;
+    --border-focus: #3f3f46;
+    
+    --text-main: #f4f4f5;
+    --text-muted: #a1a1aa;
+    
+    /* Accents */
+    --primary: #10b981;       /* Vibrant Emerald for Travian theme */
+    --primary-dim: rgba(16, 185, 129, 0.15);
+    --warning: #fbbf24;       /* Amber for countdown */
+    --blue: #3b82f6;          /* Small Celebration */
+    --purple: #a855f7;        /* Large Celebration */
+}
+
+/* --- Global Resets & Scrollbar --- */
+* {
+    box-sizing: border-box;
+    scrollbar-width: none !important; /* Firefox strictly hidden */
+}
+*::-webkit-scrollbar { display: none !important; }
+
+body {
+    width: 360px;
+    margin: 0;
+    background: var(--bg-base);
+    color: var(--text-main);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+.app-container {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* --- Utilities --- */
+.text-white { color: #fff; }
+.text-primary { color: var(--primary) !important; } /* Overrides popup.js if necessary */
+
+/* --- Header --- */
+.header-main {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.brand h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Badges & Action Buttons */
+.badge {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.action-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-muted);
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    padding: 0;
+}
+.action-btn:hover {
+    background: var(--bg-card);
+    border-color: var(--border-light);
+    color: var(--text-main);
+}
+.action-btn:active { transform: scale(0.95); }
+.action-btn.muted { filter: grayscale(100%); opacity: 0.5; }
+
+/* Refresh Animation */
+#refreshIndicator { opacity: 0; pointer-events: none; }
+#refreshIndicator.active {
+    opacity: 1;
+    color: var(--primary);
+    animation: spin 1s linear infinite;
+}
+@keyframes spin { 100% { transform: rotate(360deg); } }
+
+/* --- Select Dropdowns --- */
+.modern-select {
+    width: 100%;
+    background: var(--bg-input);
+    color: var(--text-main);
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    cursor: pointer;
+    transition: border 0.2s;
+    appearance: none;
+    background-image: url('data:image/svg+xml;utf8,<svg fill="none" stroke="%23a1a1aa" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>');
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 14px;
+}
+.modern-select:focus { border-color: var(--border-focus); }
+.modern-select.minimal {
+    padding: 4px 28px 4px 8px;
+    background-color: transparent;
+    border-color: transparent;
+    font-weight: 500;
+}
+.modern-select.minimal:hover { background-color: var(--bg-card-hover); border-color: var(--border-light); }
+
+/* --- Cards --- */
+.card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+/* --- Summary Box --- */
+.summary-box { padding: 16px; }
+
+.card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 1px solid var(--border-light);
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+}
+
+.stat-group { display: flex; flex-direction: column; gap: 4px; }
+.stat-group.align-right { align-items: flex-end; }
+
+.label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.value { font-size: 14px; font-weight: 500; }
+
+.hero-countdown {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 20px 0;
+}
+
+.hero-value {
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    text-shadow: 0 0 20px rgba(251, 191, 36, 0.15); /* Warning glow */
+}
+.highlight { color: var(--warning); }
+
+.copy-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg-input);
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    border: 1px solid transparent;
+}
+.copy-pill:hover { background: var(--bg-card-hover); border-color: var(--border-light); color: var(--text-main); }
+.copy-pill:active { transform: scale(0.95); }
+
+/* Grid for smaller stats */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    background: var(--bg-base);
+    padding: 12px;
+    border-radius: 8px;
+    margin-bottom: 16px;
+}
+
+.stat-box { display: flex; flex-direction: column; gap: 4px; }
+.stat-val { font-size: 13px; font-weight: 600; display: flex; align-items: baseline; gap: 2px; }
+.unit { font-size: 10px; color: var(--text-muted); font-weight: 500; }
+
+.card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 12px;
+    border-top: 1px dashed var(--border-light);
+}
+
+/* --- Village List Header --- */
+.list-header {
+    display: flex;
+    padding: 0 12px 8px 12px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+.col-name { flex: 2; }
+.col-th { flex: 1; text-align: center; }
+.col-cel { flex: 1; text-align: center; }
+
+/* --- Village List Items (Hooks directly into popup.js injected HTML) --- */
+.village-list { display: flex; flex-direction: column; border-radius: 12px; }
+
+.v-row {
+    display: flex;
+    align-items: center;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-light);
+    font-size: 12px;
+    transition: background 0.15s;
+}
+.v-row:last-child { border-bottom: none; }
+.v-row:hover { background: rgba(255, 255, 255, 0.02); }
+
+.v-name {
+    flex: 2;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.v-prod { font-size: 11px; color: var(--text-muted); font-weight: 400; margin-top: 2px; display: inline-block; }
+
+.v-set { flex: 1; display: flex; justify-content: center; }
+
+/* Modern Number Input */
+.th-input {
+    width: 40px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-light);
+    color: var(--text-main);
+    text-align: center;
+    border-radius: 6px;
+    padding: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    outline: none;
+    transition: border 0.2s;
+    -moz-appearance: textfield;
+}
+.th-input:focus { border-color: var(--border-focus); }
+
+/* --- Injected Timer Tags --- */
+.timer-tag {
+    background: rgba(59, 130, 246, 0.15); /* Blue tint */
+    color: #60a5fa;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    margin-left: 6px;
+    font-weight: 600;
+    vertical-align: middle;
+}
+.timer-tag.done {
+    background: var(--primary-dim);
+    color: var(--primary);
+}
+
+/* --- Modern Custom Checkboxes --- */
+.check-container { position: relative; cursor: pointer; display: inline-block; width: 18px; height: 18px; }
+.check-container input { opacity: 0; width: 0; height: 0; position: absolute; }
+
+.checkmark {
+    position: absolute;
+    top: 0; left: 0;
+    height: 18px; width: 18px;
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-light);
+    border-radius: 5px;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.check-container:hover .checkmark { border-color: var(--border-focus); }
+
+/* SVG Check Background */
+.check-container input:checked ~ .checkmark {
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>');
+    background-size: 65%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.check-container input:checked ~ .checkmark.small { background-color: var(--blue); border-color: var(--blue); }
+.check-container input:checked ~ .checkmark.large { background-color: var(--purple); border-color: var(--purple); }
+
+/* --- Empty State --- */
+.empty-state {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 12px;
+    padding: 32px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+.empty-state svg { opacity: 0.5; margin-bottom: 4px; }
+.empty-state b { color: var(--text-main); }

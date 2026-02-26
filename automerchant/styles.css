@@ -1,0 +1,54 @@
+/**
+ * Travian NPC Resource Helper v2.0 Styles
+ * Base styles - most UI styles are injected dynamically by content-enhanced.js
+ */
+
+/* Animation for processing state */
+@keyframes npc-helper-pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.6; }
+    100% { opacity: 1; }
+}
+
+.npc-h-btn:disabled {
+    animation: npc-helper-pulse 1.5s ease-in-out infinite;
+}
+
+/* Smooth transitions for resource rows */
+.npc-h-resource {
+    transition: border-color 0.2s ease, background-color 0.15s ease;
+}
+
+.npc-h-resource:hover {
+    background-color: #fefefe;
+}
+
+/* Focus ring for inputs */
+.npc-h-custom-input:focus,
+.npc-h-input:focus,
+.npc-h-select:focus {
+    outline: none;
+}
+
+/* Scrollbar styling for the troop calculator when content overflows */
+.npc-h-troop-calc {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.npc-h-troop-calc::-webkit-scrollbar {
+    width: 4px;
+}
+
+.npc-h-troop-calc::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.npc-h-troop-calc::-webkit-scrollbar-thumb {
+    background: #c5b88a;
+    border-radius: 2px;
+}
+
+.npc-h-troop-calc::-webkit-scrollbar-thumb:hover {
+    background: #a89860;
+}

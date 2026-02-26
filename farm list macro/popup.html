@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Macro Recorder Pro</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    
+    <!-- Header -->
+    <header class="header">
+      <div class="header-title">
+        <h1>Macro Recorder Pro</h1>
+        <span id="active-macro-name" class="active-macro-badge">No macro loaded</span>
+      </div>
+      <div class="header-actions">
+        <button id="btn-stop-all" class="btn btn-danger hidden" title="Stop all running macros">
+          Stop All
+        </button>
+      </div>
+    </header>
+
+    <!-- Recording Section -->
+    <section class="section recording-section">
+      <div class="section-header">
+        <h2>Recording</h2>
+      </div>
+      <div class="recording-controls">
+        <button id="btn-record" class="btn btn-primary btn-record">
+          <span class="btn-icon">⏺</span> Start Recording
+        </button>
+        <button id="btn-stop-rec" class="btn btn-warning hidden">
+          <span class="btn-icon">⏹</span> Stop Recording
+        </button>
+      </div>
+      
+      <!-- Save Bar (shown after recording) -->
+      <div id="save-bar" class="save-bar hidden">
+        <input type="text" id="macro-name-input" class="input" placeholder="Macro name…" maxlength="40">
+        <div class="save-bar-actions">
+          <button id="btn-save-macro" class="btn btn-success btn-sm">Save</button>
+          <button id="btn-discard-rec" class="btn btn-ghost btn-sm">Discard</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Macro Library Section -->
+    <section class="section library-section">
+      <div class="section-header">
+        <h2>Library <span id="macro-count-badge" class="badge"></span></h2>
+        <div class="section-actions">
+          <button id="btn-import" class="btn btn-ghost btn-xs" title="Import macros from file">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5z"/></svg>
+            Import
+          </button>
+          <button id="btn-export-all" class="btn btn-ghost btn-xs" title="Export all macros">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+            Export All
+          </button>
+          <input type="file" id="file-import" accept=".json" class="hidden">
+        </div>
+      </div>
+      <div id="macro-list" class="macro-list">
+        <div class="macro-empty">No macros saved yet.</div>
+      </div>
+    </section>
+
+    <!-- Step Editor Section -->
+    <section id="editor-section" class="section editor-section hidden">
+      <div class="section-header">
+        <h2>
+          <svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13" style="vertical-align:-1px;margin-right:3px;">
+            <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+          </svg>
+          Step Editor
+          <span id="editor-macro-tag" class="settings-tag"></span>
+        </h2>
+        <div class="section-actions">
+          <button id="btn-editor-bulk" class="btn btn-ghost btn-xs" title="Bulk adjust delays">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12">
+              <path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/>
+            </svg>
+            Bulk Delay
+          </button>
+          <button id="btn-editor-add" class="btn btn-ghost btn-xs" title="Add new step">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12">
+              <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+            </svg>
+            Add Step
+          </button>
+          <button id="btn-editor-close" class="btn btn-ghost btn-xs" title="Close editor">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12">
+              <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bulk Delay Controls -->
+      <div id="editor-bulk-panel" class="editor-bulk-panel hidden">
+        <div class="bulk-row">
+          <label>Set all delays to</label>
+          <input type="number" id="bulk-delay-value" class="input input-sm" value="1200" min="100" max="30000" step="100" style="width:70px">
+          <span class="bulk-unit">ms</span>
+          <button id="btn-bulk-set" class="btn btn-ghost btn-xs">Apply</button>
+        </div>
+        <div class="bulk-row">
+          <label>Scale all delays by</label>
+          <input type="number" id="bulk-delay-scale" class="input input-sm" value="1" min="0.1" max="10" step="0.1" style="width:60px">
+          <span class="bulk-unit">×</span>
+          <button id="btn-bulk-scale" class="btn btn-ghost btn-xs">Scale</button>
+        </div>
+      </div>
+
+      <!-- Add Step Form -->
+      <div id="editor-add-panel" class="editor-add-panel hidden">
+        <div class="add-step-header">New Step</div>
+        <div class="add-step-type-row">
+          <button class="add-type-btn selected" data-type="click" title="Click">🖱️ Click</button>
+          <button class="add-type-btn" data-type="input" title="Input">⌨️ Input</button>
+          <button class="add-type-btn" data-type="scroll" title="Scroll">📜 Scroll</button>
+          <button class="add-type-btn" data-type="keydown" title="Key Press">🔑 Key</button>
+        </div>
+        <div id="add-step-fields" class="add-step-fields"></div>
+        <div class="add-step-actions">
+          <button id="btn-add-confirm" class="btn btn-success btn-sm">Add Step</button>
+          <button id="btn-add-cancel" class="btn btn-ghost btn-sm">Cancel</button>
+        </div>
+      </div>
+
+      <!-- Step List -->
+      <div id="editor-step-list" class="editor-step-list">
+        <div class="editor-empty">No steps to edit.</div>
+      </div>
+
+      <div class="editor-footer">
+        <span id="editor-step-count" class="editor-count"></span>
+      </div>
+    </section>
+
+    <!-- Timer Settings Section -->
+    <section class="section settings-section">
+      <div class="section-header">
+        <h2>Timer Settings <span id="settings-macro-tag" class="settings-tag"></span></h2>
+      </div>
+      <p id="settings-note" class="settings-note">Load a macro to save timer settings per-macro.</p>
+      
+      <div class="settings-grid">
+        <div class="setting-row">
+          <label for="interval">Interval</label>
+          <div class="setting-input-wrap">
+            <input type="text" id="interval" class="input input-sm" value="5" placeholder="e.g. 5, 1.5h, 30s">
+            <span id="interval-hint" class="hint"></span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label for="variance">Variance (sec)</label>
+          <input type="number" id="variance" class="input input-sm" value="30" min="0" max="300">
+        </div>
+        <div class="setting-row">
+          <label for="speed">Speed</label>
+          <input type="number" id="speed" class="input input-sm" value="1" min="0.1" max="10" step="0.1">
+        </div>
+      </div>
+    </section>
+
+    <!-- Tabs Section -->
+    <section class="section tabs-section">
+      <div class="section-header">
+        <h2>Tabs</h2>
+        <button id="btn-refresh-tabs" class="btn btn-ghost btn-xs" title="Refresh tab list">
+          <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">
+            <path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>
+          </svg>
+        </button>
+      </div>
+      <div id="tab-list" class="tab-list">
+        <div class="tab-loading">Loading…</div>
+      </div>
+    </section>
+
+    <!-- Debug Log -->
+    <section class="section log-section">
+      <div class="section-header">
+        <h2>Log</h2>
+      </div>
+      <textarea id="debug-log" class="debug-log" readonly></textarea>
+    </section>
+
+  </div>
+  
+  <script src="popup.js"></script>
+</body>
+</html>
