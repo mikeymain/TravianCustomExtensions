@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Travian Best Oasis Finder",
+  "version": "67.0",
+  "description": "Oasis scanner with Firefox optimization.",
+  "permissions": ["storage"],
+  "host_permissions": ["*://*.travian.com/*", "*://*.travian.ae/*"],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "oasis-hunter@my-addons",
+      "strict_min_version": "109.0"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.travian.com/karte.php*"],
+      "js": ["oasis_finder.js"],
+      "css": ["oasis_finder.css"]
+    }
+  ]
+}
