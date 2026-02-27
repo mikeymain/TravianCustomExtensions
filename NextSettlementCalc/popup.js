@@ -196,10 +196,11 @@ function updateMuteIcon() {
 // =========================================================================
 
 /**
- * Aggressively scan all tracked servers when the popup opens.
- * First tries SCAN_SERVER (prefers open tabs), then falls back to
- * FORCE_FETCH (direct background fetch) if the first attempt fails.
- * Shows a spinner in the header while scanning.
+ * Fetch fresh data for all tracked servers when the popup opens.
+ * Always uses FORCE_FETCH (direct background fetch of /statistics) to
+ * guarantee up-to-date CP values, regardless of which page the user's
+ * Travian tab is currently viewing.
+ * Shows a spinner in the header while fetching.
  */
 async function refreshAllServers(serverList) {
     if (!serverList || serverList.length === 0) return;
@@ -209,13 +210,6 @@ async function refreshAllServers(serverList) {
 
     const results = await Promise.allSettled(
         serverList.map(async (srv) => {
-            // Try the tab-preferred scan first
-            try {
-                const resp = await api.runtime.sendMessage({ action: "SCAN_SERVER", url: srv });
-                if (resp?.success) return true;
-            } catch { /* background not ready */ }
-
-            // If that failed, force a direct background fetch
             try {
                 const resp = await api.runtime.sendMessage({ action: "FORCE_FETCH", url: srv });
                 return resp?.success || false;
@@ -225,7 +219,7 @@ async function refreshAllServers(serverList) {
 
     if (indicator) indicator.classList.remove("active");
 
-    // Reload data after all scans complete (storage.onChanged might have
+    // Reload data after all fetches complete (storage.onChanged might have
     // already triggered this, but call it once more to be safe)
     loadServerData();
 }
