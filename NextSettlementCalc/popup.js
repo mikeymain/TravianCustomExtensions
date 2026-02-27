@@ -49,7 +49,7 @@ function cacheDom() {
         "serverSelect", "speed-display", "cpDisplay", "targetSlot",
         "timeRemaining", "targetDate", "totalProdDisplay",
         "autoGrowthLabel", "autoJerkLabel", "villageList",
-        "alarmToggle", "dateRow", "refreshIndicator", "lastUpdateLabel"
+        "alarmToggle", "dateRow", "refreshIndicator", "progressFill"
     ];
     for (const id of ids) dom[id] = document.getElementById(id);
 }
@@ -169,7 +169,7 @@ function applyZoom() {
         document.documentElement.style.height = "auto";
         document.body.style.transform       = `scale(${currentZoom})`;
         document.body.style.transformOrigin  = "top left";
-        document.documentElement.style.width  = `${350 * currentZoom}px`;
+        document.documentElement.style.width  = `${365 * currentZoom}px`;
         document.documentElement.style.height = `${document.body.scrollHeight * currentZoom}px`;
     }
 }
@@ -224,25 +224,6 @@ async function refreshAllServers(serverList) {
     loadServerData();
 }
 
-/**
- * Update the "Last Updated" label with a relative time string.
- */
-function updateLastUpdatedLabel() {
-    const el = dom["lastUpdateLabel"];
-    if (!el || !lastUpdate) { if (el) el.textContent = "---"; return; }
-
-    const agoSecs = (Date.now() - lastUpdate) / 1000;
-    if (agoSecs < 60)       el.textContent = "Just now";
-    else if (agoSecs < 3600) el.textContent = `${Math.floor(agoSecs / 60)}m ago`;
-    else if (agoSecs < 86400) el.textContent = `${Math.floor(agoSecs / 3600)}h ago`;
-    else                      el.textContent = `${Math.floor(agoSecs / 86400)}d ago`;
-
-    // Color code: green if recent, yellow if stale, red if very stale
-    if (agoSecs < 600)       el.style.color = "#71d000";  // < 10 min
-    else if (agoSecs < 3600) el.style.color = "#fbbf24";  // < 1 hour
-    else                     el.style.color = "#ef4444";   // > 1 hour
-}
-
 // =========================================================================
 //  DATA LOADING
 // =========================================================================
@@ -271,8 +252,6 @@ async function loadServerData() {
 
     dom["autoGrowthLabel"].textContent = Math.round(autoGrowthRate).toLocaleString();
     dom["autoJerkLabel"].textContent   = autoJerkRate.toFixed(1);
-
-    updateLastUpdatedLabel();
 
     renderVillages();
     setupTargetDropdown(result[tKey]);
@@ -460,7 +439,6 @@ function calculate() {
         // --- Update display ---
         dom["cpDisplay"].textContent       = Math.floor(currentSimCp).toLocaleString();
         dom["totalProdDisplay"].textContent = Math.round(liveRatePerDay).toLocaleString();
-        dom["totalProdDisplay"].style.color = "#71d000";
 
         // --- Build celebration event queue ---
         const smallCap     = CEL_CAPS.small * speed;
@@ -503,11 +481,18 @@ function calculate() {
             });
         }
 
-        // --- Check if already reached ---
+        // --- Target & progress bar ---
         const target = parseInt(dom["targetSlot"].value, 10) || 0;
+        if (target > 0 && dom["progressFill"]) {
+            const pct = Math.min(100, (Math.floor(currentSimCp) / target) * 100);
+            dom["progressFill"].style.width = pct.toFixed(1) + "%";
+        }
+
+        // --- Check if already reached ---
         if (target > 0 && currentSimCp >= target) {
             dom["timeRemaining"].textContent = "Ready!";
             dom["targetDate"].textContent    = "Right Now";
+            if (dom["progressFill"]) dom["progressFill"].style.width = "100%";
             calculatedTargetDate = new Date();
             return;
         }
@@ -578,8 +563,6 @@ function calculate() {
             hour: "2-digit", minute: "2-digit"
         });
         dom["timeRemaining"].textContent = formatDuration(simTime);
-
-        updateLastUpdatedLabel();
 
     } catch (err) {
         console.error("Calculation error:", err);
