@@ -1,9 +1,8 @@
 /**
- * Travian NPC Resource Helper v2.0 Styles
- * Base styles - most UI styles are injected dynamically by content-enhanced.js
+ * Travian NPC Resource Helper v3.0 Styles
  */
 
-/* Animation for processing state */
+/* Animations */
 @keyframes npc-helper-pulse {
     0% { opacity: 1; }
     50% { opacity: 0.6; }
@@ -18,7 +17,6 @@
 .npc-h-resource {
     transition: border-color 0.2s ease, background-color 0.15s ease;
 }
-
 .npc-h-resource:hover {
     background-color: #fefefe;
 }
@@ -30,25 +28,217 @@
     outline: none;
 }
 
-/* Scrollbar styling for the troop calculator when content overflows */
+/* Scrollbar styling for troop calculator */
 .npc-h-troop-calc {
     max-height: 400px;
     overflow-y: auto;
 }
+.npc-h-troop-calc::-webkit-scrollbar { width: 4px; }
+.npc-h-troop-calc::-webkit-scrollbar-track { background: transparent; }
+.npc-h-troop-calc::-webkit-scrollbar-thumb { background: #c5b88a; border-radius: 2px; }
+.npc-h-troop-calc::-webkit-scrollbar-thumb:hover { background: #a89860; }
 
-.npc-h-troop-calc::-webkit-scrollbar {
-    width: 4px;
+/* ---- Main container ---- */
+#npc-helper-ui {
+    margin: 10px 0;
+    font-family: Verdana, Geneva, sans-serif;
+    font-size: 12px;
 }
 
-.npc-h-troop-calc::-webkit-scrollbar-track {
+.npc-h-panel {
+    background: #faf6ed;
+    border: 1px solid #b8a882;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(80,60,20,0.12);
+}
+
+/* ---- Tabs ---- */
+.npc-h-tabs {
+    display: flex;
+    background: #e8dfc8;
+    border-bottom: 1px solid #b8a882;
+}
+.npc-h-tab {
+    flex: 1;
+    padding: 7px 0;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #7a6c4f;
     background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: all 0.15s;
+    border-bottom: 2px solid transparent;
+}
+.npc-h-tab:hover { color: #4a3f2e; background: rgba(255,255,255,0.3); }
+.npc-h-tab.active {
+    color: #3d6b1c;
+    border-bottom-color: #5a9e2f;
+    background: rgba(255,255,255,0.5);
 }
 
-.npc-h-troop-calc::-webkit-scrollbar-thumb {
-    background: #c5b88a;
-    border-radius: 2px;
+.npc-h-tab-content { padding: 10px; }
+
+/* ---- Summary / Resource rows ---- */
+.npc-h-summary { margin-bottom: 8px; }
+.npc-h-resource {
+    display: flex; align-items: center;
+    padding: 5px 8px; margin: 3px 0;
+    background: #fff; border-radius: 4px;
+    border-left: 3px solid #ccc;
+}
+.npc-h-resource.fulfilled { border-left-color: #5a9e2f; }
+.npc-h-resource.partial { border-left-color: #e6a117; }
+.npc-h-resource-icon { width: 22px; font-size: 14px; }
+.npc-h-resource-name { flex: 1; font-weight: 600; color: #4a3f2e; font-size: 11px; }
+.npc-h-resource-amounts { display: flex; align-items: center; gap: 4px; }
+
+/* ---- Buttons ---- */
+.npc-h-actions { display: flex; gap: 6px; margin-top: 8px; }
+.npc-h-btn {
+    padding: 6px 14px; border-radius: 4px;
+    font-size: 11px; font-weight: 700; cursor: pointer;
+    transition: all 0.15s; border: 1px solid transparent;
+    font-family: inherit;
+}
+.npc-h-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.npc-h-btn-primary {
+    flex: 1;
+    background: linear-gradient(to bottom, #6aad2d, #4e8a1e);
+    color: #fff; border-color: #3a6d12;
+    text-shadow: 0 1px 1px rgba(0,0,0,0.2);
+}
+.npc-h-btn-primary:hover:not(:disabled) { background: linear-gradient(to bottom, #7bbf3a, #5a9e2f); }
+.npc-h-btn-icon {
+    width: 32px; padding: 6px 0;
+    background: #fff; border: 1px solid #c5b88a; color: #7a6c4f;
+    font-size: 14px; text-align: center;
+}
+.npc-h-btn-icon:hover { background: #f0ead8; }
+.npc-h-btn-small {
+    padding: 4px 10px; background: #fff; border: 1px solid #c5b88a; color: #5a4d32;
+}
+.npc-h-btn-small:hover { background: #f0ead8; }
+.npc-h-btn-full { width: 100%; }
+
+/* ---- Progress ---- */
+.npc-h-progress {
+    margin-top: 8px; padding: 6px 8px;
+    border-radius: 4px; font-size: 11px;
+    background: #eef4ff; color: #3a5b8c;
+}
+.npc-h-progress.error { background: #fff0f0; color: #a03030; }
+.npc-h-progress.success { background: #f0fff0; color: #2d6b2d; }
+
+/* ---- States ---- */
+.npc-h-no-action {
+    color: #8a7d65; font-style: italic; text-align: center; padding: 14px 10px;
 }
 
-.npc-h-troop-calc::-webkit-scrollbar-thumb:hover {
-    background: #a89860;
+/* ---- Custom input ---- */
+.npc-h-custom-input {
+    width: 68px; padding: 3px 5px; border: 1px solid #c5b88a; border-radius: 3px;
+    font-size: 11px; text-align: right; background: #fff; color: #4a3f2e;
+    font-family: inherit;
+}
+.npc-h-custom-input:focus { border-color: #5a9e2f; box-shadow: 0 0 0 2px rgba(90,158,47,0.2); }
+.npc-h-custom-input.overridden { border-color: #3a7bc8; background: #eef4ff; color: #2a5a9e; font-weight: 700; }
+.npc-h-input-label { font-size: 10px; color: #8a7d65; margin-right: 3px; }
+.npc-h-reset-btn {
+    font-size: 10px; background: none; border: none; color: #b0a080; cursor: pointer; padding: 0 2px;
+}
+.npc-h-reset-btn:hover { color: #c03030; }
+
+/* ---- Troop calculator ---- */
+.npc-h-field { margin-bottom: 10px; }
+.npc-h-label {
+    display: block; font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.5px; color: #8a7d65; margin-bottom: 4px;
+}
+
+/* Tribe badge (auto-detected) */
+.npc-h-tribe-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    margin-bottom: 10px;
+    background: linear-gradient(to bottom, #6aad2d, #4e8a1e);
+    color: #fff;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    text-shadow: 0 1px 1px rgba(0,0,0,0.2);
+}
+
+.npc-h-select {
+    width: 100%; padding: 5px 8px; font-size: 11px; font-family: inherit;
+    border: 1px solid #c5b88a; border-radius: 4px; background: #fff; color: #4a3f2e;
+}
+.npc-h-select:focus { border-color: #5a9e2f; box-shadow: 0 0 0 2px rgba(90,158,47,0.2); }
+.npc-h-input {
+    width: 80px; padding: 5px 8px; font-size: 12px; font-family: inherit;
+    border: 1px solid #c5b88a; border-radius: 4px; background: #fff; color: #4a3f2e;
+    text-align: right;
+}
+.npc-h-input:focus { border-color: #5a9e2f; box-shadow: 0 0 0 2px rgba(90,158,47,0.2); }
+.npc-h-build-row { display: flex; gap: 6px; align-items: center; }
+
+/* ---- Cost display ---- */
+.npc-h-cost-header { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #8a7d65; margin-bottom: 4px; }
+.npc-h-cost-grid { display: flex; gap: 4px; margin-bottom: 10px; }
+.npc-h-cost-item {
+    flex: 1; display: flex; align-items: center; gap: 3px;
+    background: #fff; border: 1px solid #e0d8c4; border-radius: 3px;
+    padding: 4px 6px; font-size: 11px;
+}
+.npc-h-cost-icon { font-size: 12px; }
+.npc-h-cost-val { font-weight: 600; color: #4a3f2e; }
+
+/* ---- Build info ---- */
+.npc-h-buildinfo {
+    background: #fff; border: 1px solid #e0d8c4; border-radius: 4px;
+    padding: 6px 8px; margin-bottom: 10px;
+}
+.npc-h-buildinfo-row {
+    display: flex; justify-content: space-between; padding: 2px 0;
+    font-size: 11px; color: #5a4d32;
+}
+.npc-h-buildinfo-val { font-weight: 700; }
+.npc-h-highlight { color: #3d6b1c; font-size: 12px; }
+
+/* ---- Preview ---- */
+.npc-h-preview-header {
+    display: flex; justify-content: space-between; align-items: center;
+    font-weight: 700; font-size: 11px; color: #4a3f2e; margin-bottom: 6px;
+    padding-bottom: 4px; border-bottom: 1px solid #e0d8c4;
+}
+.npc-h-preview-total { font-size: 11px; }
+.npc-h-ok { color: #3d6b1c; }
+.npc-h-warn { color: #c07020; }
+.npc-h-preview-row {
+    display: flex; align-items: center; gap: 4px;
+    padding: 3px 0; font-size: 11px; color: #4a3f2e;
+}
+.npc-h-preview-icon { width: 18px; font-size: 12px; }
+.npc-h-preview-name { flex: 1; font-weight: 500; }
+.npc-h-preview-need { width: 60px; text-align: right; color: #8a7d65; }
+.npc-h-preview-warn {
+    margin-top: 6px; padding: 5px 8px; background: #fff8ee;
+    border: 1px solid #e6c870; border-radius: 3px;
+    font-size: 10px; color: #8a6520;
+}
+#npc-h-apply-wrap { margin-top: 8px; }
+
+/* ---- Info blocks ---- */
+.npc-h-info-block {
+    padding: 8px; background: #f0f8e8; border: 1px solid #b8d88a;
+    border-radius: 4px; margin-top: 6px; font-size: 11px; color: #3d6b1c;
+}
+.npc-h-info-block.warn {
+    background: #fff8ee; border-color: #e6c870; color: #8a6520;
 }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Travian NPC Resource Helper",
-  "version": "2.0.0",
-  "description": "NPC resource helper with hero inventory pull and troop calculator for Travian 4.6",
+  "version": "3.0.0",
+  "description": "NPC resource helper with hero inventory pull, troop calculator, and auto-tribe detection for Travian 4.6",
   "author": "Travian Helper",
   "permissions": [
     "activeTab",
@@ -15,7 +15,17 @@
         "*://*.travian.de/*",
         "*://*.travian.net/*"
       ],
-      "js": ["content-enhanced.js"],
+      "js": [
+        "config.js",
+        "utils.js",
+        "tribe-detector.js",
+        "resource-parser.js",
+        "troop-calculator.js",
+        "pull-executor.js",
+        "observers.js",
+        "ui.js",
+        "main.js"
+      ],
       "css": ["styles.css"],
       "run_at": "document_end"
     }
