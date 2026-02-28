@@ -1175,6 +1175,64 @@
         };
     }
 
+    function calculateTroopMetrics(oasis, troopUnits, cx, cy, tsLvl) {
+        let dx = Math.abs(oasis.x - cx);
+        let dy = Math.abs(oasis.y - cy);
+        if (dx > MAP_SIZE / 2) dx = MAP_SIZE - dx;
+        if (dy > MAP_SIZE / 2) dy = MAP_SIZE - dy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        let totalAtk = 0;
+        troopUnits.forEach(({ unit, count }) => { totalAtk += unit.atk * count; });
+
+        if (totalAtk === 0) return null;
+
+        let totalDef = 0;
+        oasis.animals.forEach(u => { totalDef += ANIMAL_STATS[u.id].def * u.count; });
+        const oasisDef = totalDef + OASIS_BASE_DEF;
+
+        const stronger = totalAtk > oasisDef;
+        const ratio = stronger ? (oasisDef / totalAtk) : (totalAtk / oasisDef);
+        const L = Math.pow(ratio, 1.5);
+        const NKP = stronger ? (1 / (1 + L)) : (L / (1 + L));
+        const troopLossFrac = stronger ? (L / (1 + L)) : (1 / (1 + L));
+
+        let oasisRes = 0;
+        oasis.animals.forEach(u => {
+            const killed = Math.round(u.count * NKP);
+            oasisRes += ANIMAL_STATS[u.id].res * killed;
+        });
+
+        let troopLossRes = 0;
+        troopUnits.forEach(({ unit, count }) => {
+            const lost = Math.round(count * troopLossFrac);
+            troopLossRes += lost * TROOP_UNIT_COST(unit.cost);
+        });
+
+        const netRes = oasisRes - troopLossRes;
+
+        const speeds = troopUnits.filter(({ count }) => count > 0).map(({ unit }) => unit.spd);
+        const marchSpd = speeds.length > 0 ? Math.min(...speeds) : 1;
+
+        let timeHours = 0;
+        if (dist <= 20) timeHours = dist / marchSpd;
+        else timeHours = (20 / marchSpd) + ((dist - 20) / (marchSpd * (1 + 0.1 * tsLvl)));
+
+        const roundTripMinutes = Math.max(1, Math.round(timeHours * 60) * 2);
+        const rpm = netRes / roundTripMinutes;
+
+        return {
+            dist: dist.toFixed(1),
+            oasisRes,
+            troopLossRes,
+            netRes,
+            rpm,
+            time: (timeHours * 60).toFixed(1),
+            score: rpm,
+            grade: ''
+        };
+    }
+
     function renderResults() {
         const centerVal = document.getElementById('oh-coords').value.split('|').map(Number);
         const settings = {
