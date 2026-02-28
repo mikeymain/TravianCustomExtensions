@@ -31,6 +31,38 @@
         40: { name: "Elephant",  def: 520, xp: 5,  res: 800 }
     };
 
+    const TROOP_UNIT_COST = (arr) => arr.reduce((a, b) => a + b, 0);
+
+    const TROOP_DATA = {
+        1: {
+            name: 'Romans',
+            units: [
+                { id: 'u1',  name: 'Legionnaire',          atk: 40,  spd: 6,  carry: 50,  cost: [120, 100, 150, 30] },
+                { id: 'u3',  name: 'Imperian',              atk: 70,  spd: 7,  carry: 50,  cost: [150, 160, 210, 80] },
+                { id: 'u5',  name: 'Equites Imperatoris',   atk: 120, spd: 14, carry: 100, cost: [550, 440, 320, 100] },
+                { id: 'u6',  name: 'Equites Caesaris',      atk: 180, spd: 10, carry: 70,  cost: [550, 640, 800, 180] },
+            ]
+        },
+        2: {
+            name: 'Teutons',
+            units: [
+                { id: 'u11', name: 'Clubswinger',      atk: 40,  spd: 5,  carry: 60,  cost: [95,  75,  40,  40] },
+                { id: 'u13', name: 'Axeman',           atk: 60,  spd: 6,  carry: 50,  cost: [130, 120, 170, 70] },
+                { id: 'u15', name: 'Paladin',          atk: 55,  spd: 10, carry: 110, cost: [370, 270, 290, 75] },
+                { id: 'u16', name: 'Teutonic Knight',  atk: 150, spd: 9,  carry: 80,  cost: [450, 515, 480, 80] },
+            ]
+        },
+        3: {
+            name: 'Gauls',
+            units: [
+                { id: 'u22', name: 'Swordsman',          atk: 65,  spd: 6,  carry: 45,  cost: [140, 150, 185, 60] },
+                { id: 'u24', name: 'Theutates Thunder',  atk: 100, spd: 19, carry: 75,  cost: [350, 450, 230, 60] },
+                { id: 'u25', name: 'Druidrider',         atk: 45,  spd: 16, carry: 35,  cost: [360, 330, 280, 120] },
+                { id: 'u26', name: 'Haeduan',            atk: 140, spd: 13, carry: 65,  cost: [500, 620, 675, 170] },
+            ]
+        }
+    };
+
     // Global State isolated within IIFE
     let isScanning = false;
     let requestBlueprint = null;
@@ -58,6 +90,54 @@
             tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag])
         );
     };
+
+    function detectTribe() {
+        // Strategy 1: JS globals
+        try {
+            const id = Number(
+                window.Travian?.Game?.tribe ||
+                window.Travian?.gameData?.tribe ||
+                window.gameData?.tribe
+            );
+            if (id >= 1 && id <= 3) return id;
+        } catch (_) {}
+
+        // Strategy 2: inline script pattern matching
+        const patterns = [
+            /["']?tribe["']?\s*[:=]\s*([123])/,
+            /["']?tribeId["']?\s*[:=]\s*([123])/,
+            /playerTribe\s*[:=]\s*([123])/
+        ];
+        for (const script of document.querySelectorAll('script:not([src])')) {
+            for (const pat of patterns) {
+                const m = script.textContent.match(pat);
+                if (m) return Number(m[1]);
+            }
+        }
+
+        // Strategy 3: unit CSS class counting
+        const counts = { 1: 0, 2: 0, 3: 0 };
+        document.querySelectorAll('[class*="u1"], [class*="u2"], [class*="u3"]').forEach(el => {
+            const m = el.className.match(/\bu([123])\d\b/);
+            if (m) counts[Number(m[1])]++;
+        });
+        let best = null, bestCount = 0;
+        for (const [id, count] of Object.entries(counts)) {
+            if (Number(count) > bestCount) { best = Number(id); bestCount = Number(count); }
+        }
+        if (best) return best;
+
+        // Strategy 4: profile sidebar
+        const profileEl = document.querySelector('.playerProfile .tribe, .details .tribe, #profile .tribe');
+        if (profileEl) {
+            const t = profileEl.textContent.toLowerCase();
+            if (t.includes('roman')) return 1;
+            if (t.includes('teuton')) return 2;
+            if (t.includes('gaul')) return 3;
+        }
+
+        return null;
+    }
 
     function debug(cat, msg) {
         console.log(`%c[OH-${cat}]`, 'color: #4ade80; font-weight: bold;', msg);
