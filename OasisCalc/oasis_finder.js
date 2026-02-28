@@ -614,11 +614,26 @@
 
     function saveSettings() {
         const settings = {};
-        ['oh-radius', 'oh-hero-off', 'oh-dmg-red', 'oh-max-hp', 'oh-ts-lvl', 'oh-speed', 'oh-coords', 'oh-mode', 'oh-sort-order'].forEach(id => {
+        const fieldIds = [
+            'oh-radius', 'oh-hero-off', 'oh-dmg-red', 'oh-max-hp',
+            'oh-ts-lvl', 'oh-speed', 'oh-coords', 'oh-mode', 'oh-sort-order'
+        ];
+        fieldIds.forEach(id => {
             const el = document.getElementById(id);
-            if(el) settings[id] = el.value;
+            if (el) settings[id] = el.value;
         });
-        
+
+        const activeTab = document.querySelector('.oh-tab.active')?.dataset.tab || 'hero';
+        settings['oh-active-tab'] = activeTab;
+
+        const tribeId = detectTribe();
+        if (tribeId && TROOP_DATA[tribeId]) {
+            TROOP_DATA[tribeId].units.forEach(unit => {
+                const el = document.getElementById(`oh-troop-${unit.id}`);
+                if (el) settings[`oh-troop-${unit.id}`] = el.value;
+            });
+        }
+
         const obj = {};
         obj[SETTINGS_KEY] = settings;
         browser.storage.local.set(obj);
@@ -626,14 +641,40 @@
 
     function loadSettings() {
         browser.storage.local.get(SETTINGS_KEY).then((data) => {
-            if (data && data[SETTINGS_KEY]) {
-                for (const [id, val] of Object.entries(data[SETTINGS_KEY])) {
-                    const el = document.getElementById(id);
-                    if (el) el.value = val;
-                }
-                const vSelect = document.getElementById('oh-village-select');
-                const coords = document.getElementById('oh-coords').value;
-                if(vSelect && coords) vSelect.value = coords;
+            if (!data || !data[SETTINGS_KEY]) return;
+            const settings = data[SETTINGS_KEY];
+
+            const fieldIds = [
+                'oh-radius', 'oh-hero-off', 'oh-dmg-red', 'oh-max-hp',
+                'oh-ts-lvl', 'oh-speed', 'oh-coords', 'oh-mode', 'oh-sort-order'
+            ];
+            fieldIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (el && settings[id] !== undefined) el.value = settings[id];
+            });
+
+            const vSelect = document.getElementById('oh-village-select');
+            const coords = document.getElementById('oh-coords').value;
+            if (vSelect && coords) vSelect.value = coords;
+
+            const savedTab = settings['oh-active-tab'] || 'hero';
+            document.querySelectorAll('.oh-tab').forEach(t => {
+                t.classList.toggle('active', t.dataset.tab === savedTab);
+            });
+            document.getElementById('oh-tab-hero').style.display = savedTab === 'hero' ? '' : 'none';
+            document.getElementById('oh-tab-troops').style.display = savedTab === 'troops' ? '' : 'none';
+
+            const tribeId = detectTribe();
+            if (tribeId && TROOP_DATA[tribeId]) {
+                TROOP_DATA[tribeId].units.forEach(unit => {
+                    const el = document.getElementById(`oh-troop-${unit.id}`);
+                    const key = `oh-troop-${unit.id}`;
+                    if (el && settings[key] !== undefined) {
+                        el.value = settings[key];
+                        const count = parseInt(settings[key]) || 0;
+                        el.closest('.oh-unit-cell')?.classList.toggle('has-units', count > 0);
+                    }
+                });
             }
         });
     }
