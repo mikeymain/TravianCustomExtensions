@@ -1160,8 +1160,8 @@
         const roundTripMinutes = Math.max(1, Math.round(timeHours * 60) * 2);
         const rpm = realizedRes / roundTripMinutes;
 
-        const hpPenalty = 1 + Math.pow(hpLoss / 40, 1.5);
-        const finalScore = (realizedRes + (realizedXP * 10)) / (roundTripMinutes * hpPenalty);
+        const hpPenalty = 1 + Math.pow(hpLoss / 100, 2);
+        const finalScore = realizedRes / (roundTripMinutes * hpPenalty);
 
         return {
             dist: dist.toFixed(1),
@@ -1169,8 +1169,9 @@
             rpm: rpm,
             xp: realizedXP,
             hp: hpLoss.toFixed(0),
-            time: (timeHours*60).toFixed(1), 
-            score: finalScore
+            time: (timeHours*60).toFixed(1),
+            score: finalScore,
+            grade: ''
         };
     }
 
