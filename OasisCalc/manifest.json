@@ -14,7 +14,17 @@
   "content_scripts": [
     {
       "matches": ["*://*.travian.com/karte.php*"],
-      "js": ["oasis_finder.js"],
+      "js": [
+        "constants.js",
+        "utils.js",
+        "bridge.js",
+        "storage.js",
+        "hero-sync.js",
+        "ui.js",
+        "scanner.js",
+        "analyzer.js",
+        "main.js"
+      ],
       "css": ["oasis_finder.css"]
     }
   ]
