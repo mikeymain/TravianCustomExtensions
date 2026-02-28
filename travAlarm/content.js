@@ -376,7 +376,7 @@ async function fetchTrainingData() {
         });
 
         if (newAlarms.length > 0) {
-            api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: newAlarms });
+            await api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: newAlarms });
         }
 
         // Remove alarms for queues that are now empty
@@ -1518,6 +1518,7 @@ function handleContextParser(text) {
 function startLoops() {
     setInterval(syncState, 200);
     setInterval(fetchTrainingData, 300000); // Training queue: every 5 minutes
+    setTimeout(fetchTrainingData, 3000);    // Training queue: initial fetch after 3s
     const loop = () => { tick(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
     new MutationObserver(() => scan()).observe(document.body, { childList: true, subtree: true });
