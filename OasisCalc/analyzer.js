@@ -398,7 +398,7 @@ function renderTroopTab() {
         if (b.netRes < 0 && a.netRes >= 0) return -1;
         switch (sortMode) {
             case 'dist':  return parseFloat(a.dist) - parseFloat(b.dist);
-            case 'res':   return b.oasisRes - a.oasisRes;
+            case 'res':   return b.netRes - a.netRes;
             case 'score':
             case 'rpm':
             default:      return b.rpm - a.rpm;

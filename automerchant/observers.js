@@ -244,6 +244,11 @@ NPC.HeroPageObserver = {
     },
 
     _showAutoFillIndicator() {
+        // Only show the entire menu if NOT on hero adventure tab
+        const isAdventureTab = window.location.pathname.includes('/hero/adventures') ||
+            document.querySelector('.adventureWrapper, #adventureList') !== null;
+        if (isAdventureTab) return;
+
         const amounts = NPC.PullDialogObserver.loadNeededAmounts();
         if (!amounts) return;
 
@@ -266,6 +271,7 @@ NPC.HeroPageObserver = {
                 <span style="font-weight:700;">+${item.amount.toLocaleString()}</span>
             </div>`;
         });
+
         html += `<button id="npc-helper-close-indicator" style="margin-top:8px;padding:5px 10px;background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);border-radius:4px;color:#fff;cursor:pointer;width:100%;font-size:11px;font-family:inherit;">Dismiss</button>`;
 
         indicator.innerHTML = html;
@@ -289,6 +295,194 @@ NPC.HeroPageObserver = {
             }
             try { sessionStorage.setItem('npcHelper_heroInventory', JSON.stringify(cacheData)); } catch (e) {}
         }
+    }
+};
+
+// ---- Ratio Distributor ----
+NPC.RatioDistributor = {
+    MAX_RATIO_VALUE: 99,
+    _distributeBtn: null,
+
+    init() {
+        // Small delay to let the dialog fully render its buttons and default values
+        setTimeout(() => {
+            this._prefillDefaultRatios();
+            this._hookButton();
+        }, 200);
+    },
+
+    _prefillDefaultRatios() {
+        // Only pre-fill when opened from marketplace (all desired inputs are 0/empty).
+        // When opened from a building, Travian pre-fills desired values with building costs.
+        const values = this._getDesiredValues();
+        if (values.some(v => v > 0)) return;
+
+        const defaultRatio = [1, 1, 1, 0];
+        for (let i = 0; i < 4; i++) {
+            const input = document.querySelector(`input[name="desired${i}"]`);
+            if (input) NPC.Utils.setInputValue(input, defaultRatio[i]);
+        }
+        NPC.log.info('RatioDistributor: pre-filled default ratio 1:1:1:0');
+    },
+
+    _hookButton() {
+        this._distributeBtn = this._findDistributeButton();
+        if (!this._distributeBtn) {
+            NPC.log.debug('RatioDistributor: distribute button not found');
+            return;
+        }
+        NPC.log.info('RatioDistributor: hooked into distribute button');
+
+        // Intercept in capture phase (fires before Travian's handlers)
+        this._distributeBtn.addEventListener('click', (e) => {
+            if (!this._isRatioMode()) return;
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            this._applyRatioDistribution();
+        }, true);
+
+        // Also override inline onclick if present
+        const origOnclick = this._distributeBtn.onclick;
+        this._distributeBtn.onclick = (e) => {
+            if (this._isRatioMode()) {
+                this._applyRatioDistribution();
+                return false;
+            }
+            if (origOnclick) return origOnclick.call(this._distributeBtn, e);
+        };
+
+        // Watch desired inputs to show/hide ratio indicator
+        this._watchInputsForIndicator();
+    },
+
+    _findDistributeButton() {
+        const npc = document.querySelector('#npc');
+        if (!npc) return null;
+
+        // Search #npc and a few parent levels (button may sit outside the table)
+        const containers = [npc];
+        let parent = npc.parentElement;
+        for (let i = 0; i < 3 && parent; i++) {
+            containers.push(parent);
+            parent = parent.parentElement;
+        }
+
+        const keywords = ['distribute', 'verteilen', 'répartir', 'distribuir', 'distribuisci', 'rozděl'];
+
+        // Search by text content
+        for (const container of containers) {
+            const clickables = container.querySelectorAll('button, a, .textButtonV1, .textButtonV2, [role="button"]');
+            for (const el of clickables) {
+                const text = el.textContent.toLowerCase().trim();
+                if (keywords.some(kw => text.includes(kw))) return el;
+            }
+        }
+
+        // Fallback: class-based selectors
+        for (const container of containers) {
+            const el = container.querySelector('[class*="distribut"], [class*="Distribut"]');
+            if (el) return el;
+        }
+
+        return null;
+    },
+
+    _isRatioMode() {
+        const values = this._getDesiredValues();
+        const nonZero = values.filter(v => v > 0);
+        if (nonZero.length === 0) return false;
+        return nonZero.every(v => v <= this.MAX_RATIO_VALUE);
+    },
+
+    _getDesiredValues() {
+        const values = [];
+        for (let i = 0; i < 4; i++) {
+            const input = document.querySelector(`input[name="desired${i}"]`);
+            values.push(Math.max(0, NPC.Utils.parseNumber(input?.value)));
+        }
+        return values;
+    },
+
+    _applyRatioDistribution() {
+        const ratios = this._getDesiredValues();
+        const ratioSum = ratios.reduce((a, b) => a + b, 0);
+        if (ratioSum === 0) return;
+
+        const npcData = NPC.ResourceParser.parseNPCDialog();
+        const total = npcData.total;
+
+        // Proportional distribution with floor rounding
+        const distributed = [0, 0, 0, 0];
+        let allocated = 0;
+        for (let i = 0; i < 4; i++) {
+            distributed[i] = Math.floor(total * ratios[i] / ratioSum);
+            allocated += distributed[i];
+        }
+
+        // Distribute remainder one-by-one, cycling through active resources
+        let remainder = total - allocated;
+        const active = [0, 1, 2, 3].filter(i => ratios[i] > 0);
+        let idx = 0;
+        while (remainder > 0 && active.length > 0) {
+            distributed[active[idx % active.length]]++;
+            remainder--;
+            idx++;
+        }
+
+        // Apply to the vanilla input boxes
+        for (let i = 0; i < 4; i++) {
+            const input = document.querySelector(`input[name="desired${i}"]`);
+            if (input) NPC.Utils.setInputValue(input, distributed[i]);
+        }
+
+        NPC.log.success(
+            `Ratio distribution: [${ratios.join(':')}] → [${distributed.map(d => d.toLocaleString()).join(', ')}] (total: ${total.toLocaleString()})`
+        );
+        this._flashIndicator(ratios, distributed);
+    },
+
+    _watchInputsForIndicator() {
+        const update = () => this._updateIndicator();
+        for (let i = 0; i < 4; i++) {
+            const input = document.querySelector(`input[name="desired${i}"]`);
+            if (input) {
+                input.addEventListener('input', update);
+                input.addEventListener('change', update);
+            }
+        }
+        this._updateIndicator();
+    },
+
+    _updateIndicator() {
+        if (!this._distributeBtn) return;
+        let indicator = document.querySelector('#npc-ratio-indicator');
+
+        if (this._isRatioMode()) {
+            const ratios = this._getDesiredValues();
+            if (!indicator) {
+                indicator = document.createElement('div');
+                indicator.id = 'npc-ratio-indicator';
+                indicator.style.cssText =
+                    'font-size:11px;color:#3d6b1c;padding:4px 8px;margin:4px 0;' +
+                    'background:#f0f8e8;border:1px solid #b8d88a;border-radius:3px;text-align:center;';
+                this._distributeBtn.parentNode.insertBefore(indicator, this._distributeBtn.nextSibling);
+            }
+            indicator.textContent = `Ratio mode: ${ratios.join(':')}`;
+        } else if (indicator) {
+            indicator.remove();
+        }
+    },
+
+    _flashIndicator(ratios, distributed) {
+        const indicator = document.querySelector('#npc-ratio-indicator');
+        if (!indicator) return;
+        indicator.textContent = `Applied ${ratios.join(':')} → ${distributed.map(d => d.toLocaleString()).join(' | ')}`;
+        indicator.style.background = '#c8e6c9';
+        setTimeout(() => {
+            indicator.style.background = '#f0f8e8';
+            this._updateIndicator();
+        }, 2000);
     }
 };
 
@@ -319,7 +513,10 @@ NPC.NPCObserver = {
             NPC.PullDialogObserver.start();
             NPC.PullDialogObserver.updateNeededAmounts();
             this._watchDesiredInputs();
-            setTimeout(() => NPC.UIManager.createUI(), 100);
+            setTimeout(() => {
+                NPC.UIManager.createUI();
+                NPC.RatioDistributor.init();
+            }, 100);
         }
     },
 

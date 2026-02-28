@@ -189,5 +189,12 @@ function loadSettings() {
                 }
             });
         }
+
+        // Prefill troops from Farm List Requirements live data (overrides saved counts)
+        const prefillCoords = document.getElementById('oh-coords')?.value || '';
+        const [lx, ly] = prefillCoords.split('|').map(n => parseInt(n) || 0);
+        const villages = getVillages();
+        const matched = villages.find(v => v.x === lx && v.y === ly);
+        prefillTroopsFromStorage(matched ? matched.name : getActiveVillageName());
     });
 }

@@ -54,6 +54,30 @@ function updateVillageDropdown() {
     vSelect.innerHTML = html;
 }
 
+function prefillTroopsFromStorage(villageName) {
+    if (!villageName) return;
+    browser.storage.local.get('villageTroops').then(data => {
+        const villTroops = (data.villageTroops || {})[villageName];
+        if (!villTroops) return;
+
+        const tribeId = detectTribe();
+        if (!tribeId || !TROOP_DATA[tribeId]) return;
+
+        TROOP_DATA[tribeId].units.forEach(unit => {
+            const uX = parseInt(unit.id.substring(1));
+            const storageKey = `${Math.ceil(uX / 10)}-${((uX - 1) % 10) + 1}`;
+            const count = villTroops[storageKey] || 0;
+            const input = document.getElementById(`oh-troop-${unit.id}`);
+            if (!input) return;
+            input.value = count;
+            input.closest('.oh-unit-cell')?.classList.toggle('has-units', count > 0);
+        });
+
+        saveSettings();
+        renderResults();
+    });
+}
+
 function buildUnitGrid() {
     const tribeId = detectTribe();
     const warn = document.getElementById('oh-troop-warn');
@@ -233,6 +257,9 @@ function createUI() {
             coordsInput.value = escapeHTML(vSelect.value);
             saveSettings();
             renderResults();
+            const [vx, vy] = vSelect.value.split('|').map(n => parseInt(n) || 0);
+            const vMatch = getVillages().find(v => v.x === vx && v.y === vy);
+            if (vMatch) prefillTroopsFromStorage(vMatch.name);
         }
     });
 
