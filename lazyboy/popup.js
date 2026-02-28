@@ -785,7 +785,7 @@ document.addEventListener('DOMContentLoaded', () => {
       el.activeMacroName.classList.add('has-macro');
     }
   }
-  
+
   /**
    * Render the macro library list.
    */
@@ -1948,7 +1948,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function hasAnyRunners() {
     return Object.values(runnerStates).some(r => r?.isRunning);
   }
-  
+
   /**
    * Load and display available tabs.
    */
@@ -2341,7 +2341,7 @@ document.addEventListener('DOMContentLoaded', () => {
     runnerStates = {};
     renderTabList();
   });
-  
+
   // Handle messages from background script
   browser.runtime.onMessage.addListener((msg) => {
     if (!msg || typeof msg.action !== 'string') return;

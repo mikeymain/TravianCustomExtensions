@@ -234,6 +234,66 @@
 }
 #npc-h-apply-wrap { margin-top: 8px; }
 
+/* ---- Unit list (troop selector) ---- */
+.npc-h-unit-section-header {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-bottom: 5px;
+}
+.npc-h-unit-hint {
+    font-size: 10px;
+    color: #a09070;
+    font-style: italic;
+}
+
+.npc-h-unit-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+}
+
+.npc-h-unit-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 7px 4px 6px;
+    background: #fff;
+    border: 1px solid #d0c8b0;
+    border-radius: 5px;
+    cursor: pointer;
+    text-align: center;
+    user-select: none;
+    transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+.npc-h-unit-item:hover {
+    border-color: #7bbf3a;
+    background: #f4fae8;
+}
+.npc-h-unit-item.active {
+    border-color: #5a9e2f;
+    background: #edf7dc;
+    box-shadow: 0 0 0 2px rgba(90,158,47,0.25);
+}
+.npc-h-unit-item span {
+    font-size: 9px;
+    font-weight: 600;
+    color: #4a3f2e;
+    line-height: 1.2;
+    word-break: break-word;
+}
+.npc-h-unit-item.active span { color: #3d6b1c; }
+
+/* ---- Resource sprite icon sizing ---- */
+.npc-h-resource-icon i,
+.npc-h-cost-icon i,
+.npc-h-preview-icon i {
+    display: inline-block;
+    vertical-align: middle;
+}
+
 /* ---- Info blocks ---- */
 .npc-h-info-block {
     padding: 8px; background: #f0f8e8; border: 1px solid #b8d88a;

@@ -2253,7 +2253,7 @@ function initializeOverlay() {
   
   overlayEl = document.createElement('div');
   overlayEl.id = 'macro-recorder-timers';
-  
+
   Object.assign(overlayEl.style, {
     position: 'fixed',
     top: '570px',
@@ -2268,8 +2268,25 @@ function initializeOverlay() {
     zIndex: '2147483647',
     minWidth: '190px',
     boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
-    pointerEvents: 'none', // Allow clicks to pass through
+    pointerEvents: 'none', // Allow clicks to pass through by default
     display: 'none',
+  });
+
+  // Click on a macro name row to pause/resume its timer
+  overlayEl.addEventListener('click', async (e) => {
+    const nameEl = e.target.closest('[data-runner-id]');
+    if (!nameEl) return;
+    const runnerId = nameEl.dataset.runnerId;
+    const runner = runnerStates[runnerId];
+    if (!runner) return;
+    if (runner.isPaused) {
+      await browser.runtime.sendMessage({ action: 'resume_runner', runnerId }).catch(() => {});
+      runner.isPaused = false;
+    } else if (runner.isWaiting) {
+      await browser.runtime.sendMessage({ action: 'pause_runner', runnerId }).catch(() => {});
+      runner.isPaused = true;
+    }
+    updateOverlay();
   });
   
   document.body.appendChild(overlayEl);
@@ -2335,7 +2352,8 @@ function updateOverlay() {
   for (const runner of activeRunners) {
     let status;
     let color;
-    
+    const canToggle = runner.isWaiting || runner.isPaused;
+
     if (runner.isPaused) {
       const remain = runner.pausedRemaining ? formatSeconds(Math.round(runner.pausedRemaining)) : '';
       status = remain ? `⏸ ${remain}` : '⏸ Paused';
@@ -2348,11 +2366,19 @@ function updateOverlay() {
       status = '▶ Running';
       color = '#22c55e'; // Success green
     }
-    
+
+    const nameTitle = canToggle
+      ? `${runner.macroName} — click to ${runner.isPaused ? 'resume' : 'pause'}`
+      : runner.macroName;
+    const nameStyle = canToggle
+      ? `pointer-events:auto;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px;border-bottom:1px dashed rgba(255,255,255,0.25);`
+      : `white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px;`;
+
     html += `
       <div style="display: flex; justify-content: space-between; margin-bottom: 4px; gap: 12px;">
-        <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; 
-                     max-width: 110px;" title="${runner.macroName}">${runner.macroName}</span>
+        <span style="${nameStyle}" title="${nameTitle}"
+              ${canToggle ? `data-runner-id="${runner.runnerId}"` : ''}
+        >${runner.macroName}</span>
         <span style="color: ${color}; white-space: nowrap; font-variant-numeric: tabular-nums;">
           ${status}
         </span>

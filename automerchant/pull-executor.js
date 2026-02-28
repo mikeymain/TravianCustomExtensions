@@ -117,43 +117,26 @@ NPC.PullExecutor = {
         const amountInput = row.querySelector('input');
         if (!amountInput) return 0;
 
-        const fillupBtn = row.querySelector('button.fillup');
-        const progressBar = row.querySelector('.progressBar');
+        // Get the max amount directly from the text instead of clicking the max button
         let maxAmount = 0;
-
-        if (fillupBtn) {
-            fillupBtn.click();
-            await NPC.Utils.delay(250);
-            maxAmount = NPC.Utils.parseNumber(amountInput.value);
+        const countEl = row.querySelector('.heroItem .count');
+        if (countEl) {
+            maxAmount = NPC.Utils.parseNumber(countEl.textContent);
+        } else {
+            maxAmount = 999; // Fallback just in case
         }
 
-        if (!maxAmount) {
-            const countEl = row.querySelector('.heroItem .count');
-            maxAmount = countEl ? NPC.Utils.parseNumber(countEl.textContent) : 999999;
-        }
-
+        // Calculate the actual amount we can pull
         const fillAmount = Math.min(desiredAmount, maxAmount);
+        
         if (fillAmount <= 0) return 0;
-        if (fillAmount >= maxAmount) return maxAmount;
 
-        const barEl = progressBar?.querySelector('.bar');
-        if (barEl) {
-            const pct = fillAmount / maxAmount;
-            const rect = barEl.getBoundingClientRect();
-            if (rect.width > 0) {
-                const x = rect.left + pct * rect.width;
-                const y = rect.top + rect.height / 2;
-                const init = { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, pointerId: 1 };
-                progressBar.dispatchEvent(new PointerEvent('pointerdown', init));
-                progressBar.dispatchEvent(new PointerEvent('pointerup', init));
-                await NPC.Utils.delay(150);
-                const actual = NPC.Utils.parseNumber(amountInput.value);
-                if (Math.abs(actual - fillAmount) > 5) NPC.Utils.setInputValue(amountInput, fillAmount);
-                return NPC.Utils.parseNumber(amountInput.value);
-            }
-        }
-
+        // Directly set the exact value using your existing utility, bypassing the progress bar clicks
         NPC.Utils.setInputValue(amountInput, fillAmount);
+        
+        // Give the game's internal scripts a tiny fraction of a second to catch up
+        await NPC.Utils.delay(650); 
+        
         return fillAmount;
     }
 };

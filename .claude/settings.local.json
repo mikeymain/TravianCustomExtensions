@@ -1,7 +1,10 @@
 {
   "permissions": {
     "allow": [
-      "Bash(node -c automerchant/content-enhanced.js)"
+      "Bash(node -c automerchant/content-enhanced.js)",
+      "Bash(node -e \":*)",
+      "Bash(git add oasiscalc/oasis_finder.css)",
+      "Bash(git commit:*)"
     ]
   }
 }

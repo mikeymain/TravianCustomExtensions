@@ -61,7 +61,10 @@ NPC.UIManager = {
                         ${factionData ? `
                             <div class="npc-h-tribe-badge">${tribeName}</div>
                             <div class="npc-h-field">
-                                <label class="npc-h-label">Unit</label>
+                                <div class="npc-h-unit-section-header">
+                                    <label class="npc-h-label">Choose a unit</label>
+                                    <span class="npc-h-unit-hint">click to select</span>
+                                </div>
                                 <div class="npc-h-unit-list" id="npc-h-unit-list">${unitListHTML}</div>
                             </div>
                         ` : `

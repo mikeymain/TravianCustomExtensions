@@ -288,6 +288,72 @@ function renderHeroTab() {
     container.innerHTML = html;
 }
 
+// Minimum attack multiplier needed for ≤10% troop loss:
+// troopLossFrac = L/(1+L) ≤ 0.10  →  L ≤ 1/9  →  (def/atk)^1.5 ≤ 1/9
+// → def/atk ≤ 9^(-2/3) ≈ 0.2321  →  atk ≥ def * 4.31
+const MIN_LOSS_ATK_MULTIPLIER = 4.31;
+
+function renderTroopTabPreview(container, tribe, cx, cy, radius, tsLvl) {
+    if (resultsMap.size === 0) {
+        container.innerHTML = '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
+        return;
+    }
+
+    // Pick the fastest unit — best rpm due to shorter travel time
+    const previewUnit = tribe.units.reduce((best, u) => u.spd > best.spd ? u : best);
+
+    const list = [];
+    resultsMap.forEach(o => {
+        let totalDef = 0;
+        o.animals.forEach(u => { totalDef += ANIMAL_STATS[u.id].def * u.count; });
+        const oasisDef = totalDef + OASIS_BASE_DEF;
+        const minCount = Math.ceil(oasisDef * MIN_LOSS_ATK_MULTIPLIER / previewUnit.atk);
+
+        const m = calculateTroopMetrics(o, [{ unit: previewUnit, count: minCount }], cx, cy, tsLvl);
+        if (!m) return;
+        if (parseFloat(m.dist) <= radius) {
+            list.push({ ...o, ...m, minCount });
+        }
+    });
+
+    list.sort((a, b) => b.rpm - a.rpm);
+    assignGrades(list);
+
+    const topList = list.filter(o => o.grade === 'S' || o.grade === 'A').slice(0, 15);
+
+    if (topList.length === 0) {
+        container.innerHTML = '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No high-value oases in range</div>';
+        return;
+    }
+
+    let html = `<div style="padding:4px 4px 6px;font-size:9px;color:#555;border-bottom:1px solid #1a1a1a;margin-bottom:2px;">
+        Preview — min ${escapeHTML(previewUnit.name)}s to clear (≤10% loss)
+    </div>`;
+
+    topList.forEach((o, i) => {
+        const g = o.grade.toLowerCase();
+        html += `
+            <div class="oh-result-row oh-grade-${g}">
+                <div class="oh-rank">#${i + 1}</div>
+                <div class="oh-result-info">
+                    <div class="oh-result-main">
+                        <span class="oh-result-positive">+${escapeHTML(o.netRes.toLocaleString())}&#x20;net</span>
+                        <span class="oh-result-rpm">⚡${escapeHTML(o.rpm.toFixed(0))}/m</span>
+                        <span class="oh-grade-badge">${escapeHTML(o.grade)}</span>
+                    </div>
+                    <div class="oh-result-meta">
+                        <span>📏${escapeHTML(o.dist)}</span>
+                        <span>⏳${escapeHTML(o.time)}m</span>
+                        <span style="color:#60a5fa;">🗡️${escapeHTML(String(o.minCount))} ${escapeHTML(previewUnit.name)}s</span>
+                    </div>
+                </div>
+                <a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" class="oh-result-link" target="_blank">Go</a>
+            </div>`;
+    });
+
+    container.innerHTML = html;
+}
+
 function renderTroopTab() {
     const container = document.getElementById('oh-results-container');
     const tribeId = detectTribe();
@@ -298,6 +364,14 @@ function renderTroopTab() {
     }
 
     const tribe = TROOP_DATA[tribeId];
+
+    const centerVal = document.getElementById('oh-coords').value.split('|').map(Number);
+    const cx = centerVal[0] || 0;
+    const cy = centerVal[1] || 0;
+    const radius = parseInt(document.getElementById('oh-radius').value) || 25;
+    const tsLvl = parseInt(document.getElementById('oh-ts-lvl').value) || 0;
+    const sortMode = document.getElementById('oh-sort-order').value || 'rpm';
+
     const troopUnits = [];
     tribe.units.forEach(unit => {
         const el = document.getElementById(`oh-troop-${unit.id}`);
@@ -306,16 +380,9 @@ function renderTroopTab() {
     });
 
     if (troopUnits.length === 0) {
-        container.innerHTML = '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">Enter troop counts above</div>';
+        renderTroopTabPreview(container, tribe, cx, cy, radius, tsLvl);
         return;
     }
-
-    const centerVal = document.getElementById('oh-coords').value.split('|').map(Number);
-    const cx = centerVal[0] || 0;
-    const cy = centerVal[1] || 0;
-    const radius = parseInt(document.getElementById('oh-radius').value) || 25;
-    const tsLvl = parseInt(document.getElementById('oh-ts-lvl').value) || 0;
-    const sortMode = document.getElementById('oh-sort-order').value || 'rpm';
 
     const list = [];
     resultsMap.forEach(o => {

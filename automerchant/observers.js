@@ -187,9 +187,12 @@ NPC.HeroPageObserver = {
     },
 
     async _pullAllResources(toPull) {
-        const firstResource = toPull[0];
-        const itemClass = `item${145 + firstResource.index}`;
-        const heroItem = document.querySelector(`.heroItem .item.${itemClass}`)?.closest('.heroItem');
+        let heroItem = null;
+        for (const resource of toPull) {
+            const itemClass = `item${145 + resource.index}`;
+            heroItem = document.querySelector(`.heroItem .item.${itemClass}`)?.closest('.heroItem');
+            if (heroItem) break;
+        }
         if (!heroItem) return false;
         heroItem.click();
 
