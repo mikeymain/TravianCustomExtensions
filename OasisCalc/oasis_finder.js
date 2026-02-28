@@ -269,74 +269,140 @@
         vSelect.innerHTML = html;
     }
 
+    function buildUnitGrid() {
+        const tribeId = detectTribe();
+        const warn = document.getElementById('oh-troop-warn');
+        const badge = document.getElementById('oh-tribe-badge');
+        const grid = document.getElementById('oh-unit-grid');
+
+        if (!tribeId || !TROOP_DATA[tribeId]) {
+            warn.style.display = '';
+            badge.style.display = 'none';
+            grid.innerHTML = '';
+            return;
+        }
+
+        warn.style.display = 'none';
+        const tribe = TROOP_DATA[tribeId];
+        badge.textContent = tribe.name;
+        badge.style.display = '';
+
+        grid.innerHTML = tribe.units.map(u => `
+            <div class="oh-unit-cell" data-unit-id="${escapeHTML(u.id)}">
+                <span class="oh-unit-name">${escapeHTML(u.name)}</span>
+                <input type="number"
+                    id="oh-troop-${escapeHTML(u.id)}"
+                    class="oh-unit-input"
+                    value="0"
+                    min="0"
+                    data-unit-id="${escapeHTML(u.id)}"
+                >
+            </div>
+        `).join('');
+
+        grid.addEventListener('input', (e) => {
+            const input = e.target.closest('.oh-unit-input');
+            if (!input) return;
+            const cell = input.closest('.oh-unit-cell');
+            const count = parseInt(input.value) || 0;
+            cell.classList.toggle('has-units', count > 0);
+            saveSettings();
+            renderResults();
+        });
+    }
+
     function createUI() {
         if (document.getElementById('oasis-hunter-panel')) return;
 
         const div = document.createElement('div');
         div.id = 'oasis-hunter-panel';
         div.innerHTML = `
-            <h3>🏹 Oasis Hunter v86</h3>
-            
-            <div class="oh-input-group" style="border-bottom:1px solid #444; padding-bottom:5px; margin-bottom:10px;">
-                <label style="color:#4ade80; font-weight:bold;">SCAN MODE:</label>
-                <select id="oh-mode" style="background:#222; color:#fff; border:1px solid #4ade80; padding:2px;">
-                    <option value="GRID">🌐 GRID (3-Pass Discovery)</option>
-                    <option value="DB">💾 DATABASE (Update)</option>
-                </select>
+            <div class="oh-header">
+                <span class="oh-header-title">🏹 Oasis Hunter</span>
+                <button id="oh-collapse" class="oh-collapse-btn" title="Collapse">−</button>
             </div>
 
-            <div class="oh-input-group" style="margin-bottom:12px;">
-                <select id="oh-village-select" style="width:100%; background:#222; color:#fff; border:1px solid #666; padding:4px; border-radius:4px;">
-                    <option value="">Loading...</option>
-                </select>
-            </div>
-
-            <div class="oh-input-group">
-                <label>Sort By:</label>
-                <select id="oh-sort-order" style="width:90px; background:#2a2a2a; color:#fff; border:1px solid #444; border-radius:4px;">
-                    <option value="rpm">⚡ RPM</option>
-                    <option value="res">📦 Resources</option>
-                    <option value="score">⭐ Score</option>
-                    <option value="dist">📏 Distance</option>
-                </select>
-            </div>
-
-            <div class="oh-input-group"><label>Radius:</label><input type="number" id="oh-radius" value="30"></div>
-            
-            <div style="border: 1px solid #444; padding: 6px; margin-bottom: 8px; border-radius: 4px; background: #1a1a1a;">
-                <div style="display:flex; justify-content:space-between; margin-bottom: 6px; align-items:center;">
-                    <span style="color:#bfdbfe; font-weight:bold; font-size:10px;">HERO STATS</span>
-                    <button id="oh-sync-hero" style="background:#2563eb; color:#fff; border:none; border-radius:3px; padding:3px 6px; cursor:pointer; font-size:9px; font-weight:bold;">🔄 Auto-Fetch</button>
+            <div id="oh-body">
+                <div class="oh-section">
+                    <div class="oh-section-label">VILLAGE &amp; SCAN</div>
+                    <select id="oh-village-select" class="oh-select">
+                        <option value="">Loading...</option>
+                    </select>
+                    <div class="oh-row">
+                        <label>Mode</label>
+                        <select id="oh-mode" class="oh-select-sm">
+                            <option value="GRID">Grid (Discovery)</option>
+                            <option value="DB">Database (Update)</option>
+                        </select>
+                    </div>
+                    <div class="oh-row">
+                        <label>Sort By</label>
+                        <select id="oh-sort-order" class="oh-select-sm">
+                            <option value="rpm">⚡ RPM</option>
+                            <option value="res">📦 Resources</option>
+                            <option value="score">⭐ Score</option>
+                            <option value="dist">📏 Distance</option>
+                        </select>
+                    </div>
+                    <div class="oh-row"><label>Radius</label><input type="number" id="oh-radius" value="30" class="oh-input"></div>
+                    <div class="oh-row"><label>Center</label><input type="text" id="oh-coords" placeholder="0|0" class="oh-input"></div>
                 </div>
-                <div class="oh-input-group"><label>Offense:</label><input type="number" id="oh-hero-off" value="2500"></div>
-                <div class="oh-input-group"><label>Dmg Reduct:</label><input type="number" id="oh-dmg-red" value="0"></div>
-                <div class="oh-input-group"><label style="color:#fb923c;">Health %:</label><input type="number" id="oh-max-hp" value="100" min="1" max="100"></div>
-                <div class="oh-input-group"><label>Speed:</label><input type="number" id="oh-speed" value="7"></div>
-            </div>
 
-            <div class="oh-input-group"><label>TS Level:</label><input type="number" id="oh-ts-lvl" value="0" max="20"></div>
-            <div class="oh-input-group"><label>Center:</label><input type="text" id="oh-coords" placeholder="0|0" style="width:60px;"></div>
-
-            <button id="oh-start-btn" disabled>Move Map to Unlock</button>
-            <button id="oh-stop-btn">Stop</button>
-            
-            <div style="display:flex; justify-content:space-between; margin-top:5px; gap: 5px;">
-                <button id="oh-clear-db" style="width:25%; background:#333; color:#aaa; font-size:9px;">Clear</button>
-                <button id="oh-errors-btn" style="width:25%; background:#7f1d1d; color:#fff; font-size:9px;">⚠️ Errors</button>
-                <button id="oh-view-db" style="width:25%; background:#2563eb; color:#fff; font-size:9px;">View</button>
-                <div id="oh-db-count" style="width:20%; text-align:right; font-size:10px; color:#aaa; padding-top:4px;">0</div>
-            </div>
-
-            <div id="oh-status">Waiting for map...</div>
-            <div id="oh-results-container"></div>
-            <div class="oh-debug-area"><textarea id="oh-debug-log" readonly></textarea></div>
-
-            <div id="oh-db-modal">
-                <div id="oh-db-header">
-                    <span id="oh-modal-title">DATABASE</span>
-                    <span class="oh-close-btn" id="oh-db-close">X</span>
+                <div class="oh-tabs">
+                    <button class="oh-tab active" data-tab="hero">Hero</button>
+                    <button class="oh-tab" data-tab="troops">Troops</button>
                 </div>
-                <div id="oh-db-list"></div>
+
+                <div class="oh-tab-content" id="oh-tab-hero">
+                    <div class="oh-section">
+                        <div class="oh-section-header">
+                            <span class="oh-section-label">HERO STATS</span>
+                            <button id="oh-sync-hero" class="oh-btn-mini">Auto-Fetch</button>
+                        </div>
+                        <div class="oh-row"><label>Offense</label><input type="number" id="oh-hero-off" value="2500" class="oh-input"></div>
+                        <div class="oh-row"><label>Dmg Reduct</label><input type="number" id="oh-dmg-red" value="0" class="oh-input"></div>
+                        <div class="oh-row"><label>Health %</label><input type="number" id="oh-max-hp" value="100" min="1" max="100" class="oh-input oh-input-warn"></div>
+                        <div class="oh-row"><label>Speed</label><input type="number" id="oh-speed" value="7" class="oh-input"></div>
+                        <div class="oh-row"><label>TS Level</label><input type="number" id="oh-ts-lvl" value="0" max="20" class="oh-input"></div>
+                    </div>
+                </div>
+
+                <div class="oh-tab-content" id="oh-tab-troops" style="display:none">
+                    <div id="oh-troop-warn" class="oh-warn-banner" style="display:none">
+                        Tribe not detected. Visit your profile page first.
+                    </div>
+                    <div id="oh-tribe-badge" class="oh-tribe-badge" style="display:none"></div>
+                    <div id="oh-unit-grid" class="oh-unit-grid"></div>
+                </div>
+
+                <div class="oh-actions">
+                    <button id="oh-start-btn" disabled class="oh-btn oh-btn-primary">Move Map to Unlock</button>
+                    <button id="oh-stop-btn" class="oh-btn oh-btn-danger">Stop</button>
+                    <div class="oh-action-row">
+                        <button id="oh-clear-db" class="oh-btn oh-btn-sm">Clear</button>
+                        <button id="oh-errors-btn" class="oh-btn oh-btn-sm oh-btn-warn">Errors</button>
+                        <button id="oh-view-db" class="oh-btn oh-btn-sm oh-btn-blue">View DB</button>
+                        <span id="oh-db-count" class="oh-db-count">0</span>
+                    </div>
+                </div>
+
+                <div id="oh-status" class="oh-status">Waiting for map...</div>
+                <div id="oh-results-container" class="oh-results"></div>
+
+                <div class="oh-debug-toggle">
+                    <button id="oh-debug-btn" class="oh-btn-link">dbg</button>
+                </div>
+                <div id="oh-debug-area" class="oh-debug-area" style="display:none">
+                    <textarea id="oh-debug-log" class="oh-debug-log" readonly></textarea>
+                </div>
+            </div>
+
+            <div id="oh-db-modal" class="oh-modal">
+                <div class="oh-modal-header">
+                    <span id="oh-modal-title" class="oh-modal-title">DATABASE</span>
+                    <button class="oh-modal-close" id="oh-db-close">✕</button>
+                </div>
+                <div id="oh-db-list" class="oh-modal-list"></div>
             </div>
         `;
         document.body.appendChild(div);
@@ -344,8 +410,7 @@
         const coordsInput = document.getElementById('oh-coords');
         const xIn = document.getElementById('xCoordInputMap');
         const yIn = document.getElementById('yCoordInputMap');
-        
-        if(xIn && yIn) {
+        if (xIn && yIn) {
             coordsInput.value = `${escapeHTML(xIn.value)}|${escapeHTML(yIn.value)}`;
         } else {
             const urlParams = new URLSearchParams(window.location.search);
@@ -355,26 +420,54 @@
         }
 
         updateVillageDropdown();
+        buildUnitGrid();
 
-        // LISTENERS
+        document.getElementById('oh-collapse').addEventListener('click', () => {
+            const body = document.getElementById('oh-body');
+            const btn = document.getElementById('oh-collapse');
+            const collapsed = body.style.display === 'none';
+            body.style.display = collapsed ? '' : 'none';
+            btn.textContent = collapsed ? '−' : '+';
+        });
+
+        div.querySelector('.oh-tabs').addEventListener('click', (e) => {
+            const btn = e.target.closest('.oh-tab');
+            if (!btn) return;
+            div.querySelectorAll('.oh-tab').forEach(t => t.classList.remove('active'));
+            btn.classList.add('active');
+            const tab = btn.dataset.tab;
+            document.getElementById('oh-tab-hero').style.display = tab === 'hero' ? '' : 'none';
+            document.getElementById('oh-tab-troops').style.display = tab === 'troops' ? '' : 'none';
+            saveSettings();
+            renderResults();
+        });
+
         const vSelect = document.getElementById('oh-village-select');
         vSelect.addEventListener('change', () => {
             if (vSelect.value && vSelect.value.includes('|')) {
                 coordsInput.value = escapeHTML(vSelect.value);
-                saveSettings(); 
-                renderResults(); 
+                saveSettings();
+                renderResults();
             }
         });
 
-        coordsInput.addEventListener('input', () => { vSelect.value = ""; });
+        coordsInput.addEventListener('input', () => { vSelect.value = ''; });
 
-        const inputs = ['oh-radius', 'oh-hero-off', 'oh-dmg-red', 'oh-max-hp', 'oh-ts-lvl', 'oh-speed', 'oh-coords', 'oh-mode', 'oh-sort-order'];
-        inputs.forEach(id => {
+        const settingIds = [
+            'oh-radius', 'oh-hero-off', 'oh-dmg-red', 'oh-max-hp',
+            'oh-ts-lvl', 'oh-speed', 'oh-coords', 'oh-mode', 'oh-sort-order'
+        ];
+        settingIds.forEach(id => {
             const el = document.getElementById(id);
-            if(el) {
+            if (el) {
                 el.addEventListener('input', () => { saveSettings(); renderResults(); });
                 el.addEventListener('change', () => { saveSettings(); renderResults(); });
             }
+        });
+
+        document.getElementById('oh-debug-btn').addEventListener('click', () => {
+            const area = document.getElementById('oh-debug-area');
+            area.style.display = area.style.display === 'none' ? '' : 'none';
         });
 
         document.getElementById('oh-start-btn').onclick = startScan;
@@ -383,12 +476,12 @@
         document.getElementById('oh-errors-btn').onclick = showErrors;
         document.getElementById('oh-view-db').onclick = viewDatabase;
         document.getElementById('oh-db-close').onclick = closeDatabaseView;
-        document.getElementById('oh-sync-hero').onclick = syncHeroStats; 
-        
-        injectBridge(); 
-        loadSettings(); 
+        document.getElementById('oh-sync-hero').onclick = syncHeroStats;
+
+        injectBridge();
+        loadSettings();
         loadDatabase();
-        loadScanData(); 
+        loadScanData();
     }
 
     function log(msg) {
