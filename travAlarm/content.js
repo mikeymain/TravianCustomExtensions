@@ -34,6 +34,9 @@ let globalVillageMap = {};
 let isFetchingProd = false;
 let lastProdFetchTime = 0;
 
+let isFetchingTraining = false;
+let lastTrainingFetchTime = 0;
+
 // ==========================================
 // SERVER TAG GENERATION
 // ==========================================
@@ -254,6 +257,16 @@ function scan() {
             if (celebrations.length > 0) found.push(...celebrations);
         } catch (e) { console.error("CP Scan Error:", e); }
 
+        // Training queue on-page trigger
+        try {
+            const isTrainingStatsPage = window.location.pathname.includes('/village/statistics/troops/training');
+            const isTrainingBuildingPage = window.location.pathname.includes('build.php')
+                && !!document.querySelector('.trainBuilding');
+            if (isTrainingStatsPage || isTrainingBuildingPage) {
+                fetchTrainingData();
+            }
+        } catch (e) { console.error("Training Scan Error:", e); }
+
         if (matchedBuildingIds !== null) handleQueueCleanup(matchedBuildingIds, activeVillage);
         if (found.length > 0) api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: found });
         
@@ -305,6 +318,74 @@ async function fetchProductionData() {
         console.error("Watchman: Failed to fetch production data", e);
     } finally {
         isFetchingProd = false;
+    }
+}
+
+// ==========================================
+// TRAINING QUEUE FETCHER
+// ==========================================
+async function fetchTrainingData() {
+    const now = Date.now();
+    if (isFetchingTraining || (now - lastTrainingFetchTime < 30000)) return;
+    isFetchingTraining = true;
+    lastTrainingFetchTime = now;
+
+    try {
+        const res = await fetch(window.location.origin + '/village/statistics/troops/training');
+        const text = await res.text();
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(text, 'text/html');
+
+        // Group rows by [buildingName, villageName], keep max seconds (last in queue)
+        const queueMap = {};
+
+        doc.querySelectorAll('table').forEach(table => {
+            const thead = table.querySelector('thead');
+            if (!thead) return;
+
+            const headerCell = thead.querySelector('th, td');
+            if (!headerCell) return;
+            const buildingName = cleanText(headerCell.innerText || headerCell.textContent || '');
+            if (!buildingName) return;
+
+            table.querySelectorAll('tbody tr').forEach(row => {
+                const vilNode = row.querySelector('.vil a') || row.querySelector('.vil');
+                if (!vilNode) return;
+                const vName = cleanText(vilNode.innerText || vilNode.textContent || '');
+                if (!vName) return;
+
+                const timer = row.querySelector('.timer');
+                if (!timer) return;
+                const seconds = parseInt(timer.getAttribute('value'), 10);
+                if (isNaN(seconds) || seconds <= 0) return;
+
+                const key = `${buildingName}__${vName}`;
+                if (!queueMap[key] || seconds > queueMap[key].seconds) {
+                    queueMap[key] = { buildingName, vName, seconds };
+                }
+            });
+        });
+
+        const newAlarms = [];
+        const activeNames = [];
+
+        Object.values(queueMap).forEach(({ buildingName, vName, seconds }) => {
+            const alarmName = `Troop Queue - ${buildingName} (${vName}) ${serverTag}`;
+            activeNames.push(alarmName);
+            newAlarms.push({ name: alarmName, delay: seconds * 1000, customType: 'training' });
+        });
+
+        if (newAlarms.length > 0) {
+            api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: newAlarms });
+        }
+
+        // Remove alarms for queues that are now empty
+        api.runtime.sendMessage({ type: "CLEAR_STALE_TRAINING", activeNames, serverTag });
+
+    } catch (e) {
+        console.error("Watchman: Failed to fetch training data", e);
+    } finally {
+        isFetchingTraining = false;
     }
 }
 
@@ -911,6 +992,7 @@ function handleQueueCleanup(matchedIds, activeVillage) {
     currentAlarms.forEach(a => {
         if (a.name.includes('⚠️') || a.name.includes('⚔️') || a.name.includes('⭐') || a.name.includes('🌾') || a.name.includes('🎭') || a.name.includes('📦')) return;
         if (a.name.includes('🪵') || a.name.includes('🧱') || a.name.includes('🔩')) return;
+        if (a.customType === 'training') return;
         const vTag = `(${activeVillage})`;
         if (!a.name.includes(vTag) || !a.name.includes(serverTag)) return;
         if (matchedIds.has(a.id || a.name)) return;
@@ -1434,7 +1516,8 @@ function handleContextParser(text) {
 }
 
 function startLoops() {
-    setInterval(syncState, 200); 
+    setInterval(syncState, 200);
+    setInterval(fetchTrainingData, 300000); // Training queue: every 5 minutes
     const loop = () => { tick(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
     new MutationObserver(() => scan()).observe(document.body, { childList: true, subtree: true });

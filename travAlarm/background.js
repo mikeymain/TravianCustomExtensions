@@ -152,12 +152,22 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 const newScheduledTime = now + delay;
                 
                 if (newB.customType === 'attack') {
-                    // FIX: Check if name is in ignored list. 
+                    // FIX: Check if name is in ignored list.
                     // This list will now ONLY contain Sirens (🚨), not Trackers (⚠️).
-                    if (ignoredAttacks.has(newB.name)) return; 
-                    
+                    if (ignoredAttacks.has(newB.name)) return;
+
                     const existingAttack = alarms.find(a => a.name === newB.name);
                     if (existingAttack) { existingAttack.scheduledTime = newScheduledTime; return; }
+                }
+
+                if (newB.customType === 'training') {
+                    const existing = alarms.find(a => a.name === newB.name);
+                    if (existing) {
+                        existing.scheduledTime = newScheduledTime;
+                        existing.notified = false;
+                        existing.silenced = false;
+                        return;
+                    }
                 }
 
                 const isDuplicate = alarms.some(a => a.name === newB.name && Math.abs(a.scheduledTime - newScheduledTime) < 5000);
@@ -228,9 +238,19 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             }
             break;
 
+        case "CLEAR_STALE_TRAINING":
+            const activeSet = new Set(msg.activeNames || []);
+            alarms = alarms.filter(a => {
+                if (a.customType !== 'training') return true;
+                if (!a.name.includes(msg.serverTag)) return true;
+                return activeSet.has(a.name);
+            });
+            saveState();
+            break;
+
         case "SET_SOUND_MODE":
             soundMode = msg.mode;
-            stopAlarmSound(); 
+            stopAlarmSound();
             saveState();
             return Promise.resolve({ soundMode });
     }
