@@ -796,7 +796,7 @@
             }
 
             saveSettings();
-            if (typeof renderResults === 'function') renderResults();
+            renderResults();
 
             if (syncBtn) {
                 syncBtn.innerText = "✅ Synced!";
@@ -1343,7 +1343,7 @@
 
         const container = document.getElementById('oh-results-container');
         if (list.length === 0 && resultsMap.size > 0) {
-            container.innerHTML = `<div style="padding:10px;text-align:center;color:#fb923c;font-size:10px;">Hidden by filters (HP/Radius)<br>Total found: ${resultsMap.size}</div>`;
+            container.innerHTML = `<div style="padding:10px;text-align:center;color:#fb923c;font-size:10px;">Hidden by filters (HP/Radius)<br>Total found: ${escapeHTML(String(resultsMap.size))}</div>`;
             return;
         }
         if (list.length === 0) {
@@ -1437,7 +1437,7 @@
         list.filter(o => o.netRes < 0).forEach(o => { o.grade = 'C'; });
 
         if (list.length === 0 && resultsMap.size > 0) {
-            container.innerHTML = `<div style="padding:10px;text-align:center;color:#fb923c;font-size:10px;">No oases in radius. Found ${resultsMap.size} total.</div>`;
+            container.innerHTML = `<div style="padding:10px;text-align:center;color:#fb923c;font-size:10px;">No oases in radius. Found ${escapeHTML(String(resultsMap.size))} total.</div>`;
             return;
         }
         if (list.length === 0) {
