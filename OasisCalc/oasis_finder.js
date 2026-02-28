@@ -1249,6 +1249,15 @@
     }
 
     function renderResults() {
+        const activeTab = document.querySelector('.oh-tab.active')?.dataset.tab || 'hero';
+        if (activeTab === 'troops') {
+            renderTroopTab();
+        } else {
+            renderHeroTab();
+        }
+    }
+
+    function renderHeroTab() {
         const centerVal = document.getElementById('oh-coords').value.split('|').map(Number);
         const settings = {
             cx: centerVal[0] || 0,
@@ -1256,65 +1265,171 @@
             radius: parseInt(document.getElementById('oh-radius').value) || 25,
             heroOff: parseInt(document.getElementById('oh-hero-off').value) || 1000,
             dmgRed: parseInt(document.getElementById('oh-dmg-red').value) || 0,
-            maxHp: parseInt(document.getElementById('oh-max-hp').value) || 100, 
+            maxHp: parseInt(document.getElementById('oh-max-hp').value) || 100,
             tsLvl: parseInt(document.getElementById('oh-ts-lvl').value) || 0,
             speed: parseInt(document.getElementById('oh-speed').value) || 7
         };
 
-        const sortMode = document.getElementById('oh-sort-order').value || 'res'; 
+        const sortMode = document.getElementById('oh-sort-order').value || 'rpm';
         skippedOases = [];
 
         const list = [];
         resultsMap.forEach(o => {
             const m = calculateMetrics(o, settings);
-            
-            const inRadius = m.dist <= settings.radius;
+            const inRadius = parseFloat(m.dist) <= settings.radius;
             const validHp = parseInt(m.hp) <= settings.maxHp;
-
             if (inRadius && validHp) {
                 list.push({ ...o, ...m });
             } else {
-                let reason = "";
-                if (!inRadius) reason = `Dist ${m.dist} > ${settings.radius}`;
-                else if (!validHp) reason = `HP -${m.hp}% > ${settings.maxHp}%`;
-                
-                skippedOases.push({ x: o.x, y: o.y, reason: reason });
+                const reason = !inRadius
+                    ? `Dist ${m.dist} > ${settings.radius}`
+                    : `HP -${m.hp}% > ${settings.maxHp}%`;
+                skippedOases.push({ x: o.x, y: o.y, reason });
             }
         });
 
         list.sort((a, b) => {
-            switch(sortMode) {
-                case 'dist': return parseFloat(a.dist) - parseFloat(b.dist);
-                case 'res': return b.res - a.res;
-                case 'rpm': return b.rpm - a.rpm;
+            switch (sortMode) {
+                case 'dist':  return parseFloat(a.dist) - parseFloat(b.dist);
+                case 'res':   return b.res - a.res;
                 case 'score': return b.score - a.score;
-                default: return b.res - a.res;
+                case 'rpm':
+                default:      return b.rpm - a.rpm;
             }
         });
 
+        assignGrades(list);
+
         const container = document.getElementById('oh-results-container');
+        if (list.length === 0 && resultsMap.size > 0) {
+            container.innerHTML = `<div style="padding:10px;text-align:center;color:#fb923c;font-size:10px;">Hidden by filters (HP/Radius)<br>Total found: ${resultsMap.size}</div>`;
+            return;
+        }
+        if (list.length === 0) {
+            container.innerHTML = '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
+            return;
+        }
+
         let html = '';
-        list.slice(0, 25).forEach((o, i) => {
-            let color = o.hp > 10 ? (o.hp > 25 ? (o.hp > 50 ? '#ef4444' : '#fb923c') : '#facc15') : '#4ade80';
+        list.slice(0, 20).forEach((o, i) => {
+            const hpNum = parseInt(o.hp);
+            let hpClass = 'oh-hp-ok';
+            if (hpNum > 50) hpClass = 'oh-hp-high';
+            else if (hpNum > 25) hpClass = 'oh-hp-mid';
+            else if (hpNum > 10) hpClass = 'oh-hp-low';
+
+            const g = o.grade.toLowerCase();
             html += `
-                <div class="oh-result-row">
-                    <div class="oh-rank">#${i+1}</div>
-                    <div class="oh-info">
-                        <div class="oh-res-text">
-                            ${escapeHTML(o.res.toLocaleString())} Res 
-                            <span class="oh-coords" style="color:#bfdbfe; font-weight:bold;">⚡ ${escapeHTML(o.rpm.toFixed(0))}/min</span>
+                <div class="oh-result-row oh-grade-${g}">
+                    <div class="oh-rank">#${i + 1}</div>
+                    <div class="oh-result-info">
+                        <div class="oh-result-main">
+                            ${escapeHTML(o.res.toLocaleString())}&#x20;res
+                            <span class="oh-result-rpm">⚡${escapeHTML(o.rpm.toFixed(0))}/m</span>
+                            <span class="oh-grade-badge">${escapeHTML(o.grade)}</span>
                         </div>
-                        <div class="oh-stats"><span>📏 ${escapeHTML(o.dist)}</span><span>⏳ ${escapeHTML(o.time)}m</span><span style="color:${color};font-weight:bold;">💔 -${escapeHTML(o.hp)}%</span><span>🎓 ${escapeHTML(o.xp)} XP</span></div>
+                        <div class="oh-result-meta">
+                            <span>📏${escapeHTML(o.dist)}</span>
+                            <span>⏳${escapeHTML(o.time)}m</span>
+                            <span class="${hpClass}">💔-${escapeHTML(o.hp)}%</span>
+                            <span>🎓${escapeHTML(o.xp)}xp</span>
+                        </div>
                     </div>
-                    <a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" class="oh-link" target="_blank">Go</a>
+                    <a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" class="oh-result-link" target="_blank">Go</a>
                 </div>`;
         });
-        
-        if (list.length === 0 && resultsMap.size > 0) {
-            container.innerHTML = `<div style="padding:10px;text-align:center;color:#fb923c">Hidden by Filters (HP/Radius)<br>Found: ${resultsMap.size} total</div>`;
-        } else {
-            container.innerHTML = html || '<div style="padding:10px;text-align:center;">No profitable oases found...</div>';
+
+        container.innerHTML = html;
+    }
+
+    function renderTroopTab() {
+        const container = document.getElementById('oh-results-container');
+        const tribeId = detectTribe();
+
+        if (!tribeId || !TROOP_DATA[tribeId]) {
+            container.innerHTML = '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">Tribe not detected</div>';
+            return;
         }
+
+        const tribe = TROOP_DATA[tribeId];
+        const troopUnits = [];
+        tribe.units.forEach(unit => {
+            const el = document.getElementById(`oh-troop-${unit.id}`);
+            const count = el ? (parseInt(el.value) || 0) : 0;
+            if (count > 0) troopUnits.push({ unit, count });
+        });
+
+        if (troopUnits.length === 0) {
+            container.innerHTML = '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">Enter troop counts above</div>';
+            return;
+        }
+
+        const centerVal = document.getElementById('oh-coords').value.split('|').map(Number);
+        const cx = centerVal[0] || 0;
+        const cy = centerVal[1] || 0;
+        const radius = parseInt(document.getElementById('oh-radius').value) || 25;
+        const tsLvl = parseInt(document.getElementById('oh-ts-lvl').value) || 0;
+        const sortMode = document.getElementById('oh-sort-order').value || 'rpm';
+
+        const list = [];
+        resultsMap.forEach(o => {
+            const m = calculateTroopMetrics(o, troopUnits, cx, cy, tsLvl);
+            if (!m) return;
+            if (parseFloat(m.dist) <= radius) {
+                list.push({ ...o, ...m });
+            }
+        });
+
+        list.sort((a, b) => {
+            if (a.netRes < 0 && b.netRes >= 0) return 1;
+            if (b.netRes < 0 && a.netRes >= 0) return -1;
+            switch (sortMode) {
+                case 'dist':  return parseFloat(a.dist) - parseFloat(b.dist);
+                case 'res':   return b.oasisRes - a.oasisRes;
+                case 'score':
+                case 'rpm':
+                default:      return b.rpm - a.rpm;
+            }
+        });
+
+        assignGrades(list.filter(o => o.netRes >= 0));
+        list.filter(o => o.netRes < 0).forEach(o => { o.grade = 'C'; });
+
+        if (list.length === 0 && resultsMap.size > 0) {
+            container.innerHTML = `<div style="padding:10px;text-align:center;color:#fb923c;font-size:10px;">No oases in radius. Found ${resultsMap.size} total.</div>`;
+            return;
+        }
+        if (list.length === 0) {
+            container.innerHTML = '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
+            return;
+        }
+
+        let html = '';
+        list.slice(0, 20).forEach((o, i) => {
+            const g = o.grade.toLowerCase();
+            const netClass = o.netRes >= 0 ? 'oh-result-positive' : 'oh-result-negative';
+            const netSign = o.netRes >= 0 ? '+' : '';
+
+            html += `
+                <div class="oh-result-row oh-grade-${g}">
+                    <div class="oh-rank">#${i + 1}</div>
+                    <div class="oh-result-info">
+                        <div class="oh-result-main">
+                            <span class="${netClass}">${netSign}${escapeHTML(o.netRes.toLocaleString())}&#x20;net</span>
+                            <span class="oh-result-rpm">⚡${escapeHTML(o.rpm.toFixed(0))}/m</span>
+                            <span class="oh-grade-badge">${escapeHTML(o.grade)}</span>
+                        </div>
+                        <div class="oh-result-meta">
+                            <span>📏${escapeHTML(o.dist)}</span>
+                            <span>⏳${escapeHTML(o.time)}m</span>
+                            <span class="oh-result-negative">💀-${escapeHTML(o.troopLossRes.toLocaleString())}</span>
+                        </div>
+                    </div>
+                    <a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" class="oh-result-link" target="_blank">Go</a>
+                </div>`;
+        });
+
+        container.innerHTML = html;
     }
 
     function stopScan() {
