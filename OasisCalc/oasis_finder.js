@@ -552,7 +552,7 @@
         if (failedBlocks.length > 0) {
             html += `<div style="padding:5px; background:#450a0a; color:#fca5a5; font-weight:bold;">🚫 SCAN FAILED (${failedBlocks.length})</div>`;
             failedBlocks.forEach(b => {
-                html += `<div class="oh-db-item" style="color:#fca5a5;">Block at X:${escapeHTML(b.x)} Y:${escapeHTML(b.y)} failed to load</div>`;
+                html += `<div class="oh-modal-item" style="color:#fca5a5;">Block at X:${escapeHTML(b.x)} Y:${escapeHTML(b.y)} failed to load</div>`;
             });
         }
 
@@ -560,8 +560,8 @@
             html += `<div style="padding:5px; background:#422006; color:#fdba74; font-weight:bold; margin-top:5px;">⚠️ FILTERED OUT (${skippedOases.length})</div>`;
             skippedOases.forEach(o => {
                 html += `
-                    <div class="oh-db-item">
-                        <a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" target="_blank" class="oh-db-coords">(${escapeHTML(o.x)}|${escapeHTML(o.y)})</a>
+                    <div class="oh-modal-item">
+                        <a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" target="_blank" class="oh-modal-coords">(${escapeHTML(o.x)}|${escapeHTML(o.y)})</a>
                         <span style="color:#fdba74; font-size:10px;">${escapeHTML(o.reason)}</span>
                     </div>
                 `;
@@ -596,12 +596,12 @@
         });
         arr.sort((a, b) => a.dist - b.dist);
         if (arr.length === 0) {
-            list.innerHTML = '<div style="padding:10px; color:#666;">Empty</div>';
+            list.innerHTML = '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">Empty</div>';
         } else {
             arr.forEach(o => {
                 const row = document.createElement('div');
-                row.className = 'oh-db-item';
-                row.innerHTML = `<a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" target="_blank" class="oh-db-coords">(${escapeHTML(o.x)}|${escapeHTML(o.y)})</a><span class="oh-db-dist">${escapeHTML(o.dist)}</span>`;
+                row.className = 'oh-modal-item';
+                row.innerHTML = `<a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" target="_blank" class="oh-modal-coords">(${escapeHTML(o.x)}|${escapeHTML(o.y)})</a><span class="oh-modal-dist">${escapeHTML(o.dist)}</span>`;
                 list.appendChild(row);
             });
         }
