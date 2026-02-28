@@ -1233,6 +1233,21 @@
         };
     }
 
+    function assignGrades(list) {
+        if (list.length === 0) return;
+        const scores = list.map(o => o.score).sort((a, b) => b - a);
+        const top25 = scores[Math.floor(scores.length * 0.25)] ?? scores[0];
+        const top50 = scores[Math.floor(scores.length * 0.50)] ?? scores[0];
+        const top75 = scores[Math.floor(scores.length * 0.75)] ?? scores[0];
+
+        list.forEach(o => {
+            if (o.score >= top25) o.grade = 'S';
+            else if (o.score >= top50) o.grade = 'A';
+            else if (o.score >= top75) o.grade = 'B';
+            else o.grade = 'C';
+        });
+    }
+
     function renderResults() {
         const centerVal = document.getElementById('oh-coords').value.split('|').map(Number);
         const settings = {
