@@ -22,12 +22,28 @@ function getVillages() {
                 if(x && y) coordText = `(${x}|${y})`;
             }
 
+            // Extract village DID from link href (e.g. ?newdid=12345 or /village/12345)
+            let did = null;
+            const link = item.querySelector('a[href]');
+            if (link) {
+                const hrefMatch = link.href.match(/newdid=(\d+)|\/village\/(\d+)/);
+                if (hrefMatch) did = hrefMatch[1] || hrefMatch[2];
+            }
+            if (!did) {
+                const didAttr = item.dataset?.did || item.closest('[data-did]')?.dataset?.did;
+                if (didAttr) did = didAttr;
+            }
+
+            const isActive = item.classList.contains('active') ||
+                item.querySelector('.active') !== null ||
+                item.closest('.active') !== null;
+
             const match = coordText.match(/\(?\s*([−-]?\d+)\s*[|/]\s*([−-]?\d+)\s*\)?/);
             if (match) {
                 let x = parseInt(match[1].replace('−', '-'));
                 let y = parseInt(match[2].replace('−', '-'));
                 if (!isNaN(x) && !isNaN(y)) {
-                    villages.push({ name: nameText, x: x, y: y });
+                    villages.push({ name: nameText, x: x, y: y, did: did, active: isActive });
                 }
             }
         });
@@ -42,6 +58,7 @@ function updateVillageDropdown() {
     if (!vSelect) return;
 
     const villages = getVillages();
+    const activeVillage = villages.find(v => v.active);
     let html = '<option value="">-- Select Village --</option>';
 
     if (villages.length === 0) {
@@ -52,25 +69,40 @@ function updateVillageDropdown() {
         });
     }
     vSelect.innerHTML = html;
+
+    // Auto-select the currently active village
+    if (activeVillage) {
+        const val = `${activeVillage.x}|${activeVillage.y}`;
+        vSelect.value = val;
+        const coordsInput = document.getElementById('oh-coords');
+        if (coordsInput) coordsInput.value = val;
+    }
 }
 
 function prefillTroopsFromStorage(villageName) {
     if (!villageName) return;
-    browser.storage.local.get('villageTroops').then(data => {
-        const villTroops = (data.villageTroops || {})[villageName];
-        if (!villTroops) return;
 
-        const tribeId = detectTribe();
-        if (!tribeId || !TROOP_DATA[tribeId]) return;
+    const tribeId = detectTribe();
+    if (!tribeId || !TROOP_DATA[tribeId]) return;
 
+    browser.storage.local.get([TROOPS_KEY, SMITHY_KEY]).then(data => {
+        const villTroops = (data[TROOPS_KEY] || {})[villageName];
+        if (villTroops) {
+            TROOP_DATA[tribeId].units.forEach(unit => {
+                const uX = parseInt(unit.id.substring(1));
+                const storageKey = `${Math.ceil(uX / 10)}-${((uX - 1) % 10) + 1}`;
+                const count = villTroops[storageKey] || 0;
+                const input = document.getElementById(`oh-troop-${unit.id}`);
+                if (!input) return;
+                input.value = count;
+                input.closest('.oh-unit-cell')?.classList.toggle('has-units', count > 0);
+            });
+        }
+
+        const villSmithy = (data[SMITHY_KEY] || {})[villageName];
         TROOP_DATA[tribeId].units.forEach(unit => {
-            const uX = parseInt(unit.id.substring(1));
-            const storageKey = `${Math.ceil(uX / 10)}-${((uX - 1) % 10) + 1}`;
-            const count = villTroops[storageKey] || 0;
-            const input = document.getElementById(`oh-troop-${unit.id}`);
-            if (!input) return;
-            input.value = count;
-            input.closest('.oh-unit-cell')?.classList.toggle('has-units', count > 0);
+            const smithyEl = document.getElementById(`oh-smithy-${unit.id}`);
+            if (smithyEl) smithyEl.value = (villSmithy && villSmithy[unit.id]) || 0;
         });
 
         saveSettings();
@@ -84,9 +116,14 @@ function buildUnitGrid() {
     const badge = document.getElementById('oh-tribe-badge');
     const grid = document.getElementById('oh-unit-grid');
 
+    const fetchBtn = document.getElementById('oh-fetch-troops');
+    const clearBtn = document.getElementById('oh-clear-troops');
+
     if (!tribeId || !TROOP_DATA[tribeId]) {
         warn.style.display = '';
         badge.style.display = 'none';
+        if (fetchBtn) fetchBtn.style.display = 'none';
+        if (clearBtn) clearBtn.style.display = 'none';
         grid.innerHTML = '';
         return;
     }
@@ -95,28 +132,94 @@ function buildUnitGrid() {
     const tribe = TROOP_DATA[tribeId];
     badge.textContent = tribe.name;
     badge.style.display = '';
+    if (fetchBtn) {
+        fetchBtn.style.display = '';
+        fetchBtn.onclick = fetchAndStoreTroops;
+    }
+    if (clearBtn) {
+        clearBtn.style.display = '';
+        clearBtn.onclick = () => {
+            grid.querySelectorAll('.oh-unit-input').forEach(input => {
+                input.value = 0;
+                input.closest('.oh-unit-cell')?.classList.remove('has-units');
+            });
+            saveSettings();
+            renderResults();
+        };
+    }
+
+    const previewRow = document.getElementById('oh-preview-unit-row');
+    const previewSelect = document.getElementById('oh-preview-unit');
+    if (previewRow && previewSelect) {
+        previewRow.style.display = '';
+        let opts = '<option value="fastest">Fastest unit</option>';
+        tribe.units.forEach(u => {
+            opts += `<option value="${escapeHTML(u.id)}">${escapeHTML(u.name)}</option>`;
+        });
+        previewSelect.innerHTML = opts;
+        previewSelect.addEventListener('change', () => { saveSettings(); renderResults(); });
+    }
 
     grid.innerHTML = tribe.units.map(u => `
         <div class="oh-unit-cell" data-unit-id="${escapeHTML(u.id)}">
-            <span class="oh-unit-name">${escapeHTML(u.name)}</span>
-            <input type="number"
-                id="oh-troop-${escapeHTML(u.id)}"
-                class="oh-unit-input"
-                value="0"
-                min="0"
-                data-unit-id="${escapeHTML(u.id)}"
-            >
+            <div class="oh-unit-header">
+                <img class="unit ${escapeHTML(u.id)} oh-unit-icon" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+                <span class="oh-unit-name">${escapeHTML(u.name)}</span>
+            </div>
+            <div class="oh-stepper">
+                <button type="button" class="oh-step-btn oh-step-down" data-target="oh-troop-${escapeHTML(u.id)}" data-dir="-1">−</button>
+                <input type="number"
+                    id="oh-troop-${escapeHTML(u.id)}"
+                    class="oh-unit-input"
+                    value="0"
+                    min="0"
+                    data-unit-id="${escapeHTML(u.id)}"
+                >
+                <button type="button" class="oh-step-btn oh-step-up" data-target="oh-troop-${escapeHTML(u.id)}" data-dir="1">+</button>
+            </div>
+            <div class="oh-smithy-row">
+                <div class="oh-stepper">
+                    <button type="button" class="oh-step-btn oh-step-down" data-target="oh-smithy-${escapeHTML(u.id)}" data-dir="-1">−</button>
+                    <input type="number"
+                        id="oh-smithy-${escapeHTML(u.id)}"
+                        class="oh-smithy-input"
+                        value="0"
+                        min="0"
+                        max="20"
+                        title="Smithy upgrade level (0-20)"
+                    >
+                    <button type="button" class="oh-step-btn oh-step-up" data-target="oh-smithy-${escapeHTML(u.id)}" data-dir="1">+</button>
+                </div>
+            </div>
         </div>
     `).join('');
 
     grid.addEventListener('input', (e) => {
-        const input = e.target.closest('.oh-unit-input');
-        if (!input) return;
-        const cell = input.closest('.oh-unit-cell');
-        const count = parseInt(input.value) || 0;
-        cell.classList.toggle('has-units', count > 0);
+        const unitInput = e.target.closest('.oh-unit-input');
+        const smithyInput = e.target.closest('.oh-smithy-input');
+        if (!unitInput && !smithyInput) return;
+
+        if (unitInput) {
+            const cell = unitInput.closest('.oh-unit-cell');
+            const count = parseInt(unitInput.value) || 0;
+            cell.classList.toggle('has-units', count > 0);
+        }
+
         saveSettings();
         renderResults();
+    });
+
+    grid.addEventListener('click', (e) => {
+        const btn = e.target.closest('.oh-step-btn');
+        if (!btn) return;
+        const input = document.getElementById(btn.dataset.target);
+        if (!input) return;
+        const dir = parseInt(btn.dataset.dir);
+        const min = parseInt(input.min) || 0;
+        const max = input.max !== '' ? parseInt(input.max) : Infinity;
+        const cur = parseInt(input.value) || 0;
+        input.value = Math.max(min, Math.min(max, cur + dir));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
     });
 }
 
@@ -168,10 +271,10 @@ function createUI() {
                         <span class="oh-section-label">HERO STATS</span>
                         <button id="oh-sync-hero" class="oh-btn-mini">Auto-Fetch</button>
                     </div>
-                    <div class="oh-row"><label>Offense</label><input type="number" id="oh-hero-off" value="2500" class="oh-input"></div>
-                    <div class="oh-row"><label>Dmg Reduct</label><input type="number" id="oh-dmg-red" value="0" class="oh-input"></div>
+                    <input type="hidden" id="oh-hero-off" value="2500">
+                    <input type="hidden" id="oh-dmg-red" value="0">
+                    <input type="hidden" id="oh-speed" value="7">
                     <div class="oh-row"><label>Health %</label><input type="number" id="oh-max-hp" value="100" min="1" max="100" class="oh-input oh-input-warn"></div>
-                    <div class="oh-row"><label>Speed</label><input type="number" id="oh-speed" value="7" class="oh-input"></div>
                     <div class="oh-row"><label>TS Level</label><input type="number" id="oh-ts-lvl" value="0" max="20" class="oh-input"></div>
                 </div>
             </div>
@@ -180,7 +283,17 @@ function createUI() {
                 <div id="oh-troop-warn" class="oh-warn-banner" style="display:none">
                     Tribe not detected. Visit your profile page first.
                 </div>
-                <div id="oh-tribe-badge" class="oh-tribe-badge" style="display:none"></div>
+                <div class="oh-tribe-row">
+                    <div id="oh-tribe-badge" class="oh-tribe-badge" style="display:none"></div>
+                    <button id="oh-fetch-troops" class="oh-btn-mini" style="display:none">Fetch Troops</button>
+                    <button id="oh-clear-troops" class="oh-btn-mini oh-btn-mini-dim" style="display:none">None</button>
+                </div>
+                <div class="oh-row" id="oh-preview-unit-row" style="display:none">
+                    <label>Preview</label>
+                    <select id="oh-preview-unit" class="oh-select-sm">
+                        <option value="fastest">Fastest unit</option>
+                    </select>
+                </div>
                 <div id="oh-unit-grid" class="oh-unit-grid"></div>
             </div>
 
@@ -217,17 +330,8 @@ function createUI() {
     document.body.appendChild(div);
 
     const coordsInput = document.getElementById('oh-coords');
-    const xIn = document.getElementById('xCoordInputMap');
-    const yIn = document.getElementById('yCoordInputMap');
-    if (xIn && yIn) {
-        coordsInput.value = `${escapeHTML(xIn.value)}|${escapeHTML(yIn.value)}`;
-    } else {
-        const urlParams = new URLSearchParams(window.location.search);
-        if (urlParams.has('x') && urlParams.has('y')) {
-            coordsInput.value = `${escapeHTML(urlParams.get('x'))}|${escapeHTML(urlParams.get('y'))}`;
-        }
-    }
 
+    // Auto-select current village and set coords
     updateVillageDropdown();
     buildUnitGrid();
 
@@ -257,17 +361,14 @@ function createUI() {
             coordsInput.value = escapeHTML(vSelect.value);
             saveSettings();
             renderResults();
-            const [vx, vy] = vSelect.value.split('|').map(n => parseInt(n) || 0);
-            const vMatch = getVillages().find(v => v.x === vx && v.y === vy);
-            if (vMatch) prefillTroopsFromStorage(vMatch.name);
         }
     });
 
     coordsInput.addEventListener('input', () => { vSelect.value = ''; });
 
     const settingIds = [
-        'oh-radius', 'oh-hero-off', 'oh-dmg-red', 'oh-max-hp',
-        'oh-ts-lvl', 'oh-speed', 'oh-coords', 'oh-mode', 'oh-sort-order'
+        'oh-radius', 'oh-max-hp',
+        'oh-ts-lvl', 'oh-coords', 'oh-mode', 'oh-sort-order'
     ];
     settingIds.forEach(id => {
         const el = document.getElementById(id);
@@ -288,7 +389,10 @@ function createUI() {
     document.getElementById('oh-errors-btn').onclick = showErrors;
     document.getElementById('oh-view-db').onclick = viewDatabase;
     document.getElementById('oh-db-close').onclick = closeDatabaseView;
+
+    // Auto-fetch hero stats on UI creation
     document.getElementById('oh-sync-hero').onclick = syncHeroStats;
+    syncHeroStats();
 
     injectBridge();
     loadSettings();

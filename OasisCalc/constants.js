@@ -14,6 +14,8 @@ const OASIS_BASE_DEF = 10;
 const STORAGE_KEY = "OH_DB_" + window.location.hostname;
 const SCAN_DATA_KEY = "OH_LAST_SCAN_" + window.location.hostname;
 const SETTINGS_KEY = "OH_SETTINGS_" + window.location.hostname;
+const TROOPS_KEY   = "OH_TROOPS_"   + window.location.hostname;
+const SMITHY_KEY   = "OH_SMITHY_"   + window.location.hostname;
 
 // Centralized Regex for performance (Compiled once)
 const UNIT_REGEX = /u(\d+)["'].*?class=["']val(?:ue)?\s*["']>(\d+)/g;

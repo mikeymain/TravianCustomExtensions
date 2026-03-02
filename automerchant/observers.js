@@ -406,11 +406,11 @@ NPC.RatioDistributor = {
 
     _applyRatioDistribution() {
         const ratios = this._getDesiredValues();
-        const ratioSum = ratios.reduce((a, b) => a + b, 0);
-        if (ratioSum === 0) return;
-
         const npcData = NPC.ResourceParser.parseNPCDialog();
         const total = npcData.total;
+
+        const ratioSum = ratios.reduce((a, b) => a + b, 0);
+        if (ratioSum === 0) return;
 
         // Proportional distribution with floor rounding
         const distributed = [0, 0, 0, 0];
@@ -486,6 +486,119 @@ NPC.RatioDistributor = {
     }
 };
 
+// ---- Market Send Observer ----
+NPC.MarketObserver = {
+    observer: null,
+
+    init() {
+        this._checkAndInjectButton();
+        this.observer = new MutationObserver((mutations) => {
+            for (const mutation of mutations) {
+                for (const node of mutation.addedNodes) {
+                    if (node.nodeType === Node.ELEMENT_NODE && this._hasMarketForm(node)) {
+                        setTimeout(() => this._checkAndInjectButton(), 250);
+                        setTimeout(() => NPC.MarketObserver._setupDeliveryRadios(), 250);
+                        return;
+                    }
+                }
+            }
+        });
+        this.observer.observe(document.body, { childList: true, subtree: true });
+
+        // Always try to set up delivery radios on init
+        setTimeout(() => NPC.MarketObserver._setupDeliveryRadios(), 400);
+    },
+    /**
+     * Sets up event listeners for the deliveries radio buttons in the marketplace send resources dialog.
+     * When a radio is selected, divides all resource input values by the selected delivery count.
+     */
+    _setupDeliveryRadios() {
+        // Find all delivery radio inputs in the send resources dialog
+        const radios = Array.from(document.querySelectorAll('input[type="radio"][name="deliveries"]'));
+        if (!radios.length) return;
+
+        // Helper to get delivery count by radio index (1x, 2x, 3x)
+        function getDeliveryCount(radio) {
+            const radiosArr = Array.from(radios);
+            const idx = radiosArr.indexOf(radio);
+            const xidx = idx + 1; 
+            return idx >= 0 ? Math.sqrt(xidx) : 1;
+        }
+
+        // Handler to divide all resource input values
+        function handleDeliveryChange(e) {
+            if (!e.target.checked) return;
+            const count = getDeliveryCount(e.target);
+            if (count < 1) return;
+            // Marketplace resource input fields (as in actual HTML)
+            const inputNames = ['lumber', 'clay', 'iron', 'crop'];
+            for (let i = 0; i < 4; i++) {
+                const input = document.querySelector(`input[name="${inputNames[i]}"]`);
+                if (input && input.value) {
+                    let val = parseInt(input.value.replace(/\D/g, ''), 10);
+                    if (!isNaN(val) && val > 0) {
+                        const divided = Math.floor(val / count);
+                        input.value = divided;
+                        input.dispatchEvent(new Event('input', { bubbles: true }));
+                        input.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }
+            }
+        }
+
+        // Remove previous listeners to avoid duplicates
+        radios.forEach(radio => {
+            radio.removeEventListener('change', handleDeliveryChange);
+            radio.addEventListener('change', handleDeliveryChange);
+        });
+    },
+
+
+    _hasMarketForm(root) {
+        return !!(root.querySelector?.(`input[name="${NPC.RESOURCE_INPUT_NAMES[0]}"]`) ||
+                  root.querySelector?.(`input[name="${NPC.RESOURCE_INPUT_NAMES[1]}"]`));
+    },
+
+    _checkAndInjectButton() {
+        if (document.querySelector('#npc-market-fill-btn')) return;
+        const amounts = NPC.PullDialogObserver.loadNeededAmounts();
+        if (!amounts) return;
+        const hasAny = Object.values(amounts).some(v => v > 0);
+        if (!hasAny) return;
+        const actionButtons = document.querySelector('.sendResourcesView .actionButtons');
+        if (!actionButtons) return;
+
+        const label = NPC.RESOURCE_NAMES
+            .map((name, i) => amounts[i] > 0 ? `${amounts[i].toLocaleString()} ${name}` : null)
+            .filter(Boolean).join(' · ');
+
+        const btn = document.createElement('button');
+        btn.id = 'npc-market-fill-btn';
+        btn.type = 'button';
+        btn.className = 'textButtonV2 buttonFramed rectangle withText green';
+        btn.style.cssText = 'width:100%;margin-bottom:6px;display:flex;flex-direction:column;align-items:center;gap:2px;';
+        btn.innerHTML = `<div>Fill NPC amounts</div><div style="font-size:10px;opacity:0.8;">${label}</div>`;
+        btn.addEventListener('click', () => this._applyAmounts(btn, amounts));
+
+        actionButtons.insertBefore(btn, actionButtons.firstChild);
+        NPC.log.info('MarketObserver: injected fill button');
+    },
+
+    _applyAmounts(btn, amounts) {
+        for (let i = 0; i < 4; i++) {
+            const amount = amounts[i] || 0;
+            if (amount <= 0) continue;
+            const input = document.querySelector(`input[name="${NPC.RESOURCE_INPUT_NAMES[i]}"]`);
+            if (!input) continue;
+            NPC.Utils.setInputValue(input, amount);
+        }
+
+        btn.innerHTML = '<div>\u2713 Applied!</div>';
+        btn.disabled = true;
+        NPC.log.success('MarketObserver: applied NPC amounts to send form');
+    }
+};
+
 // ---- NPC Dialog Observer ----
 NPC.NPCObserver = {
     observer: null,
@@ -500,6 +613,53 @@ NPC.NPCObserver = {
         });
         this.observer.observe(document.body, { childList: true, subtree: true });
         this._checkNode(document.body);
+
+            // Add delivery radio handler
+            setTimeout(() => {
+                NPC.NPCObserver._setupDeliveryRadios();
+            }, 300);
+    },
+    /**
+     * Sets up event listeners for the deliveries radio buttons (1x, 2x, 3x).
+     * When a radio is selected, divides all resource input values by the selected delivery count.
+     */
+    _setupDeliveryRadios() {
+        // Find all delivery radio inputs
+        const radios = Array.from(document.querySelectorAll('input[type="radio"][name="deliveries"]'));
+        if (!radios.length) return;
+
+        // Helper to get delivery count from label (1x, 2x, 3x)
+        function getDeliveryCount(radio) {
+            const label = radio.closest('label');
+            if (!label) return 1;
+            const valSpan = label.querySelector('.value');
+            if (!valSpan) return 1;
+            const match = valSpan.textContent.match(/(\d+)/);
+            return match ? parseInt(match[1], 10) : 1;
+        }
+
+        // Handler to divide all resource input values
+        function handleDeliveryChange(e) {
+            if (!e.target.checked) return;
+            const count = getDeliveryCount(e.target);
+            if (count < 1) return;
+            for (let i = 0; i < 4; i++) {
+                const input = document.querySelector(`input[name="desired${i}"]`);
+                if (input && input.value) {
+                    let val = NPC.Utils.parseNumber(input.value);
+                    if (val > 0) {
+                        const divided = Math.floor(val / count);
+                        NPC.Utils.setInputValue(input, divided);
+                    }
+                }
+            }
+        }
+
+        // Remove previous listeners to avoid duplicates
+        radios.forEach(radio => {
+            radio.removeEventListener('change', handleDeliveryChange);
+            radio.addEventListener('change', handleDeliveryChange);
+        });
     },
 
     stop() { this.observer?.disconnect(); },

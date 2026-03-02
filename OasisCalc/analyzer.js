@@ -103,6 +103,8 @@ function calculateMetrics(oasis, s) {
     if (dist <= 20) timeHours = dist / s.speed;
     else timeHours = (20 / s.speed) + ((dist - 20) / (s.speed * (1 + 0.1 * s.tsLvl)));
 
+    const oneWayMinutes = Math.max(1, Math.round(timeHours * 60));
+
     const roundTripMinutes = Math.max(1, Math.round(timeHours * 60) * 2);
     const rpm = realizedRes / roundTripMinutes;
 
@@ -129,7 +131,10 @@ function calculateTroopMetrics(oasis, troopUnits, cx, cy, tsLvl) {
     const dist = Math.sqrt(dx * dx + dy * dy);
 
     let totalAtk = 0;
-    troopUnits.forEach(({ unit, count }) => { totalAtk += unit.atk * count; });
+    troopUnits.forEach(({ unit, count, smithyLvl }) => {
+        const effectiveAtk = unit.atk * (1 + 0.015 * (smithyLvl || 0));
+        totalAtk += effectiveAtk * count;
+    });
 
     if (totalAtk === 0) return null;
 
@@ -164,8 +169,8 @@ function calculateTroopMetrics(oasis, troopUnits, cx, cy, tsLvl) {
     if (dist <= 20) timeHours = dist / marchSpd;
     else timeHours = (20 / marchSpd) + ((dist - 20) / (marchSpd * (1 + 0.1 * tsLvl)));
 
-    const roundTripMinutes = Math.max(1, Math.round(timeHours * 60) * 2);
-    const rpm = netRes / roundTripMinutes;
+    const oneWayMinutes = Math.max(1, Math.round(timeHours * 60));
+    const rpm = netRes / oneWayMinutes;
 
     return {
         dist: dist.toFixed(1),
@@ -256,6 +261,7 @@ function renderHeroTab() {
         return;
     }
 
+    const halfMap = (MAP_SIZE - 1) / 2;
     let html = '';
     list.slice(0, 20).forEach((o, i) => {
         const hpNum = parseInt(o.hp);
@@ -265,6 +271,7 @@ function renderHeroTab() {
         else if (hpNum > 10) hpClass = 'oh-hp-low';
 
         const g = o.grade.toLowerCase();
+        const targetMapId = (-o.y + halfMap) * MAP_SIZE + (o.x + halfMap) + 1;
         html += `
             <div class="oh-result-row oh-grade-${g}">
                 <div class="oh-rank">#${i + 1}</div>
@@ -281,11 +288,18 @@ function renderHeroTab() {
                         <span>🎓${escapeHTML(o.xp)}xp</span>
                     </div>
                 </div>
-                <a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" class="oh-result-link" target="_blank">Go</a>
+                <a href="/build.php?gid=16&tt=2&eventType=4&targetMapId=${targetMapId}" class="oh-result-link oh-rally-go" target="_blank">Go</a>
             </div>`;
     });
 
     container.innerHTML = html;
+
+    const RALLY_KEY = 'OH_RALLY_PREFILL_' + location.hostname;
+    container.querySelectorAll('.oh-rally-go').forEach(a => {
+        a.addEventListener('click', () => {
+            localStorage.setItem(RALLY_KEY, JSON.stringify({ hero: true, ts: Date.now() }));
+        });
+    });
 }
 
 // Minimum attack multiplier needed for ≤10% troop loss:
@@ -293,33 +307,58 @@ function renderHeroTab() {
 // → def/atk ≤ 9^(-2/3) ≈ 0.2321  →  atk ≥ def * 4.31
 const MIN_LOSS_ATK_MULTIPLIER = 4.31;
 
-function renderTroopTabPreview(container, tribe, cx, cy, radius, tsLvl) {
+// Safety factor applied on top of current oasis defense to account for
+// animals that may respawn while troops are marching (Travian respawn fills
+// up to the oasis cap, so a 20% buffer covers most partial-refill cases).
+const SPAWN_SAFETY_FACTOR = 1.2;
+
+function renderTroopTabPreview(container, tribe, cx, cy, radius, tsLvl, sortMode) {
     if (resultsMap.size === 0) {
         container.innerHTML = '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
         return;
     }
 
-    // Pick the fastest unit — best rpm due to shorter travel time
-    const previewUnit = tribe.units.reduce((best, u) => u.spd > best.spd ? u : best);
+    // Pick the unit selected in the preview dropdown (default: fastest)
+    const previewSel = document.getElementById('oh-preview-unit');
+    const previewVal = previewSel ? previewSel.value : 'fastest';
+    const previewUnit = previewVal === 'fastest'
+        ? tribe.units.reduce((best, u) => u.spd > best.spd ? u : best)
+        : tribe.units.find(u => u.id === previewVal) || tribe.units[0];
+
+    const smithyEl = document.getElementById(`oh-smithy-${previewUnit.id}`);
+    const previewSmithyLvl = smithyEl ? (parseInt(smithyEl.value) || 0) : 0;
+    const previewEffectiveAtk = previewUnit.atk * (1 + 0.015 * previewSmithyLvl);
+
+    // Troop slot in the rally point form: troop[t1]–troop[t10] maps to
+    // the unit's position within its tribe (global ID → 1-based within-tribe slot)
+    const troopSlot = ((parseInt(previewUnit.id.substring(1)) - 1) % 10) + 1;
 
     const list = [];
     resultsMap.forEach(o => {
         let totalDef = 0;
         o.animals.forEach(u => { totalDef += ANIMAL_STATS[u.id].def * u.count; });
         const oasisDef = totalDef + OASIS_BASE_DEF;
-        const minCount = Math.ceil(oasisDef * MIN_LOSS_ATK_MULTIPLIER / previewUnit.atk);
+        const minCount = Math.ceil(oasisDef * SPAWN_SAFETY_FACTOR * MIN_LOSS_ATK_MULTIPLIER / previewEffectiveAtk);
 
-        const m = calculateTroopMetrics(o, [{ unit: previewUnit, count: minCount }], cx, cy, tsLvl);
+        const m = calculateTroopMetrics(o, [{ unit: previewUnit, count: minCount, smithyLvl: previewSmithyLvl }], cx, cy, tsLvl);
         if (!m) return;
         if (parseFloat(m.dist) <= radius) {
             list.push({ ...o, ...m, minCount });
         }
     });
 
-    list.sort((a, b) => b.rpm - a.rpm);
+    list.sort((a, b) => {
+        switch (sortMode) {
+            case 'dist':  return parseFloat(a.dist) - parseFloat(b.dist);
+            case 'res':   return b.netRes - a.netRes;
+            case 'score':
+            case 'rpm':
+            default:      return b.rpm - a.rpm;
+        }
+    });
     assignGrades(list);
 
-    const topList = list.filter(o => o.grade === 'S' || o.grade === 'A').slice(0, 15);
+    const topList = list.slice(0, 20);
 
     if (topList.length === 0) {
         container.innerHTML = '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No high-value oases in range</div>';
@@ -327,11 +366,19 @@ function renderTroopTabPreview(container, tribe, cx, cy, radius, tsLvl) {
     }
 
     let html = `<div style="padding:4px 4px 6px;font-size:9px;color:#555;border-bottom:1px solid #1a1a1a;margin-bottom:2px;">
-        Preview — min ${escapeHTML(previewUnit.name)}s to clear (≤10% loss)
+        Preview — min ${escapeHTML(previewUnit.name)}s to clear (≤10% loss, +20% spawn buffer)
     </div>`;
+
+    const RALLY_KEY = 'OH_RALLY_PREFILL_' + location.hostname;
+    const halfMap = (MAP_SIZE - 1) / 2; // 200 — distance from origin to map edge
 
     topList.forEach((o, i) => {
         const g = o.grade.toLowerCase();
+        // Travian row-major cell ID: row 0 is at the top (y=+200), so y is negated.
+        // Formula: (-y+200)*401 + (x+200) + 1
+        const targetMapId = (-o.y + halfMap) * MAP_SIZE + (o.x + halfMap) + 1;
+        const rallyUrl = `/build.php?gid=16&tt=2&eventType=4&targetMapId=${targetMapId}`;
+
         html += `
             <div class="oh-result-row oh-grade-${g}">
                 <div class="oh-rank">#${i + 1}</div>
@@ -347,11 +394,24 @@ function renderTroopTabPreview(container, tribe, cx, cy, radius, tsLvl) {
                         <span style="color:#60a5fa;">🗡️${escapeHTML(String(o.minCount))} ${escapeHTML(previewUnit.name)}s</span>
                     </div>
                 </div>
-                <a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" class="oh-result-link" target="_blank">Go</a>
+                <a href="${rallyUrl}"
+                   class="oh-result-link oh-rally-go"
+                   target="_blank"
+                   data-slot="${troopSlot}"
+                   data-count="${o.minCount}">Go</a>
             </div>`;
     });
 
     container.innerHTML = html;
+
+    container.querySelectorAll('.oh-rally-go').forEach(a => {
+        a.addEventListener('click', () => {
+            localStorage.setItem(RALLY_KEY, JSON.stringify({
+                troops: { [a.dataset.slot]: a.dataset.count },
+                ts: Date.now()
+            }));
+        });
+    });
 }
 
 function renderTroopTab() {
@@ -375,12 +435,14 @@ function renderTroopTab() {
     const troopUnits = [];
     tribe.units.forEach(unit => {
         const el = document.getElementById(`oh-troop-${unit.id}`);
+        const smithyEl = document.getElementById(`oh-smithy-${unit.id}`);
         const count = el ? (parseInt(el.value) || 0) : 0;
-        if (count > 0) troopUnits.push({ unit, count });
+        const smithyLvl = smithyEl ? (parseInt(smithyEl.value) || 0) : 0;
+        if (count > 0) troopUnits.push({ unit, count, smithyLvl });
     });
 
     if (troopUnits.length === 0) {
-        renderTroopTabPreview(container, tribe, cx, cy, radius, tsLvl);
+        renderTroopTabPreview(container, tribe, cx, cy, radius, tsLvl, sortMode);
         return;
     }
 
@@ -417,11 +479,13 @@ function renderTroopTab() {
         return;
     }
 
+    const halfMap = (MAP_SIZE - 1) / 2;
     let html = '';
     list.slice(0, 20).forEach((o, i) => {
         const g = o.grade.toLowerCase();
         const netClass = o.netRes >= 0 ? 'oh-result-positive' : 'oh-result-negative';
         const netSign = o.netRes >= 0 ? '+' : '';
+        const targetMapId = (-o.y + halfMap) * MAP_SIZE + (o.x + halfMap) + 1;
 
         html += `
             <div class="oh-result-row oh-grade-${g}">
@@ -438,9 +502,21 @@ function renderTroopTab() {
                         <span class="oh-result-negative">💀-${escapeHTML(o.troopLossRes.toLocaleString())}</span>
                     </div>
                 </div>
-                <a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" class="oh-result-link" target="_blank">Go</a>
+                <a href="/build.php?gid=16&tt=2&eventType=4&targetMapId=${targetMapId}" class="oh-result-link oh-rally-go" target="_blank">Go</a>
             </div>`;
     });
 
     container.innerHTML = html;
+
+    const RALLY_KEY = 'OH_RALLY_PREFILL_' + location.hostname;
+    const troops = {};
+    troopUnits.forEach(({ unit, count }) => {
+        const slot = ((parseInt(unit.id.substring(1)) - 1) % 10) + 1;
+        troops[slot] = count;
+    });
+    container.querySelectorAll('.oh-rally-go').forEach(a => {
+        a.addEventListener('click', () => {
+            localStorage.setItem(RALLY_KEY, JSON.stringify({ troops, ts: Date.now() }));
+        });
+    });
 }

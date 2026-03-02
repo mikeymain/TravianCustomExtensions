@@ -18,7 +18,7 @@
   "content_scripts": [
     {
       "matches": ["*://*.travian.com/*"],
-      "js": ["content.js"],
+      "js": ["state.js", "helpers.js", "fetchers.js", "scanners.js", "ui.js", "content.js"],
       "css": ["content.css"]
     }
   ]

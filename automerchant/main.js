@@ -19,6 +19,7 @@
         NPC.log.info('Travian NPC Resource Helper v3.0 initialized');
         NPC.HeroPageObserver.init();
         NPC.NPCObserver.start();
+        NPC.MarketObserver.init();
     }
 
     if (document.readyState === 'loading') {

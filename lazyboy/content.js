@@ -638,7 +638,7 @@ function analyzeTravianElement(el) {
     if (/build\.php/i.test(href)) {
       const buildingName = text || findBuildingName(el) || 'Building';
       return makeTravResult(
-        `Open Building: "${buildingName}"`,
+        `Opening Farm List`,
         'building', 'link', buildingName, '🔨'
       );
     }

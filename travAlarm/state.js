@@ -1,0 +1,71 @@
+/**
+ * TRAVIAN WATCHMAN PRO - STATE & CONFIGURATION
+ */
+
+// Universal API
+const api = (typeof browser !== 'undefined') ? browser : chrome;
+
+// ==========================================
+// CONFIGURATION & STATE
+// ==========================================
+let lastNamesKey = "";
+let silencedAlarms = new Set();
+let localTracked = new Set();
+let currentAlarms = [];
+
+// "suppressedAttacks" tracks deleted Sirens (🚨)
+let suppressedAttacks = new Set();
+
+const uiRefs = new Map();
+
+// Track unique sirens to prevent loops
+let acknowledgedSirens = new Set();
+
+let lastHeroStatusText = "";
+let isScanning = false;
+let heroScanReady = false;
+let lastRallyFetchTime = 0;
+let isFetchingRally = false;
+let tooltipEl = null;
+
+let globalVillageMap = {};
+
+let isFetchingProd = false;
+let lastProdFetchTime = 0;
+
+let isFetchingTraining = false;
+let lastTrainingFetchTime = 0;
+
+let isFetchingWarehouse = false;
+let lastWarehouseFetchTime = 0;
+
+// ==========================================
+// SERVER TAG GENERATION
+// ==========================================
+const generateServerTag = () => {
+    let host = window.location.hostname;
+    host = host.replace(/^www\./, '').replace(/\.travian\.[a-z]+$/, '');
+
+    const regionShorteners = {
+        'europe': 'eur', 'america': 'ame', 'arabia': 'ara',
+        'international': 'int', 'hispano': 'esp', 'nordic': 'nor',
+        'balkans': 'blk', 'asia': 'asi', 'com': ''
+    };
+
+    const parts = host.split('.').map(part => {
+        return regionShorteners[part] || part;
+    }).filter(p => p !== '');
+
+    return `[${parts.join('.')}]`;
+};
+
+const serverTag = generateServerTag();
+
+const DEFAULT_SHORTCUTS = [
+    { label: "15m", minutes: 15, isRecurring: false },
+    { label: "30m", minutes: 30, isRecurring: false }
+];
+
+const cleanText = (str) => str.replace(/\s+/g, ' ').trim();
+const cleanCoords = (str) => str.replace(/[^\d|−-]/g, '').replace('−', '-');
+const cleanNumber = (str) => parseInt(str.replace('−', '-').replace(/[^\d-]/g, ''), 10);

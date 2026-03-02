@@ -100,7 +100,7 @@ setInterval(() => {
     let triggerSound = false;
     let soundType = 'normal'; 
     
-    const specialRegex = /[⭐⚔️⚠️🌾🎉🪵🧱🔩📦]/;
+    const specialRegex = /[⭐⚔️⚠️🌾🎉🪵🧱🔩📦🎓]/;
 
     alarms.forEach(a => {
         if ((now >= a.scheduledTime && !a.notified && !a.silenced) || (a.notified && !a.silenced)) {
@@ -163,6 +163,17 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 if (newB.customType === 'training') {
                     const existing = alarms.find(a => a.name === newB.name);
                     if (existing) {
+                        existing.scheduledTime = newScheduledTime;
+                        existing.notified = false;
+                        existing.silenced = false;
+                        return;
+                    }
+                }
+
+                if (newB.customType === 'resource') {
+                    const existing = alarms.find(a => a.name === newB.name);
+                    if (existing) {
+                        if (existing.silenced && existing.scheduledTime <= Date.now()) return;
                         existing.scheduledTime = newScheduledTime;
                         existing.notified = false;
                         existing.silenced = false;
@@ -243,9 +254,33 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             alarms = alarms.filter(a => {
                 if (a.customType !== 'training') return true;
                 if (!a.name.includes(msg.serverTag)) return true;
-                return activeSet.has(a.name);
+                // Match both new (🎓) and old (no emoji) name formats
+                if (activeSet.has(a.name)) return true;
+                const legacyName = a.name.replace('🎓 ', '');
+                if (activeSet.has('🎓 ' + a.name) || activeSet.has(legacyName)) return true;
+                return false;
             });
             saveState();
+            break;
+
+        case "CLEAR_STALE_RESOURCES":
+            const activeResSet = new Set(msg.activeNames || []);
+            alarms = alarms.filter(a => {
+                if (a.customType !== 'resource') return true;
+                if (!a.name.includes(msg.serverTag)) return true;
+                if (a.silenced) return true;
+                if (activeResSet.has(a.name)) return true;
+                return false;
+            });
+            saveState();
+            break;
+
+        case "SILENCE_ALARM":
+            const silenceTarget = alarms.find(a => a.id === msg.id);
+            if (silenceTarget) {
+                silenceTarget.silenced = true;
+                saveState();
+            }
             break;
 
         case "SET_SOUND_MODE":
