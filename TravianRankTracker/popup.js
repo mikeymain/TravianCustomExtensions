@@ -18,6 +18,9 @@
 /** Whether the graph should display hourly velocity instead of absolute values. */
 let isVelocityMode = false;
 
+/** Snapshot from the previous popup session — used for "since last opened" delta column. */
+let lastOpenedData = null;
+
 /** Cross-browser API namespace. */
 const api = (typeof browser !== 'undefined') ? browser : chrome;
 
@@ -85,6 +88,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     const storageKey = `history_${serverOrigin}`;
+    const lastOpenedKey = `lastOpened_${serverOrigin}`;
+    const loRes = await api.storage.local.get([lastOpenedKey]);
+    lastOpenedData = loRes[lastOpenedKey] || null;
     setUpdateStatus('(Updating...)');
 
     // Show cached data immediately
@@ -175,6 +181,7 @@ async function fetchAndRender(serverOrigin, storageKey) {
 
     const res = await api.storage.local.get([storageKey]);
     renderUI(data, res[storageKey] || []);
+    await api.storage.local.set({ [`lastOpened_${serverOrigin}`]: data });
 }
 
 /**
@@ -206,6 +213,7 @@ async function scrapeActiveScreen(tabId, serverOrigin, storageKey) {
 
         const res = await api.storage.local.get([storageKey]);
         renderUI(mergedData, res[storageKey] || []);
+        await api.storage.local.set({ [`lastOpened_${serverOrigin}`]: mergedData });
 
     } catch (_) {
         // Fallback to network fetch if scripting fails
@@ -428,11 +436,13 @@ function renderUI(data, history) {
             <div style="border-bottom:1px solid #3d3d3d; margin-bottom:4px;"></div>`;
     };
 
-    addGen('Population',          data.rankPop,  data.valPop,    'rankPop',  'valPop');
-    addGen('Production',          data.rankProd, data.valProd,   'rankProd', 'valProd');
-    addGen('Offensive Strength',  data.rankOff,  data.pointsOff, 'rankOff',  'pointsOff');
-    addGen('Defensive Strength',  data.rankDef,  data.pointsDef, 'rankDef',  'pointsDef');
-    addGen('CP Rank',             data.rankCp,   data.cpProd,    'rankCp',   'cpProd');
+    addGen('Population',          data.rankPop,       data.valPop,       'rankPop',       'valPop');
+    addGen('Prod / Day',          data.rankProd,      data.valProd,      'rankProd',      'valProd');
+    addGen('Prod So Far',         data.rankProdSoFar, data.valProdSoFar, 'rankProdSoFar', 'valProdSoFar');
+    addGen('Offensive Strength',  data.rankOff,       data.pointsOff,    'rankOff',       'pointsOff');
+    addGen('Defensive Strength',  data.rankDef,       data.pointsDef,    'rankDef',       'pointsDef');
+    addGen('CP / Day',            data.rankCp,        data.cpProd,       'rankCp',        'cpProd');
+    addGen('CP So Far',           data.rankCpSoFar,   data.valCpSoFar,   'rankCpSoFar',   'valCpSoFar');
 
     document.getElementById('stats-list').innerHTML = genHtml;
 
@@ -724,10 +734,14 @@ const DATASETS_CONFIG = [
     { key: 'rankPve',   label: 'PvE of the week',       color: '#f0ad4e', dash: null,  axis: 'y',  defHidden: false },
     { key: 'rankPop',   label: 'Pop Rank',              color: '#bbb',    dash: null,  axis: 'y',  defHidden: false },
     { key: 'valPop',    label: 'Population',             color: '#eeeeee', dash: [2,2], axis: 'y1', defHidden: true },
-    { key: 'rankProd',  label: 'Production Rank',       color: '#e6b800', dash: null,  axis: 'y',  defHidden: true },
-    { key: 'valProd',   label: 'Production per Hour',   color: '#00e6e6', dash: [2,2], axis: 'y1', defHidden: false },
-    { key: 'rankCp',    label: 'CP Rank',               color: '#9333ea', dash: null,  axis: 'y',  defHidden: true },
-    { key: 'cpProd',    label: 'CP per Day',             color: '#4ade80', dash: [2,2], axis: 'y1', defHidden: true },
+    { key: 'rankProd',      label: 'Prod/Day Rank',       color: '#e6b800', dash: null,  axis: 'y',  defHidden: true },
+    { key: 'valProd',       label: 'Production per Hour', color: '#00e6e6', dash: [2,2], axis: 'y1', defHidden: false },
+    { key: 'rankProdSoFar', label: 'Prod So Far Rank',   color: '#b38600', dash: null,  axis: 'y',  defHidden: true },
+    { key: 'valProdSoFar',  label: 'Total Production',   color: '#00b3b3', dash: [4,2], axis: 'y1', defHidden: false },
+    { key: 'rankCp',        label: 'CP/Day Rank',         color: '#9333ea', dash: null,  axis: 'y',  defHidden: true },
+    { key: 'cpProd',        label: 'CP per Day',           color: '#4ade80', dash: [2,2], axis: 'y1', defHidden: true },
+    { key: 'rankCpSoFar',   label: 'CP So Far Rank',      color: '#6b21a8', dash: null,  axis: 'y',  defHidden: true },
+    { key: 'valCpSoFar',    label: 'Total CP',             color: '#22c55e', dash: [4,2], axis: 'y1', defHidden: true },
 ];
 
 /**
@@ -968,9 +982,9 @@ async function loadGraph(filter, storageKey) {
    ═══════════════════════════════════════════════════════════════════════ */
 
 /** Value keys where the daily peak is the maximum. */
-const VALUE_KEYS = ['pointsOff', 'pointsDef', 'valRob', 'valPve', 'valPop', 'valProd', 'cpProd'];
+const VALUE_KEYS = ['pointsOff', 'pointsDef', 'valRob', 'valPve', 'valPop', 'valProd', 'cpProd', 'valProdSoFar', 'valCpSoFar'];
 /** Rank keys where the daily peak is the minimum (rank 1 > rank 10). */
-const RANK_KEYS = ['rankPvp', 'rankDefTop', 'rankRob', 'rankPve', 'rankPop', 'rankProd', 'rankCp'];
+const RANK_KEYS = ['rankPvp', 'rankDefTop', 'rankRob', 'rankPve', 'rankPop', 'rankProd', 'rankCp', 'rankProdSoFar', 'rankCpSoFar'];
 
 /**
  * Collapse raw history into one data-point per day, keeping the best
