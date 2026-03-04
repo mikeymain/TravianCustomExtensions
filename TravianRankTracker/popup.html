@@ -9,8 +9,9 @@
 <body>
     <div class="header">
         <h2>🏆 Travian Tracker</h2>
-        <div style="display: flex; align-items: center; gap: 5px;">
-            <div style="font-size:10px; color:#666; margin-right: 10px;" id="last-update"></div>
+        <div class="header-right">
+            <span id="last-update" class="status-text"></span>
+            <button id="pin-btn" class="icon-btn" title="Pin to page">📌</button>
             <button id="btn-backup" class="icon-btn" title="Export All Data">💾</button>
             <button id="btn-restore" class="icon-btn" title="Import Data">📂</button>
             <input type="file" id="file-input" style="display:none;" accept=".json">
@@ -23,50 +24,60 @@
     </div>
 
     <div id="view-curr">
-        <div class="section-title">Weekly Top 10</div>
-        <div class="stat-box" id="top10-list">
-            <div class="loading">Checking...</div>
-        </div>
-
-        <div class="section-title">General Rankings</div>
-        <div class="stat-box" id="stats-list">
-            <div class="loading">Loading...</div>
+        <div class="current-grid">
+            <div class="stat-column">
+                <div class="section-header">
+                    <span class="section-title">Weekly Top 10</span>
+                    <button class="delta-toggle" id="toggle-top10" data-section="top10" title="Show/hide deltas">▾ Δ</button>
+                </div>
+                <div class="stat-box" id="top10-list">
+                    <div class="loading">Checking...</div>
+                </div>
+            </div>
+            <div class="stat-column">
+                <div class="section-header">
+                    <span class="section-title">General Rankings</span>
+                    <button class="delta-toggle" id="toggle-general" data-section="general" title="Show/hide deltas">▾ Δ</button>
+                </div>
+                <div class="stat-box" id="stats-list">
+                    <div class="loading">Loading...</div>
+                </div>
+            </div>
         </div>
     </div>
 
     <div id="view-hist" style="display:none;">
         <div class="chart-controls">
-			<button class="c-btn active" data-f="all">Raw Data</button>
-			<button class="c-btn" data-f="daily">Daily Peaks</button>
-			<button class="c-btn" id="btn-zoom-reset" style="display:none; background:#d9534f; border-color:#d9534f; color:#fff;">Reset Zoom</button>
-			<div style="flex-grow:1"></div>
-			<button class="c-btn" id="btn-velocity" style="background:#5bc0de; border-color:#5bc0de; color:#1a1a1a;">Absolute</button>
-		</div>
-        
-        <div class="group-controls" style="display: flex; align-items: center; gap: 8px; margin: 10px 0 5px 0; min-height: 24px;">
-			<div style="font-size: 11px; color: #888;">Groups:</div>
-			<button id="btn-group-none" class="c-btn" style="padding: 2px 6px; font-size: 10px; border-color: #d9534f; color: #d9534f; background: transparent;">None</button>
-			
-			<div id="custom-groups-list" style="display: flex; gap: 6px; flex-wrap: wrap; flex-grow: 1;"></div>
-			<button id="btn-add-group" class="icon-btn" title="Create Custom Group" style="color: #5bc0de; font-weight: bold; font-size: 18px; margin-left: auto;">+</button>
-		</div>
-        
-        <div id="group-modal" style="display:none; position:absolute; top:80px; left:50%; transform:translateX(-50%); background:rgba(25,25,25,0.95); backdrop-filter:blur(4px); border:1px solid #5bc0de; padding:15px; border-radius:8px; z-index:200; width: 220px; box-shadow:0 8px 16px rgba(0,0,0,0.8);">
-            <div style="margin-bottom: 12px; font-weight: 600; color: #5bc0de; font-size: 13px;">Create Custom Group</div>
-            <input type="text" id="group-name-input" placeholder="e.g., All Ranks" style="width: 100%; box-sizing: border-box; background: #1a1a1a; color: #eee; border: 1px solid #444; padding: 6px; border-radius: 4px; margin-bottom: 12px; font-size: 12px;">
-            <div id="group-items-list" style="max-height: 160px; overflow-y: auto; margin-bottom: 12px; font-size: 11px; display: flex; flex-direction: column; gap: 6px; color: #ccc;">
-                </div>
-            <div style="display: flex; justify-content: flex-end; gap: 8px;">
-                <button id="btn-cancel-group" class="c-btn" style="padding: 4px 10px; font-size: 11px;">Cancel</button>
-                <button id="btn-save-group" class="c-btn" style="padding: 4px 10px; font-size: 11px; background: #5bc0de; border-color: #5bc0de; color: #111;">Save</button>
+            <button class="c-btn active" data-f="all">Raw Data</button>
+            <button class="c-btn" data-f="daily">Daily Peaks</button>
+            <button class="c-btn" id="btn-zoom-reset" style="display:none;">Reset Zoom</button>
+            <div class="spacer"></div>
+            <button class="c-btn velocity-off" id="btn-velocity">Actual</button>
+        </div>
+
+        <div class="group-controls">
+            <span class="group-label">Groups:</span>
+            <button id="btn-group-none" class="c-btn group-btn-none">None</button>
+            <div id="custom-groups-list" class="groups-list"></div>
+            <button id="btn-add-group" class="icon-btn add-group-btn" title="Create Custom Group">+</button>
+        </div>
+
+        <div class="hist-body">
+            <div id="chart-legend" class="legend-sidebar"></div>
+            <div class="chart-wrap">
+                <canvas id="rankChart"></canvas>
+                <div id="compare-box" class="compare-box" style="display:none;"></div>
             </div>
         </div>
 
-        <div id="chart-legend" class="chart-legend"></div>
-
-        <div class="chart-container" style="position:relative;">
-            <canvas id="rankChart"></canvas>
-            <div id="compare-box" style="display:none; position:absolute; top:10px; left:60px; pointer-events:none; background:rgba(20,20,20,0.85); border:1px solid #5bc0de; padding:10px; border-radius:6px; z-index:100; min-width:180px; box-shadow:0 4px 6px rgba(0,0,0,0.5); backdrop-filter: blur(2px);"></div>
+        <div id="group-modal" class="group-modal" style="display:none;">
+            <div class="group-modal-title">Create Custom Group</div>
+            <input type="text" id="group-name-input" class="group-modal-input" placeholder="e.g., All Ranks">
+            <div id="group-items-list" class="group-modal-items"></div>
+            <div class="group-modal-actions">
+                <button id="btn-cancel-group" class="c-btn">Cancel</button>
+                <button id="btn-save-group" class="c-btn btn-primary">Save</button>
+            </div>
         </div>
     </div>
 
