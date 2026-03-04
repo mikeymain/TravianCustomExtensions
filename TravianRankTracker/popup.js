@@ -182,6 +182,7 @@ async function fetchAndRender(serverOrigin, storageKey) {
     const res = await api.storage.local.get([storageKey]);
     renderUI(data, res[storageKey] || []);
     await api.storage.local.set({ [`lastOpened_${serverOrigin}`]: data });
+    await initDeltaToggles();
 }
 
 /**
@@ -214,6 +215,7 @@ async function scrapeActiveScreen(tabId, serverOrigin, storageKey) {
         const res = await api.storage.local.get([storageKey]);
         renderUI(mergedData, res[storageKey] || []);
         await api.storage.local.set({ [`lastOpened_${serverOrigin}`]: mergedData });
+        await initDeltaToggles();
 
     } catch (_) {
         // Fallback to network fetch if scripting fails
@@ -261,7 +263,47 @@ async function loadFromStorage(storageKey, serverOrigin) {
     }
 
     const data = res[latestKey] || (hist.length > 0 ? hist[hist.length - 1] : { top10: [] });
-    if (data.timestamp) renderUI(data, hist);
+    if (data.timestamp) {
+        renderUI(data, hist);
+        await initDeltaToggles();
+    }
+}
+
+/**
+ * Wire the ▾ Δ toggle buttons in the Current tab.
+ * Reads persisted state from storage; collapses delta rows by default.
+ * Must be called after renderUI has populated the DOM.
+ */
+async function initDeltaToggles() {
+    const res     = await api.storage.local.get(['deltasExpanded']);
+    const expanded = res.deltasExpanded || { top10: false, general: false };
+
+    const applyState = (section, isExpanded) => {
+        const btn  = document.getElementById(`toggle-${section}`);
+        const list = section === 'top10'
+            ? document.getElementById('top10-list')
+            : document.getElementById('stats-list');
+        if (!btn || !list) return;
+
+        list.querySelectorAll('.delta-row').forEach(row =>
+            row.classList.toggle('hidden', !isExpanded)
+        );
+        btn.classList.toggle('active', isExpanded);
+        btn.textContent = isExpanded ? '▴ Δ' : '▾ Δ';
+    };
+
+    applyState('top10',   expanded.top10);
+    applyState('general', expanded.general);
+
+    ['top10', 'general'].forEach(section => {
+        document.getElementById(`toggle-${section}`)?.addEventListener('click', async () => {
+            const r       = await api.storage.local.get(['deltasExpanded']);
+            const current = r.deltasExpanded || { top10: false, general: false };
+            current[section] = !current[section];
+            await api.storage.local.set({ deltasExpanded: current });
+            applyState(section, current[section]);
+        });
+    });
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
