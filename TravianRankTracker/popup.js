@@ -350,44 +350,51 @@ function renderUI(data, history) {
         };
 
         const refs = [
-            { tag: '1h', obj: getOld(h1) },
-            { tag: '3h', obj: getOld(h3) },
-            { tag: 'D',  obj: getOld(hD) },
-            { tag: 'W',  obj: getOld(hW) },
+            { tag: 'Opened', obj: getOld(lastOpenedData), prominent: true },
+            { tag: '1h',     obj: getOld(h1) },
+            { tag: '3h',     obj: getOld(h3) },
+            { tag: 'D',      obj: getOld(hD) },
+            { tag: 'W',      obj: getOld(hW) },
         ];
 
         const fmt = (curr, oldObj, isRank) => {
             const oldVal = isRank ? oldObj.r : oldObj.v;
-            if (curr == null || oldVal == null) return '<span style="color:#444">-</span>';
+            if (curr == null || oldVal == null) return '<span class="delta-null">—</span>';
 
             let diff;
             if (isTop10 && oldObj.crossedReset && !isRank) {
-                // Points accumulate across reset: bridge the gap
                 const peakVal = getTop10Val(lastBeforeReset, label);
                 if (peakVal != null && oldVal != null) {
                     diff = (peakVal - oldVal) + curr;
                 } else {
-                    return '<span style="color:#444">-</span>';
+                    return '<span class="delta-null">—</span>';
                 }
             } else {
                 diff = curr - oldVal;
             }
 
-            if (diff === 0) return '<span style="color:#444">=</span>';
-            const positive = isRank ? diff < 0 : diff > 0; // lower rank = better
-            const color = positive ? '#71d000' : '#d9534f';
-            return `<span style="color:${color}">${diff > 0 ? '+' : ''}${diff.toLocaleString()}</span>`;
+            if (diff === 0) return '<span class="delta-zero">=</span>';
+            const positive = isRank ? diff < 0 : diff > 0;
+            const cls = positive ? 'delta-pos' : 'delta-neg';
+            return `<span class="${cls}">${diff > 0 ? '+' : ''}${diff.toLocaleString()}</span>`;
         };
 
-        const rankParts = refs.map(({ tag, obj }) => `${tag} ${fmt(currRank, obj, true)}`).join(' ');
+        const fmtRef = ({ tag, obj, prominent }) => {
+            const labelCls = prominent ? 'delta-opened' : '';
+            return `<span class="${labelCls}">${tag}</span> ${fmt(currRank, obj, true)}`;
+        };
+        const rankParts = refs.map(fmtRef).join(' ');
 
         let valParts = '';
         if (currVal != null) {
-            valParts = '&nbsp; &nbsp; | &nbsp; &nbsp;Val: '
-                + refs.map(({ tag, obj }) => `${tag} ${fmt(currVal, obj, false)}`).join(' ');
+            const fmtValRef = ({ tag, obj, prominent }) => {
+                const labelCls = prominent ? 'delta-opened' : '';
+                return `<span class="${labelCls}">${tag}</span> ${fmt(currVal, obj, false)}`;
+            };
+            valParts = ' &nbsp;|&nbsp; Val: ' + refs.map(fmtValRef).join(' ');
         }
 
-        return `<div style="font-size:9px; color:#888; text-align:right; margin-top:-2px; margin-bottom:4px;">Rk: ${rankParts}${valParts}</div>`;
+        return `<div class="delta-row hidden">Rk: ${rankParts}${valParts}</div>`;
     };
 
     // ── Top 10 section ──
@@ -398,22 +405,22 @@ function renderUI(data, history) {
     if (displayTop10.length > 0) {
         for (const item of displayTop10) {
             const valClean = cleanSmartNum(item.val);
-            const valDisp = item.val ? item.val.toLocaleString() : '0';
+            const valDisp  = item.val ? item.val.toLocaleString() : '0';
             topHtml += `
-                <div>
-                    <div class="stat-row" style="margin-bottom:0; border-bottom:none;">
+                <div class="stat-entry">
+                    <div class="stat-row">
                         <span class="label">${item.label}</span>
                         <span>
                             <span class="rank-high">#${item.rank}</span>
-                            <span class="val" style="font-size:11px; opacity:0.7; margin-left:5px;">(${valDisp})</span>
+                            <span class="stat-val-sub">(${valDisp})</span>
                         </span>
                     </div>
                     ${getDiffRow(item.rank, valClean, null, null, true, item.label)}
                 </div>
-                <div style="border-bottom:1px solid #3d3d3d; margin-bottom:4px;"></div>`;
+                <div class="stat-divider"></div>`;
         }
     } else {
-        topHtml = '<div style="font-size:11px; color:#666; text-align:center;">No Top 10 Data</div>';
+        topHtml = '<div class="loading">No Top 10 Data</div>';
     }
     document.getElementById('top10-list').innerHTML = topHtml;
 
@@ -421,19 +428,19 @@ function renderUI(data, history) {
 
     let genHtml = '';
     const addGen = (label, rank, points, keyRank, keyPoints) => {
-        const cls = rank && rank <= 100 ? 'rank-mid' : 'val';
+        const cls     = rank && rank <= 100 ? 'rank-mid' : 'val';
         const valDisp = points
-            ? ` <span class="val" style="font-size:11px; opacity:0.7; margin-left:5px;">(${points.toLocaleString()})</span>`
+            ? `<span class="stat-val-sub">(${points.toLocaleString()})</span>`
             : '';
         genHtml += `
-            <div>
-                <div class="stat-row" style="margin-bottom:0; border-bottom:none;">
+            <div class="stat-entry">
+                <div class="stat-row">
                     <span class="label">${label}</span>
                     <span><span class="${cls}">#${rank || '-'}</span>${valDisp}</span>
                 </div>
                 ${getDiffRow(rank, points, keyRank, keyPoints)}
             </div>
-            <div style="border-bottom:1px solid #3d3d3d; margin-bottom:4px;"></div>`;
+            <div class="stat-divider"></div>`;
     };
 
     addGen('Population',          data.rankPop,       data.valPop,       'rankPop',       'valPop');
