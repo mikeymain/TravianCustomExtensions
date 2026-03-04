@@ -392,7 +392,6 @@ function renderUI(data, history) {
         };
 
         const refs = [
-            { tag: 'Opened', obj: getOld(lastOpenedData), prominent: true },
             { tag: '1h',     obj: getOld(h1) },
             { tag: '3h',     obj: getOld(h3) },
             { tag: 'D',      obj: getOld(hD) },
