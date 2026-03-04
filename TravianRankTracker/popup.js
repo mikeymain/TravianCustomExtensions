@@ -658,9 +658,9 @@ function initBackupRestore() {
 function updateVelocityButtonUI() {
     const btn = document.getElementById('btn-velocity');
     if (!btn) return;
-    btn.innerText    = isVelocityMode ? 'Avg / Hr' : 'Actual';
-    btn.style.background    = isVelocityMode ? '#ffad46' : '#5bc0de';
-    btn.style.borderColor   = isVelocityMode ? '#ffad46' : '#5bc0de';
+    btn.innerText = isVelocityMode ? 'Avg / Hr' : 'Actual';
+    btn.classList.toggle('velocity-on',  isVelocityMode);
+    btn.classList.toggle('velocity-off', !isVelocityMode);
 }
 
 function initVelocityToggle(serverOrigin) {
@@ -754,14 +754,6 @@ function updateCompareBox(chart, startIdx, endIdx, timestamps) {
     }
 
     box.innerHTML = html;
-    Object.assign(box.style, {
-        transition: 'opacity 0.2s ease-in-out',
-        background: 'rgba(24, 24, 24, 0.95)',
-        border: '1px solid #444',
-        boxShadow: '0 8px 16px rgba(0,0,0,0.6)',
-        borderRadius: '8px',
-        padding: '12px',
-    });
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1174,16 +1166,11 @@ function initCustomLegend(chart) {
     chart.data.datasets.forEach((ds, index) => {
         const isVisible = chart.isDatasetVisible(index);
         const div = document.createElement('div');
-        div.className = `legend-item ${isVisible ? '' : 'inactive'}`;
+        div.className = `legend-item${isVisible ? '' : ' inactive'}`;
 
         const dot = document.createElement('span');
-        dot.className = 'legend-color';
-        if (ds.borderDash?.length) {
-            dot.style.border = `1px dashed ${isVisible ? ds.borderColor : '#666'}`;
-            dot.style.backgroundColor = 'transparent';
-        } else {
-            dot.style.backgroundColor = isVisible ? ds.borderColor : '#444';
-        }
+        dot.className = `legend-color${ds.borderDash?.length ? ' dashed' : ''}`;
+        dot.style.setProperty('--dot-color', isVisible ? ds.borderColor : (ds.borderDash?.length ? '#555' : '#444'));
 
         const text = document.createElement('span');
         text.innerText = ds.label;
@@ -1196,16 +1183,11 @@ function initCustomLegend(chart) {
             chart.setDatasetVisibility(index, !nowVisible);
             chart.update('none');
 
-            // Toggle visuals
             div.classList.toggle('inactive');
-            if (ds.borderDash?.length) {
-                dot.style.border = `1px dashed ${!nowVisible ? ds.borderColor : '#666'}`;
-                dot.style.backgroundColor = 'transparent';
-            } else {
-                dot.style.backgroundColor = !nowVisible ? ds.borderColor : '#444';
-            }
+            dot.style.setProperty('--dot-color', !nowVisible
+                ? ds.borderColor
+                : (ds.borderDash?.length ? '#555' : '#444'));
 
-            // Persist visibility
             const r = await api.storage.local.get(['graphPrefs']);
             const newPrefs = r.graphPrefs || {};
             chart.data.datasets.forEach((d, i) => {
@@ -1248,18 +1230,13 @@ async function initGroupManager(chart) {
         container.innerHTML = '';
         for (const [groupName, groupLabels] of Object.entries(groups)) {
             const btn = document.createElement('button');
-            btn.className = 'c-btn';
-            Object.assign(btn.style, {
-                padding: '2px 6px', fontSize: '10px',
-                display: 'flex', alignItems: 'center', gap: '6px', borderColor: '#444',
-            });
+            btn.className = 'group-item-btn';
 
             const textSpan = document.createElement('span');
             textSpan.innerText = groupName;
             textSpan.onclick = async (e) => {
                 e.stopPropagation();
 
-                // If ANY in group are hidden → show all; else → hide all
                 const anyHidden = chart.data.datasets.some(
                     (ds, i) => groupLabels.includes(ds.label) && !chart.isDatasetVisible(i),
                 );
@@ -1277,10 +1254,8 @@ async function initGroupManager(chart) {
             };
 
             const delSpan = document.createElement('span');
+            delSpan.className = 'group-item-del';
             delSpan.innerHTML = '&times;';
-            Object.assign(delSpan.style, {
-                color: '#d9534f', cursor: 'pointer', fontWeight: 'bold', fontSize: '12px',
-            });
             delSpan.onclick = async (e) => {
                 e.stopPropagation();
                 delete groups[groupName];
@@ -1307,7 +1282,7 @@ async function initGroupManager(chart) {
 
         for (const ds of chart.data.datasets) {
             const lbl = document.createElement('label');
-            Object.assign(lbl.style, { display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' });
+            lbl.className = 'group-modal-item';
             const cb = document.createElement('input');
             cb.type = 'checkbox';
             cb.value = ds.label;
