@@ -794,6 +794,16 @@
 		get toggleCollapse() {
 			return () => this._toggleCollapse();
 		}
+
+		/**
+		 * Update the header title when the active village changes.
+		 * @param {{ id: string, name: string }} village
+		 */
+		setVillage(village) {
+			this._village = village;
+			const titleEl = this._shadow.getElementById("village-title");
+			if (titleEl) titleEl.textContent = village.name;
+		}
 	}
 
 	/* =========================================================================
@@ -919,7 +929,10 @@
 				}
 			});
 
-			// 7. Initial render
+			// 7. Watch for village switches (Travian uses soft navigation)
+			this._watchVillageChanges();
+
+			// 8. Initial render
 			this._render();
 		}
 
@@ -939,6 +952,53 @@
 
 		_render() {
 			this._renderer.render(this._tasks.tasks);
+		}
+
+		/**
+		 * Watch for Travian's soft village navigation and update the widget
+		 * when the active village changes.
+		 */
+		_watchVillageChanges() {
+			const check = () => {
+				const next = VillageDetector.detect();
+				if (next.id !== this._village.id) {
+					this._onVillageChanged(next);
+				}
+			};
+
+			// URL-based navigation (query string changes)
+			window.addEventListener("popstate", check);
+
+			// Travian updates the sidebar DOM when switching villages; watch for that
+			const villageList =
+				document.querySelector(".villageList") ??
+				document.querySelector("#sidebarBoxVillagelist");
+			if (villageList) {
+				new MutationObserver(check).observe(villageList, {
+					subtree: true,
+					attributes: true,
+					attributeFilter: ["class"],
+				});
+			}
+		}
+
+		/**
+		 * Called when a different village becomes active.
+		 * Switches task context, updates header, and restores collapse state.
+		 * @param {{ id: string, name: string }} village
+		 */
+		async _onVillageChanged(village) {
+			this._village = village;
+			this._tasks = new TaskManager(village.id, this._allTasks, () =>
+				this._onDataChanged(),
+			);
+			this._renderer.setVillage(village);
+
+			const uiState = await this._storage.loadUIState();
+			const collapsed = uiState.collapsedByVillage?.[village.id] ?? false;
+			this._renderer.setCollapsed(collapsed);
+
+			this._render();
 		}
 	}
 
