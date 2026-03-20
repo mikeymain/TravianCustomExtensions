@@ -173,7 +173,7 @@
 	width: 100%;
 	padding: 8px;
 	background: var(--tlw-accent);
-	color: rgb(29, 29, 32);
+	color: var(--tlw-bg-base);
 	border: none;
 	border-radius: 4px;
 	font-weight: bold;
@@ -278,7 +278,8 @@
 	color: var(--tlw-text-tertiary);
 }
 
-/* TIPPY INJECTION */
+/* TIPPY INJECTION — injected into Tippy tooltip DOM (outside #tlw-overlay),
+   so CSS vars don't resolve here; values are intentionally hardcoded */
 .tlw-tip-line {
 	margin-top: 6px;
 	padding-top: 6px;
