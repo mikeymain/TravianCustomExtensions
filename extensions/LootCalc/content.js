@@ -375,10 +375,21 @@ function injectTippyUnitCount(tippyRoot) {
 	if (!resources || resources <= 0) return;
 
 	const count = Math.ceil(resources / autoUnitCap);
-	const line = document.createElement("div");
-	line.className = "tlw-tip-line";
-	line.textContent = `${count} ${autoUnitName} needed`;
-	content.appendChild(line);
+	const badge = document.createElement("span");
+	badge.className = "tlw-tip-line";
+	badge.textContent = ` → ${count} ${autoUnitName}`;
+
+	// Insert inline immediately after the carry text node so it reads "3200/0 → 54 Clubswingers"
+	let insertAfter = carryImg;
+	let walker = carryImg.nextSibling;
+	while (walker) {
+		if (walker.nodeType === Node.TEXT_NODE) {
+			insertAfter = walker;
+			break;
+		}
+		walker = walker.nextSibling;
+	}
+	insertAfter.after(badge);
 
 	tippyRoot.dataset.tlwTip = "true";
 	log("Tippy injection:", count, autoUnitName, "for", resources, "res");

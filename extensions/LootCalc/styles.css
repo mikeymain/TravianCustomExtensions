@@ -339,10 +339,9 @@
 /* TIPPY INJECTION — injected into Tippy tooltip DOM (outside #tlw-overlay),
    so CSS vars don't resolve here; values are intentionally hardcoded */
 .tlw-tip-line {
-	margin-top: 6px;
-	padding-top: 6px;
-	border-top: 1px solid rgba(255, 255, 255, 0.15);
+	display: inline;
 	font-size: 12px;
 	font-weight: 600;
 	color: #f5a623;
+	margin-left: 4px;
 }
