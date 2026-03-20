@@ -84,20 +84,35 @@
 	justify-content: space-between;
 	align-items: center;
 }
-.tlw-group input[type="number"],
-.tlw-group select {
-	height: auto;
-	padding: 5px;
-	border: 1px solid var(--tlw-border-vis);
-	border-radius: 4px;
-	width: 60%;
-	background: var(--tlw-bg-raised);
-	color: var(--tlw-text-primary);
+/* Use !important to beat Travian's global input/select styles */
+#tlw-overlay input[type="number"],
+#tlw-overlay select {
+	height: auto !important;
+	padding: 5px 8px !important;
+	border: 1px solid var(--tlw-border-vis) !important;
+	border-radius: 4px !important;
+	width: 60% !important;
+	background: var(--tlw-bg-raised) !important;
+	color: var(--tlw-text-primary) !important;
+	box-shadow: none !important;
+	font-size: 13px !important;
+	font-family: Arial, sans-serif !important;
 }
-.tlw-group input[type="number"]:focus,
-.tlw-group select:focus {
-	outline: none;
-	border-color: var(--tlw-accent);
+#tlw-overlay select {
+	/* Custom dark arrow, hides native white one */
+	appearance: none !important;
+	-webkit-appearance: none !important;
+	padding-right: 24px !important;
+	background-image: url('data:image/svg+xml;utf8,<svg fill="none" stroke="%238b8b95" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>') !important;
+	background-repeat: no-repeat !important;
+	background-position: right 6px center !important;
+	background-size: 12px !important;
+	cursor: pointer !important;
+}
+#tlw-overlay input[type="number"]:focus,
+#tlw-overlay select:focus {
+	outline: none !important;
+	border-color: var(--tlw-accent) !important;
 }
 .tlw-group label {
 	color: var(--tlw-text-secondary);
@@ -123,6 +138,11 @@
 	padding: 5px;
 	background: var(--tlw-bg-surface);
 	border-radius: 4px;
+	/* Hide native scrollbar */
+	scrollbar-width: none;
+}
+.tlw-units::-webkit-scrollbar {
+	display: none;
 }
 
 .tlw-unit-row {
@@ -135,6 +155,15 @@
 }
 .tlw-unit-row:hover {
 	background: rgba(255, 255, 255, 0.04);
+}
+
+/* Results card */
+.tlw-results {
+	background: var(--tlw-bg-surface);
+	border: 1px solid var(--tlw-border);
+	border-radius: 6px;
+	padding: 4px 6px;
+	min-height: 32px;
 }
 
 .tlw-table {
@@ -285,6 +314,17 @@
 
 #tlw-overlay input[type="checkbox"] {
 	accent-color: var(--tlw-accent);
+}
+
+/* Option elements pick up OS background on Windows — force dark */
+#tlw-overlay select option {
+	background: #1f1f23 !important;
+	color: #f0f0f2 !important;
+}
+
+/* Pos offset inputs are inside .tlw-pos-inputs, not .tlw-group — cover them too */
+#tlw-overlay .tlw-pos-inputs input[type="number"] {
+	width: 50% !important;
 }
 
 .tlw-units-heading {
