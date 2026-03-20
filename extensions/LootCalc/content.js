@@ -249,17 +249,7 @@ function injectBadge(anchorElement, totalResources, iconRef) {
 	// Simple content (Number + Name)
 	badge.innerHTML = `<span style="margin-left:5px; color:#333333;">${count}</span><span style="margin-left:4px; color:#333333;">${autoUnitName}</span>`;
 
-	// Styling
-	badge.style.color = "#333333";
-	badge.style.fontSize = "13px";
-	badge.style.fontFamily = "Arial, Helvetica, sans-serif";
-	badge.style.fontWeight = "normal";
-	badge.style.cursor = "default"; // Changed from help to default since no tooltip
-	badge.style.whiteSpace = "nowrap";
-
-	// Layout: Inline-Flex keeps it aligned next to the number
-	badge.style.display = "inline-flex";
-	badge.style.alignItems = "center";
+	// Styling handled by .tlw-auto-badge in styles.css
 
 	// Positioning
 	badge.style.transform = `translate(${offsetX}px, ${-(offsetY + 1)}px)`;
@@ -474,8 +464,8 @@ function createOverlay(selectionText) {
 
 	const debugRow = document.createElement("div");
 	debugRow.id = "tlw-debug-row";
-	debugRow.style.cssText =
-		"margin-top:10px; padding:5px; background:#f9f9f9; border:1px dashed #ccc; font-size:10px; color:#555; font-family:monospace; word-break:break-all;";
+	debugRow.className = "tlw-debug-row";
+	// Styling handled by .tlw-debug-row in styles.css
 	debugRow.innerText = `Raw: "${selectionText}"`;
 	if (!isDebugEnabled) debugRow.style.display = "none";
 
@@ -490,16 +480,14 @@ function createOverlay(selectionText) {
 	);
 
 	// Settings View
-	settingsView.innerHTML = `<div style="font-weight:bold; margin-bottom:10px;">Settings (${serverID})</div>`;
+	settingsView.innerHTML = `<div class="tlw-settings-title">Settings (${serverID})</div>`;
 
 	const autoRow = document.createElement("div");
-	autoRow.className = "tlw-group";
-	autoRow.style.justifyContent = "flex-start";
+	autoRow.className = "tlw-group tlw-group--start";
 	autoRow.innerHTML = `<input type="checkbox" id="tlw-auto-chk" ${isAutoEnabled ? "checked" : ""}><label for="tlw-auto-chk" style="margin-left:5px;">Show on Reports</label>`;
 
 	const debugOptionRow = document.createElement("div");
-	debugOptionRow.className = "tlw-group";
-	debugOptionRow.style.justifyContent = "flex-start";
+	debugOptionRow.className = "tlw-group tlw-group--start";
 	debugOptionRow.innerHTML = `<input type="checkbox" id="tlw-debug-chk" ${isDebugEnabled ? "checked" : ""}><label for="tlw-debug-chk" style="margin-left:5px;">Enable Debug Mode</label>`;
 
 	const defUnitRow = document.createElement("div");
@@ -510,9 +498,9 @@ function createOverlay(selectionText) {
 	posRow.className = "tlw-group";
 	posRow.innerHTML = `
         <label>Pos Offset (X/Y):</label>
-        <div style="display:flex; gap:5px; width:60%;">
-            <input type="number" id="tlw-off-x" value="${offsetX}" placeholder="X" style="width:50%">
-            <input type="number" id="tlw-off-y" value="${offsetY}" placeholder="Y" style="width:50%">
+        <div class="tlw-pos-inputs">
+            <input type="number" id="tlw-off-x" value="${offsetX}" placeholder="X">
+            <input type="number" id="tlw-off-y" value="${offsetY}" placeholder="Y">
         </div>
     `;
 
@@ -641,7 +629,7 @@ function createOverlay(selectionText) {
 
 	function renderUnits(tribe) {
 		unitContainer.innerHTML =
-			'<div style="font-weight:bold; margin-bottom:5px;">Select Units:</div>';
+			'<div class="tlw-units-heading">Select Units:</div>';
 
 		browser.storage.local.get([`tlw_last_units_${serverID}`]).then((res) => {
 			const lastUnits = res[`tlw_last_units_${serverID}`] || [];
@@ -703,15 +691,15 @@ function createOverlay(selectionText) {
 			const cap = parseInt(c.dataset.cap);
 			totalCap += cap;
 			const need = Math.ceil(amount / cap);
-			table.innerHTML += `<tr><td>${c.value}</td><td style="font-weight:bold;color:#71d000;">${need}</td></tr>`;
+			table.innerHTML += `<tr><td>${c.value}</td><td class="tlw-result-count">${need}</td></tr>`;
 		});
 
 		if (checks.length > 1) {
 			const mixedEach = Math.ceil(amount / totalCap);
 			const totalMixed = mixedEach * checks.length;
-			table.innerHTML += `<tr style="background:#f0f0f0;border-top:2px solid #ccc">
+			table.innerHTML += `<tr class="tlw-mixed-row">
                 <td><strong>Mixed (1:1)</strong></td>
-                <td style="font-weight:bold;color:#d00;">${mixedEach} ea <span style="font-size:0.8em">(${totalMixed})</span></td>
+                <td class="tlw-mixed-count">${mixedEach} ea <span class="tlw-mixed-total">(${totalMixed})</span></td>
             </tr>`;
 		}
 		resultContainer.appendChild(table);
