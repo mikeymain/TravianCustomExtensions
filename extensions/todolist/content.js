@@ -908,7 +908,15 @@
 			const uiState = await this._storage.loadUIState();
 			const villageCollapsed = uiState.collapsedByVillage?.[this._village.id] ?? false;
 			if (villageCollapsed) this._renderer.setCollapsed(true);
+			if (uiState.hidden) host.style.display = "none";
 			dragger.applyPosition(uiState);
+
+			// Listen for hide/show messages from the popup
+			browser.runtime.onMessage.addListener((msg) => {
+				if (msg?.type === "todolist-visibility") {
+					host.style.display = msg.hidden ? "none" : "";
+				}
+			});
 
 			// 7. Initial render
 			this._render();
