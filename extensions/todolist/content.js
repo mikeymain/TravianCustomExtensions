@@ -1,5 +1,5 @@
 /**
- * In-Game To-Do List — Firefox Content Script (v2.0.0)
+ * In-Game To-Do List — Firefox Content Script (v2.1.0)
  *
  * A self-contained, Shadow-DOM-isolated to-do widget injected into every page.
  * Designed primarily for Travian but works on any site.
@@ -9,7 +9,8 @@
  *   - Inline task name editing (double-click or pencil button)
  *   - Drag-and-drop reordering of tasks
  *   - Move-up / move-down buttons as a keyboard-friendly alternative
- *   - Collapsible UI with persistent collapse state
+ *   - Per-village collapsible UI with persistent collapse state
+ *   - Hide / show widget via extension popup (persists, affects all open tabs)
  *   - Draggable widget position (hold the header to move)
  *   - Debounced persistence to reduce storage writes
  *
