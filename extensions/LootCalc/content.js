@@ -293,6 +293,7 @@ function refreshAllBadges() {
 	document.querySelectorAll(".tlw-auto-badge").forEach((b) => b.remove());
 	document.querySelectorAll(".tlw-oasis-sum").forEach((b) => b.remove());
 	document.querySelectorAll(".tlw-net-row").forEach((b) => b.remove());
+	document.querySelectorAll(".tlw-tip-line").forEach((el) => el.remove());
 	document
 		.querySelectorAll(".carry[data-tlw-processed]")
 		.forEach((el) => delete el.dataset.tlwProcessed);
@@ -394,7 +395,7 @@ function injectTippyUnitCount(tippyRoot) {
 }
 
 function initTippyObserver() {
-	const observer = new MutationObserver((mutations) => {
+	const tippyObserver = new MutationObserver((mutations) => {
 		for (const mutation of mutations) {
 			// New tippy roots added
 			for (const node of mutation.addedNodes) {
@@ -405,20 +406,23 @@ function initTippyObserver() {
 			// Existing tippy roots becoming visible (style attribute change)
 			if (
 				mutation.type === "attributes" &&
-				mutation.target.hasAttribute("data-tippy-root")
+				mutation.target.hasAttribute("data-tippy-root") &&
+				mutation.target.style.visibility === "visible" &&
+				!(mutation.oldValue || "").includes("visibility: visible")
 			) {
-				// Reset the guard so re-shown tooltips get re-evaluated
+				// Only reset guard when transitioning to visible
 				delete mutation.target.dataset.tlwTip;
 				injectTippyUnitCount(mutation.target);
 			}
 		}
 	});
 
-	observer.observe(document.body, {
+	tippyObserver.observe(document.body, {
 		childList: true,
 		subtree: true,
 		attributes: true,
 		attributeFilter: ["style"],
+		attributeOldValue: true,
 	});
 }
 
