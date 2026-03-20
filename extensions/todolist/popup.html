@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>To-Do List</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #1a1a1e;
+      color: #e8e8ec;
+      width: 200px;
+      padding: 16px;
+    }
+    h1 {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: #a0a0a8;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    #toggle-btn {
+      width: 100%;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    #toggle-btn.visible {
+      background: #ef4444;
+      color: white;
+    }
+    #toggle-btn.visible:hover { background: #f55555; }
+    #toggle-btn.hidden {
+      background: #22c55e;
+      color: white;
+    }
+    #toggle-btn.hidden:hover { background: #16a34a; }
+  </style>
+</head>
+<body>
+  <h1>To-Do Widget</h1>
+  <button id="toggle-btn">Loading…</button>
+  <script src="popup.js"></script>
+</body>
+</html>
