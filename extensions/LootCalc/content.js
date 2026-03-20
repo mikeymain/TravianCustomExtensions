@@ -247,7 +247,7 @@ function injectBadge(anchorElement, totalResources, iconRef) {
 	badge.className = "tlw-auto-badge";
 
 	// Simple content (Number + Name)
-	badge.innerHTML = `<span style="margin-left:5px; color:#333333;">${count}</span><span style="margin-left:4px; color:#333333;">${autoUnitName}</span>`;
+	badge.innerHTML = `<span class="tlw-badge-count">${count}</span><span class="tlw-badge-unit">${autoUnitName}</span>`;
 
 	// Styling handled by .tlw-auto-badge in styles.css
 
@@ -430,7 +430,7 @@ function createOverlay(selectionText) {
 
 	const header = document.createElement("div");
 	header.className = "tlw-header";
-	header.innerHTML = `<span>Loot Wizard</span><div style="display:flex;gap:10px;"><span class="tlw-btn-icon">⚙️</span><span class="tlw-close">&times;</span></div>`;
+	header.innerHTML = `<span>Loot Wizard</span><div class="tlw-header-actions"><span class="tlw-btn-icon">⚙️</span><span class="tlw-close">&times;</span></div>`;
 
 	const body = document.createElement("div");
 	body.className = "tlw-body";
@@ -484,11 +484,11 @@ function createOverlay(selectionText) {
 
 	const autoRow = document.createElement("div");
 	autoRow.className = "tlw-group tlw-group--start";
-	autoRow.innerHTML = `<input type="checkbox" id="tlw-auto-chk" ${isAutoEnabled ? "checked" : ""}><label for="tlw-auto-chk" style="margin-left:5px;">Show on Reports</label>`;
+	autoRow.innerHTML = `<input type="checkbox" id="tlw-auto-chk" ${isAutoEnabled ? "checked" : ""}><label for="tlw-auto-chk" class="tlw-chk-label">Show on Reports</label>`;
 
 	const debugOptionRow = document.createElement("div");
 	debugOptionRow.className = "tlw-group tlw-group--start";
-	debugOptionRow.innerHTML = `<input type="checkbox" id="tlw-debug-chk" ${isDebugEnabled ? "checked" : ""}><label for="tlw-debug-chk" style="margin-left:5px;">Enable Debug Mode</label>`;
+	debugOptionRow.innerHTML = `<input type="checkbox" id="tlw-debug-chk" ${isDebugEnabled ? "checked" : ""}><label for="tlw-debug-chk" class="tlw-chk-label">Enable Debug Mode</label>`;
 
 	const defUnitRow = document.createElement("div");
 	defUnitRow.className = "tlw-group";
