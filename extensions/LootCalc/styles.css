@@ -1,0 +1,239 @@
+/* =========================================================================
+   LootCalc — Obsidian Glass Theme Variables
+   ========================================================================= */
+
+#tlw-overlay {
+	--tlw-bg-base: rgb(29, 29, 32);
+	--tlw-bg-surface: #18181b;
+	--tlw-bg-raised: #1f1f23;
+	--tlw-border: rgba(255, 255, 255, 0.06);
+	--tlw-border-vis: rgba(255, 255, 255, 0.12);
+	--tlw-text-primary: #f0f0f2;
+	--tlw-text-secondary: #8b8b95;
+	--tlw-text-tertiary: #5a5a65;
+	--tlw-accent: #f5a623;
+	--tlw-accent-dim: rgba(245, 166, 35, 0.12);
+	--tlw-emerald: #34d399;
+	--tlw-red: #f87171;
+}
+
+/* styles.css */
+
+#tlw-overlay {
+	position: fixed;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	width: 320px;
+	background: #fff;
+	border: 2px solid silver;
+	border-radius: 8px;
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+	z-index: 999999;
+	font-family: Arial, sans-serif;
+	color: #333;
+	font-size: 13px;
+}
+
+.tlw-header {
+	background: #71d000;
+	color: white;
+	padding: 10px 15px;
+	font-weight: bold;
+	border-radius: 6px 6px 0 0;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	cursor: move;
+}
+
+.tlw-btn-icon {
+	cursor: pointer;
+	font-size: 16px;
+	margin-right: 5px;
+	opacity: 0.8;
+}
+.tlw-btn-icon:hover {
+	opacity: 1;
+}
+
+.tlw-close {
+	cursor: pointer;
+	font-size: 18px;
+	font-weight: bold;
+}
+.tlw-close:hover {
+	color: #eee;
+}
+
+.tlw-body {
+	padding: 15px;
+}
+
+.tlw-group {
+	margin-bottom: 10px;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+}
+.tlw-group input[type="number"],
+.tlw-group select {
+	height: auto;
+	padding: 5px;
+	border: 1px solid #ccc;
+	border-radius: 4px;
+	width: 60%;
+}
+
+.tlw-group--start {
+	justify-content: flex-start;
+}
+
+.tlw-group--start label {
+	margin-left: 5px;
+}
+
+.tlw-units {
+	max-height: 150px;
+	overflow-y: auto;
+	margin: 10px 0;
+	border: 1px solid #eee;
+	padding: 5px;
+}
+
+.tlw-unit-row {
+	display: block;
+	margin-bottom: 4px;
+	cursor: pointer;
+}
+
+.tlw-table {
+	width: 100%;
+	border-collapse: collapse;
+	margin-top: 5px;
+}
+.tlw-table th {
+	text-align: left;
+	border-bottom: 2px solid #eee;
+	padding: 5px;
+	font-size: 11px;
+	color: #888;
+}
+.tlw-table td {
+	border-bottom: 1px solid #eee;
+	padding: 6px 5px;
+}
+
+.tlw-table .tlw-result-count {
+	font-weight: bold;
+	color: #71d000;
+}
+
+.tlw-table .tlw-mixed-row {
+	background: #f0f0f0;
+	border-top: 2px solid #ccc;
+}
+
+.tlw-table .tlw-mixed-count {
+	font-weight: bold;
+	color: #d00;
+}
+
+.tlw-table .tlw-mixed-total {
+	font-size: 0.8em;
+}
+
+/* SETTINGS BUTTON */
+.tlw-btn-save {
+	width: 100%;
+	padding: 8px;
+	background: #71d000;
+	color: white;
+	border: none;
+	border-radius: 4px;
+	font-weight: bold;
+	cursor: pointer;
+}
+.tlw-btn-save:hover {
+	background: #62b300;
+}
+
+/* SETTINGS VIEW */
+.tlw-settings-title {
+	font-weight: bold;
+	margin-bottom: 10px;
+}
+
+.tlw-pos-inputs {
+	display: flex;
+	gap: 5px;
+	width: 60%;
+}
+
+.tlw-pos-inputs input {
+	width: 50%;
+}
+
+/* DEBUG ROW */
+.tlw-debug-row {
+	margin-top: 10px;
+	padding: 5px;
+	background: #f9f9f9;
+	border: 1px dashed #ccc;
+	font-size: 10px;
+	color: #555;
+	font-family: monospace;
+	word-break: break-all;
+}
+
+/* OASIS RESOURCE SUM */
+.tlw-oasis-sum {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	margin-left: 25px;
+	font-size: 13px;
+	color: #333;
+	font-family: Arial, Helvetica, sans-serif;
+}
+
+/* REPORT BADGE */
+.tlw-report-badge {
+	color: #333;
+	font-family: Arial, Helvetica, sans-serif !important;
+	font-size: 13px;
+	margin-left: 8px;
+	font-weight: bold;
+	text-shadow: none;
+	display: inline-flex;
+	align-items: center;
+	white-space: nowrap;
+	cursor: default;
+}
+
+.tlw-report-badge .tlw-badge-count {
+	margin-left: 5px;
+	color: #333;
+}
+
+.tlw-report-badge .tlw-badge-unit {
+	margin-left: 4px;
+	color: #333;
+}
+
+.tlw-empty {
+	color: #888;
+	font-style: italic;
+	text-align: center;
+	padding: 10px;
+}
+
+/* TIPPY INJECTION */
+.tlw-tip-line {
+	margin-top: 6px;
+	padding-top: 6px;
+	border-top: 1px solid rgba(255, 255, 255, 0.15);
+	font-size: 12px;
+	font-weight: 600;
+	color: #f5a623;
+}
