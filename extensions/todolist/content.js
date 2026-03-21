@@ -65,11 +65,10 @@
 			return val || null;
 		},
 
-		/** Try to extract the village ID from the active sidebar link. */
+		/** Try to extract the village ID from the active sidebar entry's data-did attribute. */
 		_idFromDOM() {
-			const link = this._activeVillageNode()?.querySelector("a");
-			const match = link?.href?.match(/newdid=(\d+)/);
-			return match ? match[1] : null;
+			const node = this._activeVillageNode();
+			return node?.dataset?.did ?? null;
 		},
 
 		/** Try to read the village name from the active sidebar entry. */
@@ -959,11 +958,15 @@
 		 * when the active village changes.
 		 */
 		_watchVillageChanges() {
+			let debounceTimer = null;
 			const check = () => {
-				const next = VillageDetector.detect();
-				if (next.id !== this._village.id) {
-					this._onVillageChanged(next);
-				}
+				clearTimeout(debounceTimer);
+				debounceTimer = setTimeout(() => {
+					const next = VillageDetector.detect();
+					if (next.id !== this._village.id) {
+						this._onVillageChanged(next);
+					}
+				}, 150);
 			};
 
 			// URL-based navigation (query string changes)
