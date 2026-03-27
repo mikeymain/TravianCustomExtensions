@@ -1072,8 +1072,9 @@ function loadShortcuts() {
 			const recurringActiveClass = mode !== "off" ? "is-active" : "";
 			const recurringModeClass   = (mode === "farmlist" || mode === "daily") ? `is-${mode}` : "";
 			const recurringTitle = { daily: "Daily Reset", farmlist: "Farm List", recurring: "Recurring", off: "One-shot" }[mode];
+			const recurringLabel = { daily: "↺D", farmlist: "↺F", recurring: "↺R", off: "↺" }[mode];
 
-			opt.innerHTML = `<span>${s.label}</span><div class="shortcut-actions"><span class="recurring-toggle ${recurringActiveClass} ${recurringModeClass}" title="${recurringTitle}">↺</span><span class="edit-shortcut" title="Edit Shortcut">✎</span><span class="remove-shortcut" title="Delete Shortcut">✕</span></div>`;
+			opt.innerHTML = `<span>${s.label}</span><div class="shortcut-actions"><span class="recurring-toggle ${recurringActiveClass} ${recurringModeClass}" title="${recurringTitle}">${recurringLabel}</span><span class="edit-shortcut" title="Edit Shortcut">✎</span><span class="remove-shortcut" title="Delete Shortcut">✕</span></div>`;
 			opt.onclick = (e) => {
 				e.stopPropagation();
 				handleDropdownAction(durationMs, s.label, s.isRecurring, s.isFarmList || false, s.isDaily || false);
