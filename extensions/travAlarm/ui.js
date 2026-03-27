@@ -78,7 +78,7 @@ const SECTION_META = {
 		label: "Farm List",
 		color: "var(--tw-c-teal)",
 		cls: "tw-type-teal",
-		order: 9,
+		order: 8,
 	},
 	daily: {
 		label: "Daily",
@@ -1112,16 +1112,6 @@ async function editShortcut(oldLabel, oldMs) {
 	const newList = res._w4sc.map((s) => {
 		if (s.label === oldLabel)
 			return { ...s, label: newLabel, ms: newMs, minutes: undefined };
-		return s;
-	});
-	await api.storage.local.set({ _w4sc: newList });
-	loadShortcuts();
-}
-
-async function toggleRecurringShortcut(label) {
-	const res = await api.storage.local.get({ _w4sc: [] });
-	const newList = res._w4sc.map((s) => {
-		if (s.label === label) return { ...s, isRecurring: !s.isRecurring };
 		return s;
 	});
 	await api.storage.local.set({ _w4sc: newList });

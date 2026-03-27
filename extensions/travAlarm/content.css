@@ -818,7 +818,7 @@
 
 .recurring-toggle.is-active {
 	opacity: 1 !important;
-	color: var(--tw-accent) !important;
+	color: var(--tw-accent);
 	text-shadow: 0 0 6px var(--tw-accent-glow);
 }
 .recurring-toggle.is-farmlist { color: var(--tw-c-teal); }
