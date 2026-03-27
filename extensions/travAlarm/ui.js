@@ -207,7 +207,7 @@ function updateSectionHeights(container) {
     const totalCards = expanded.reduce((sum, s) => sum + s.cardCount, 0);
     expanded.forEach((s) => {
       const share = available * (s.cardCount / totalCards);
-      const minCards = Math.min(s.cardCount, 2);
+      const minCards = 1;
       const wholeCards = Math.max(Math.floor(share / s.cardH), minCards);
       s.body.style.maxHeight = wholeCards * s.cardH + "px";
     });

@@ -15,8 +15,8 @@ const ignoredAttacks = new Set();
 
 /** Extracts a stable village key from a siren alarm name (🚨 Attack on VillageName ...) */
 function getSirenKey(alarmName) {
-	const match = alarmName.match(/Attack on (.+?)(?:\s*\(|\s*\[)/);
-	return match ? `SIREN_${match[1].trim()}` : alarmName;
+  const match = alarmName.match(/Attack on (.+?)(?:\s*\(|\s*\[)/);
+  return match ? `SIREN_${match[1].trim()}` : alarmName;
 }
 
 // Tracks whether we most recently told tabs to play sound (prevents redundant broadcasts)
@@ -31,27 +31,27 @@ const DUPLICATE_THRESHOLD_MS = 5000; // two alarms with the same name within 5s 
 // CONTEXT MENU
 // ==========================================
 chrome.runtime.onInstalled.addListener(() => {
-	chrome.contextMenus.create({
-		id: "_tw-ctx",
-		title: "Add to Alarm List",
-		contexts: ["all"],
-	});
-	ensureTickAlarm();
+  chrome.contextMenus.create({
+    id: "_tw-ctx",
+    title: "Add to Alarm List",
+    contexts: ["all"],
+  });
+  ensureTickAlarm();
 });
 
 chrome.runtime.onStartup.addListener(() => {
-	ensureTickAlarm();
+  ensureTickAlarm();
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-	if (info.menuItemId === "_tw-ctx") {
-		chrome.tabs
-			.sendMessage(tab.id, {
-				type: "OPEN_CONTEXT_ADD",
-				selectionText: info.selectionText || "",
-			})
-			.catch(() => {});
-	}
+  if (info.menuItemId === "_tw-ctx") {
+    chrome.tabs
+      .sendMessage(tab.id, {
+        type: "OPEN_CONTEXT_ADD",
+        selectionText: info.selectionText || "",
+      })
+      .catch(() => {});
+  }
 });
 
 // ==========================================
@@ -59,11 +59,11 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 // ==========================================
 
 function ensureTickAlarm() {
-	chrome.alarms.get(ALARM_TICK, (existing) => {
-		if (!existing) {
-			chrome.alarms.create(ALARM_TICK, { periodInMinutes: 1 });
-		}
-	});
+  chrome.alarms.get(ALARM_TICK, (existing) => {
+    if (!existing) {
+      chrome.alarms.create(ALARM_TICK, { periodInMinutes: 1 });
+    }
+  });
 }
 
 // ==========================================
@@ -71,38 +71,38 @@ function ensureTickAlarm() {
 // ==========================================
 
 const generateId = () =>
-	Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 function broadcastToTravianTabs(msg) {
-	chrome.tabs.query({ url: "*://*.travian.com/*" }, (tabs) => {
-		for (const tab of tabs) {
-			chrome.tabs.sendMessage(tab.id, msg).catch(() => {});
-		}
-	});
+  chrome.tabs.query({ url: "*://*.travian.com/*" }, (tabs) => {
+    for (const tab of tabs) {
+      chrome.tabs.sendMessage(tab.id, msg).catch(() => {});
+    }
+  });
 }
 
 // Send PLAY_SOUND to only one tab (the active tab, or first available)
 function sendSoundToOneTab(msg) {
-	chrome.tabs.query({ url: "*://*.travian.com/*" }, (tabs) => {
-		if (!tabs || tabs.length === 0) return;
-		// Prefer the active tab in the focused window
-		const active = tabs.find((t) => t.active) || tabs[0];
-		chrome.tabs.sendMessage(active.id, msg).catch(() => {});
-	});
+  chrome.tabs.query({ url: "*://*.travian.com/*" }, (tabs) => {
+    if (!tabs || tabs.length === 0) return;
+    // Prefer the active tab in the focused window
+    const active = tabs.find((t) => t.active) || tabs[0];
+    chrome.tabs.sendMessage(active.id, msg).catch(() => {});
+  });
 }
 
 function startAlarmSound(type) {
-	// Always re-broadcast on every tick so the content script replays after
-	// the previous sound ended and its cooldown expired.
-	soundBroadcastState = type;
-	sendSoundToOneTab({ type: "PLAY_SOUND", soundType: type });
+  // Always re-broadcast on every tick so the content script replays after
+  // the previous sound ended and its cooldown expired.
+  soundBroadcastState = type;
+  sendSoundToOneTab({ type: "PLAY_SOUND", soundType: type });
 }
 
 function stopAlarmSound() {
-	if (soundBroadcastState === "stopped") return;
-	soundBroadcastState = "stopped";
-	// Stop sound on ALL tabs to ensure no orphaned audio
-	broadcastToTravianTabs({ type: "STOP_SOUND" });
+  if (soundBroadcastState === "stopped") return;
+  soundBroadcastState = "stopped";
+  // Stop sound on ALL tabs to ensure no orphaned audio
+  broadcastToTravianTabs({ type: "STOP_SOUND" });
 }
 
 // ==========================================
@@ -113,43 +113,45 @@ function stopAlarmSound() {
 // GET_ACTIVE_ALARMS waits on this so a freshly-woken service worker never
 // returns an empty alarm list before storage has been restored.
 let _stateReadyResolve;
-const stateReady = new Promise((resolve) => { _stateReadyResolve = resolve; });
+const stateReady = new Promise((resolve) => {
+  _stateReadyResolve = resolve;
+});
 
 // Load State — runAlarmTick() deferred until storage is restored
 chrome.storage.local
-	.get([STORAGE_KEYS.ALARMS, STORAGE_KEYS.SOUND_MODE])
-	.then((res) => {
-		const savedAlarms = (res[STORAGE_KEYS.ALARMS] || []).map((a) => ({
-			...a,
-			id: a.id || generateId(),
-			isPinned: a.isPinned || false,
-		}));
+  .get([STORAGE_KEYS.ALARMS, STORAGE_KEYS.SOUND_MODE])
+  .then((res) => {
+    const savedAlarms = (res[STORAGE_KEYS.ALARMS] || []).map((a) => ({
+      ...a,
+      id: a.id || generateId(),
+      isPinned: a.isPinned || false,
+    }));
 
-		// Merge
-		const combined = [...savedAlarms, ...alarms];
-		const uniqueMap = new Map();
-		combined.forEach((item) => {
-			const key = item.id || item.name;
-			if (!uniqueMap.has(key)) {
-				uniqueMap.set(key, item);
-			}
-		});
+    // Merge
+    const combined = [...savedAlarms, ...alarms];
+    const uniqueMap = new Map();
+    combined.forEach((item) => {
+      const key = item.id || item.name;
+      if (!uniqueMap.has(key)) {
+        uniqueMap.set(key, item);
+      }
+    });
 
-		alarms = Array.from(uniqueMap.values());
-		if (res[STORAGE_KEYS.SOUND_MODE]) soundMode = res[STORAGE_KEYS.SOUND_MODE];
+    alarms = Array.from(uniqueMap.values());
+    if (res[STORAGE_KEYS.SOUND_MODE]) soundMode = res[STORAGE_KEYS.SOUND_MODE];
 
-		// Signal that state is ready — deferred GET_ACTIVE_ALARMS can now respond
-		_stateReadyResolve();
+    // Signal that state is ready — deferred GET_ACTIVE_ALARMS can now respond
+    _stateReadyResolve();
 
-		// Now safe to run the tick — alarms array is populated from storage
-		runAlarmTick();
-	});
+    // Now safe to run the tick — alarms array is populated from storage
+    runAlarmTick();
+  });
 
 function saveState() {
-	chrome.storage.local.set({
-		[STORAGE_KEYS.ALARMS]: alarms,
-		[STORAGE_KEYS.SOUND_MODE]: soundMode,
-	});
+  chrome.storage.local.set({
+    [STORAGE_KEYS.ALARMS]: alarms,
+    [STORAGE_KEYS.SOUND_MODE]: soundMode,
+  });
 }
 
 // ==========================================
@@ -157,86 +159,86 @@ function saveState() {
 // ==========================================
 
 function runAlarmTick() {
-	const now = Date.now();
-	let shouldSave = false;
-	let triggerSound = false;
-	let soundType = "normal";
+  const now = Date.now();
+  let shouldSave = false;
+  let triggerSound = false;
+  let soundType = "normal";
 
-	const specialRegex = /[⭐⚔️⚠️🌾🎉🪵🧱🔩📦🎓]/;
+  const specialRegex = /[⭐⚔️⚠️🌾🎉🪵🧱🔩📦🎓]/;
 
-	// Auto-delete expired ⚠️ attack tracker alarms (attack already landed)
-	const expiredTrackers = [];
-	alarms.forEach((a) => {
-		if (
-			a.customType === "attack" &&
-			a.name.includes("⚠️") &&
-			now >= a.scheduledTime
-		) {
-			expiredTrackers.push(a.id);
-		}
-	});
-	if (expiredTrackers.length > 0) {
-		alarms = alarms.filter((a) => !expiredTrackers.includes(a.id));
-		shouldSave = true;
+  // Auto-delete expired ⚠️ attack tracker alarms (attack already landed)
+  const expiredTrackers = [];
+  alarms.forEach((a) => {
+    if (
+      a.customType === "attack" &&
+      a.name.includes("⚠️") &&
+      now >= a.scheduledTime
+    ) {
+      expiredTrackers.push(a.id);
+    }
+  });
+  if (expiredTrackers.length > 0) {
+    alarms = alarms.filter((a) => !expiredTrackers.includes(a.id));
+    shouldSave = true;
 
-		// If no more active ⚠️ trackers remain, also clean up 🚨 sirens (attack has landed)
-		const hasActiveTrackers = alarms.some(
-			(a) => a.customType === "attack" && a.name.includes("⚠️"),
-		);
-		if (!hasActiveTrackers) {
-			alarms = alarms.filter(
-				(a) => !(a.customType === "attack" && a.name.includes("🚨")),
-			);
-			ignoredAttacks.clear(); // No active attacks → safe to reset
-		}
-	}
+    // If no more active ⚠️ trackers remain, also clean up 🚨 sirens (attack has landed)
+    const hasActiveTrackers = alarms.some(
+      (a) => a.customType === "attack" && a.name.includes("⚠️"),
+    );
+    if (!hasActiveTrackers) {
+      alarms = alarms.filter(
+        (a) => !(a.customType === "attack" && a.name.includes("🚨")),
+      );
+      ignoredAttacks.clear(); // No active attacks → safe to reset
+    }
+  }
 
-	alarms.forEach((a) => {
-		if (
-			(now >= a.scheduledTime && !a.notified && !a.silenced) ||
-			(a.notified && !a.silenced)
-		) {
-			shouldSave = true;
-			a.notified = true;
+  alarms.forEach((a) => {
+    if (
+      (now >= a.scheduledTime && !a.notified && !a.silenced) ||
+      (a.notified && !a.silenced)
+    ) {
+      shouldSave = true;
+      a.notified = true;
 
-			let thisAlarmIsAttack = a.customType === "attack";
-			let thisAlarmIsStandardBuilding =
-				!specialRegex.test(a.name) && !thisAlarmIsAttack;
+      let thisAlarmIsAttack = a.customType === "attack";
+      let thisAlarmIsStandardBuilding =
+        !specialRegex.test(a.name) && !thisAlarmIsAttack;
 
-			let isAudible = false;
+      let isAudible = false;
 
-			if (soundMode === "all") {
-				isAudible = true;
-			} else if (soundMode === "attacks") {
-				if (thisAlarmIsAttack) isAudible = true;
-			} else if (soundMode === "no_buildings") {
-				if (thisAlarmIsAttack || !thisAlarmIsStandardBuilding) isAudible = true;
-			}
+      if (soundMode === "all") {
+        isAudible = true;
+      } else if (soundMode === "attacks") {
+        if (thisAlarmIsAttack) isAudible = true;
+      } else if (soundMode === "no_buildings") {
+        if (thisAlarmIsAttack || !thisAlarmIsStandardBuilding) isAudible = true;
+      }
 
-			if (isAudible) {
-				triggerSound = true;
-				if (thisAlarmIsAttack) soundType = "attack";
-			}
-		}
-	});
+      if (isAudible) {
+        triggerSound = true;
+        if (thisAlarmIsAttack) soundType = "attack";
+      }
+    }
+  });
 
-	if (shouldSave) saveState();
+  if (shouldSave) saveState();
 
-	if (triggerSound) {
-		// Don't downgrade attack sound to normal if attack is already playing
-		if (!(soundBroadcastState === "attack" && soundType === "normal")) {
-			startAlarmSound(soundType);
-		}
-	} else {
-		stopAlarmSound();
-	}
+  if (triggerSound) {
+    // Don't downgrade attack sound to normal if attack is already playing
+    if (!(soundBroadcastState === "attack" && soundType === "normal")) {
+      startAlarmSound(soundType);
+    }
+  } else {
+    stopAlarmSound();
+  }
 }
 
 // Run tick on every chrome.alarms fire — wait for storage to load first
 chrome.alarms.onAlarm.addListener((alarm) => {
-	if (alarm.name === ALARM_TICK) {
-		stateReady.then(() => runAlarmTick());
-	}
+  if (alarm.name === ALARM_TICK) {
+    stateReady.then(() => runAlarmTick());
+  }
 });
 
 // Ensure tick alarm exists on wake (runAlarmTick is called after storage loads above)
@@ -251,203 +253,224 @@ ensureTickAlarm();
  * @param {string} type - customType to filter (e.g. "resource", "storage", "culture")
  * @param {string[]} activeNames - names still valid on the page
  * @param {string} serverTag - server identifier to scope the cleanup
- * @param {boolean} [keepExpired=false] - if true, keep alarms that have already fired
+ * @param {boolean} [keepExpired=true] - if true, keep alarms that have already fired
  */
 function filterStaleAlarms(type, activeNames, serverTag, keepExpired = false) {
-	const activeSet = new Set(activeNames || []);
-	alarms = alarms.filter((a) => {
-		if (a.customType !== type) return true;
-		if (!a.name.includes(serverTag)) return true;
-		if (keepExpired && a.scheduledTime <= Date.now()) return true;
-		if (a.silenced) return true;
-		return activeSet.has(a.name);
-	});
+  const activeSet = new Set(activeNames || []);
+  alarms = alarms.filter((a) => {
+    if (a.customType !== type) return true;
+    if (!a.name.includes(serverTag)) return true;
+    if (keepExpired && a.scheduledTime <= Date.now()) return true;
+    if (a.silenced) return true;
+    return activeSet.has(a.name);
+  });
 }
 
 // ==========================================
 // MESSAGE LISTENER
 // ==========================================
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-	switch (msg.type) {
-		case "REFRESH_ALARMS":
-			msg.buildings.forEach((newB) => {
-				const delay = parseInt(newB.delay, 10);
-				if (isNaN(delay) || delay <= 0) return;
+  switch (msg.type) {
+    case "REFRESH_ALARMS":
+      msg.buildings.forEach((newB) => {
+        const delay = parseInt(newB.delay, 10);
+        if (isNaN(delay) || delay <= 0) return;
 
-				const now = Date.now();
-				const newScheduledTime = now + delay;
+        const now = Date.now();
+        const newScheduledTime = now + delay;
 
-				if (newB.customType === "attack") {
-					if (ignoredAttacks.has(getSirenKey(newB.name))) return;
-					const existingAttack = alarms.find((a) => a.name === newB.name);
-					if (existingAttack) {
-						existingAttack.scheduledTime = newScheduledTime;
-						// Don't un-silence if user already acknowledged this alarm
-						if (!existingAttack.silenced) existingAttack.notified = false;
-						return;
-					}
-				}
+        if (newB.customType === "attack") {
+          if (ignoredAttacks.has(getSirenKey(newB.name))) return;
+          const existingAttack = alarms.find((a) => a.name === newB.name);
+          if (existingAttack) {
+            existingAttack.scheduledTime = newScheduledTime;
+            // Don't un-silence if user already acknowledged this alarm
+            if (!existingAttack.silenced) existingAttack.notified = false;
+            return;
+          }
+        }
 
-				// For refreshable types, update an existing alarm in-place rather than creating a duplicate.
-				// resource/storage: skip update if silenced and already past due (user dismissed it).
-				// culture: update time but keep silenced state (no auto-un-silence on cultural alarms).
-				const refreshTypes = ["training", "resource", "storage", "culture", "farmlist", "daily"];
-				if (refreshTypes.includes(newB.customType)) {
-					const existing = alarms.find((a) => a.name === newB.name);
-					if (existing) {
-						if (newB.customType === "farmlist" || newB.customType === "daily") {
-							existing.scheduledTime = newScheduledTime;
-							existing.notified = false;
-							existing.silenced = false;
-							return;
-						}
+        // For refreshable types, update an existing alarm in-place rather than creating a duplicate.
+        // resource/storage: skip update if silenced and already past due (user dismissed it).
+        // culture: update time but keep silenced state (no auto-un-silence on cultural alarms).
+        const refreshTypes = [
+          "training",
+          "resource",
+          "storage",
+          "culture",
+          "farmlist",
+          "daily",
+        ];
+        if (refreshTypes.includes(newB.customType)) {
+          const existing = alarms.find((a) => a.name === newB.name);
+          if (existing) {
+            if (newB.customType === "farmlist" || newB.customType === "daily") {
+              existing.scheduledTime = newScheduledTime;
+              existing.notified = false;
+              existing.silenced = false;
+              return;
+            }
 
-						const isPastDueAndSilenced =
-							existing.silenced && existing.scheduledTime <= Date.now();
-						if (
-							(newB.customType === "resource" || newB.customType === "storage") &&
-							isPastDueAndSilenced
-						) return;
+            const isPastDueAndSilenced =
+              existing.silenced && existing.scheduledTime <= Date.now();
+            if (
+              (newB.customType === "resource" ||
+                newB.customType === "storage") &&
+              isPastDueAndSilenced
+            )
+              return;
 
-						existing.scheduledTime = newScheduledTime;
-						existing.notified = false;
-						if (newB.customType !== "culture") existing.silenced = false;
-						return;
-					}
-				}
+            existing.scheduledTime = newScheduledTime;
+            existing.notified = false;
+            if (newB.customType !== "culture") existing.silenced = false;
+            return;
+          }
+        }
 
-				const isDuplicate = alarms.some(
-					(a) =>
-						a.name === newB.name &&
-						Math.abs(a.scheduledTime - newScheduledTime) < DUPLICATE_THRESHOLD_MS,
-				);
-				if (!isDuplicate) {
-					alarms.push({
-						id: generateId(),
-						name: newB.name,
-						scheduledTime: newScheduledTime,
-						createdAt: now,
-						notified: false,
-						silenced: false,
-						recurring: newB.recurring || 0,
-						customType: newB.customType || null,
-						isPinned: false,
-					});
-				}
-			});
-			// Run a tick immediately after new alarms are added
-			runAlarmTick();
-			saveState();
-			break;
+        const isDuplicate = alarms.some(
+          (a) =>
+            a.name === newB.name &&
+            Math.abs(a.scheduledTime - newScheduledTime) <
+              DUPLICATE_THRESHOLD_MS,
+        );
+        if (!isDuplicate) {
+          const isHero = newB.name.includes("⚔️");
+          if (isHero) {
+            const serverTag = newB.name.split(" ").pop();
+            const idx = alarms.findIndex(
+              (a) =>
+                a.name.includes("⚔️") &&
+                a.name.endsWith(serverTag) &&
+                a.scheduledTime <= now,
+            );
+            if (idx !== -1) alarms.splice(idx, 1);
+          }
+          alarms.push({
+            id: generateId(),
+            name: newB.name,
+            scheduledTime: newScheduledTime,
+            createdAt: now,
+            notified: false,
+            silenced: false,
+            recurring: newB.recurring || 0,
+            customType: newB.customType || null,
+            isPinned: false,
+          });
+        }
+      });
+      // Run a tick immediately after new alarms are added
+      runAlarmTick();
+      saveState();
+      break;
 
-		case "GET_ACTIVE_ALARMS":
-			stateReady.then(() => sendResponse({ alarms, soundMode }));
-			return true;
+    case "GET_ACTIVE_ALARMS":
+      stateReady.then(() => sendResponse({ alarms, soundMode }));
+      return true;
 
-		case "STOP_SOUND_ONLY":
-			stopAlarmSound();
-			break;
+    case "STOP_SOUND_ONLY":
+      stopAlarmSound();
+      break;
 
-		case "DELETE_ALARM": {
-			const target = alarms.find((a) => a.id === msg.id || a.name === msg.name);
+    case "DELETE_ALARM": {
+      const target = alarms.find((a) => a.id === msg.id || a.name === msg.name);
 
-			if (target && target.customType === "attack" && !msg.autoClear) {
-				if (target.name.includes("🚨")) {
-					ignoredAttacks.add(getSirenKey(target.name));
-				}
-			}
+      if (target && target.customType === "attack" && !msg.autoClear) {
+        if (target.name.includes("🚨")) {
+          ignoredAttacks.add(getSirenKey(target.name));
+        }
+      }
 
-			if (msg.id) alarms = alarms.filter((a) => a.id !== msg.id);
-			else if (msg.name) alarms = alarms.filter((a) => a.name !== msg.name);
+      if (msg.id) alarms = alarms.filter((a) => a.id !== msg.id);
+      else if (msg.name) alarms = alarms.filter((a) => a.name !== msg.name);
 
-			saveState();
-			break;
-		}
+      saveState();
+      break;
+    }
 
-		case "ATTACK_CLEARED":
-			if (msg.name) ignoredAttacks.delete(getSirenKey(msg.name));
-			break;
+    case "ATTACK_CLEARED":
+      if (msg.name) ignoredAttacks.delete(getSirenKey(msg.name));
+      break;
 
-		case "EDIT_ALARM": {
-			const alarmToEdit = alarms.find((a) => a.id === msg.id);
-			if (alarmToEdit) {
-				if (msg.newName) alarmToEdit.name = msg.newName;
-				if (msg.newDelay) {
-					alarmToEdit.scheduledTime = Date.now() + msg.newDelay;
-					alarmToEdit.createdAt = Date.now();
-					alarmToEdit.notified = false;
-					alarmToEdit.silenced = false;
-				}
-				saveState();
-			}
-			break;
-		}
+    case "EDIT_ALARM": {
+      const alarmToEdit = alarms.find((a) => a.id === msg.id);
+      if (alarmToEdit) {
+        if (msg.newName) alarmToEdit.name = msg.newName;
+        if (msg.newDelay) {
+          alarmToEdit.scheduledTime = Date.now() + msg.newDelay;
+          alarmToEdit.createdAt = Date.now();
+          alarmToEdit.notified = false;
+          alarmToEdit.silenced = false;
+        }
+        saveState();
+      }
+      break;
+    }
 
-		case "TOGGLE_PIN": {
-			const pinTarget = alarms.find((a) => a.id === msg.id);
-			if (pinTarget) {
-				pinTarget.isPinned = !pinTarget.isPinned;
-				saveState();
-			}
-			break;
-		}
+    case "TOGGLE_PIN": {
+      const pinTarget = alarms.find((a) => a.id === msg.id);
+      if (pinTarget) {
+        pinTarget.isPinned = !pinTarget.isPinned;
+        saveState();
+      }
+      break;
+    }
 
-		case "CLEAR_STALE_TRAINING": {
-			// Can't use filterStaleAlarms() here — training alarms support a legacy
-			// name format (without the 🎓 prefix) that requires fuzzy matching below.
-			const activeSet = new Set(msg.activeNames || []);
-			alarms = alarms.filter((a) => {
-				if (a.customType !== "training") return true;
-				if (!a.name.includes(msg.serverTag)) return true;
-				// Keep alarms that already fired — let user dismiss them manually
-				if (a.scheduledTime <= Date.now()) return true;
-				// Match both new (🎓) and old (no emoji) name formats
-				if (activeSet.has(a.name)) return true;
-				const legacyName = a.name.replace("🎓 ", "");
-				if (activeSet.has("🎓 " + a.name) || activeSet.has(legacyName))
-					return true;
-				return false;
-			});
-			saveState();
-			break;
-		}
+    case "CLEAR_STALE_TRAINING": {
+      // Can't use filterStaleAlarms() here — training alarms support a legacy
+      // name format (without the 🎓 prefix) that requires fuzzy matching below.
+      const activeSet = new Set(msg.activeNames || []);
+      alarms = alarms.filter((a) => {
+        if (a.customType !== "training") return true;
+        if (!a.name.includes(msg.serverTag)) return true;
+        // Keep alarms that already fired — let user dismiss them manually
+        if (a.scheduledTime <= Date.now()) return true;
+        // Match both new (🎓) and old (no emoji) name formats
+        if (activeSet.has(a.name)) return true;
+        const legacyName = a.name.replace("🎓 ", "");
+        if (activeSet.has("🎓 " + a.name) || activeSet.has(legacyName))
+          return true;
+        return false;
+      });
+      saveState();
+      break;
+    }
 
-		case "CLEAR_STALE_RESOURCES":
-			filterStaleAlarms("resource", msg.activeNames, msg.serverTag);
-			saveState();
-			break;
+    case "CLEAR_STALE_RESOURCES":
+      filterStaleAlarms("resource", msg.activeNames, msg.serverTag);
+      saveState();
+      break;
 
-		case "CLEAR_STALE_STORAGE":
-			filterStaleAlarms("storage", msg.activeNames, msg.serverTag);
-			saveState();
-			break;
+    case "CLEAR_STALE_STORAGE":
+      filterStaleAlarms("storage", msg.activeNames, msg.serverTag);
+      saveState();
+      break;
 
-		case "CLEAR_STALE_CELEBRATIONS":
-			// keepExpired=true: alarms that already fired stay until user dismisses them
-			filterStaleAlarms("culture", msg.activeNames, msg.serverTag, true);
-			saveState();
-			break;
+    case "CLEAR_STALE_CELEBRATIONS":
+      // keepExpired=true: alarms that already fired stay until user dismisses them
+      filterStaleAlarms("culture", msg.activeNames, msg.serverTag, true);
+      saveState();
+      break;
 
-		case "SILENCE_ALARM": {
-			const silenceTarget = alarms.find((a) => a.id === msg.id);
-			if (silenceTarget) {
-				silenceTarget.silenced = true;
-				saveState();
-			}
-			break;
-		}
+    case "SILENCE_ALARM": {
+      const silenceTarget = alarms.find((a) => a.id === msg.id);
+      if (silenceTarget) {
+        silenceTarget.silenced = true;
+        saveState();
+      }
+      break;
+    }
 
-		case "SOUND_RECHECK":
-			// Content script finished playing a sound and cooldown expired —
-			// re-evaluate alarms to see if sound should repeat.
-			runAlarmTick();
-			break;
+    case "SOUND_RECHECK":
+      // Content script finished playing a sound and cooldown expired —
+      // re-evaluate alarms to see if sound should repeat.
+      runAlarmTick();
+      break;
 
-		case "SET_SOUND_MODE":
-			soundMode = msg.mode;
-			stopAlarmSound();
-			saveState();
-			sendResponse({ soundMode });
-			return true;
-	}
+    case "SET_SOUND_MODE":
+      soundMode = msg.mode;
+      stopAlarmSound();
+      saveState();
+      sendResponse({ soundMode });
+      return true;
+  }
 });
