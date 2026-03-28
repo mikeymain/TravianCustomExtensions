@@ -325,12 +325,8 @@ function scanResources() {
     if (type === "storage" && delay <= 0) {
       const alarmName = `${icon} ${name} | ${vName} ${serverTag}`;
       currentAlarms.forEach((a) => {
-        if (a.name === alarmName)
-          api.runtime.sendMessage({
-            type: "DELETE_ALARM",
-            id: a.id,
-            name: a.name,
-          });
+        if (a.name === alarmName && !a.silenced)
+          api.runtime.sendMessage({ type: "SILENCE_ALARM", id: a.id });
       });
       return;
     }
