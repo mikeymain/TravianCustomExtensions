@@ -6,7 +6,7 @@
 // 7. ANALYSIS LOGIC
 // ==========================================
 
-function analyzeTiles(tiles) {
+function analyzeTiles(tiles, cX, cY, radius) {
   let dbUpdated = false;
 
   // Deferred server type detection: if still unknown, check scanned tiles
@@ -48,6 +48,16 @@ function analyzeTiles(tiles) {
     const isNew = !scannedKeys.has(key);
     if (isNew) scannedKeys.add(key);
 
+    if (isNew && cX !== undefined && cX !== null) {
+      let dx = Math.abs(normX - cX);
+      let dy = Math.abs(normY - cY);
+      if (dx > MAP_SIZE / 2) dx = MAP_SIZE - dx;
+      if (dy > MAP_SIZE / 2) dy = MAP_SIZE - dy;
+      if (Math.sqrt(dx * dx + dy * dy) <= radius) {
+        stats.validScanned++;
+      }
+    }
+
     const text = tile.text || tile.t || "";
     const title = tile.title || "";
     const isOasis =
@@ -61,8 +71,6 @@ function analyzeTiles(tiles) {
       knownOases.add(key);
       dbUpdated = true;
     }
-
-    sessionOases.add(key);
 
     if (
       (tile.uid && tile.uid > 0) ||
@@ -84,27 +92,13 @@ function analyzeTiles(tiles) {
       }
     }
 
-    resultsMap.set(key, {
-      x: normX,
-      y: normY,
-      animals: unitsFound,
-      scannedAt: Date.now(),
-    });
+    if (unitsFound.length === 0) return;
+
+    resultsMap.set(key, { x: normX, y: normY, animals: unitsFound });
   });
 
   if (dbUpdated) saveDatabase();
   if (resultsMap.size % 20 === 0) saveScanData();
-}
-
-function getAgeIndicator(key, scannedAt) {
-  if (sessionOases.has(key)) return { label: "Now", color: "#4ade80" };
-  if (!scannedAt) return { label: "?", color: "#f87171" };
-  const mins = Math.round((Date.now() - scannedAt) / 60000);
-  if (mins < 60) return { label: `${mins}m`, color: "#facc15" };
-  const hrs = Math.round(mins / 60);
-  if (hrs < 24) return { label: `${hrs}h`, color: "#facc15" };
-  const days = Math.round(hrs / 24);
-  return { label: `${days}d`, color: "#f87171" };
 }
 
 function calculateMetrics(oasis, s) {
@@ -417,8 +411,6 @@ function renderHeroTab() {
     const scoreClass = getScoreClass(o.rawScore);
     const targetMapId = (-o.y + halfMap) * MAP_SIZE + (o.x + halfMap) + 1;
     const didParam = villageDid ? `&newdid=${villageDid}` : "";
-    const oKey = `${o.x}|${o.y}`;
-    const age = getAgeIndicator(oKey, o.scannedAt);
     html += `
             <div class="_vpresult-row">
                 <div class="_vprank">#${i + 1}</div>
@@ -434,7 +426,6 @@ function renderHeroTab() {
                         <span>💔${escapeHTML(String(o.resPerHp))}/hp</span>
                         <span class="_vpresult-xp">⭐${escapeHTML(String(o.xp))}xp</span>
                         <span class="${scoreClass}">🏆${escapeHTML(String(o.rawScore.toFixed(0)))}</span>
-                        <span style="color:${age.color}">🕐${escapeHTML(age.label)}</span>
                     </div>
                 </div>
                 <a href="/build.php?gid=16&tt=2&eventType=4&targetMapId=${targetMapId}${didParam}" class="_vpresult-link _vprally-go" target="_blank">Go</a>
@@ -732,8 +723,6 @@ function renderTroopTabPreview(
     const netSign = o.netRes >= 0 ? "+" : "";
     const scoreClass = getScoreClass(o.rawScore);
 
-    const tKey = `${o.x}|${o.y}`;
-    const tAge = getAgeIndicator(tKey, o.scannedAt);
     html += `
             <div class="_vpresult-row">
                 <div class="_vprank">#${i + 1}</div>
@@ -750,7 +739,6 @@ function renderTroopTabPreview(
                         ${hero ? `<span class="_vpresult-xp">⭐${escapeHTML(String(o.oasisXP))}xp</span>` : ""}
                         ${o.heroHpLoss != null ? `<span class="${o.heroHpLoss > 50 ? "_vphp-high" : o.heroHpLoss > 25 ? "_vphp-mid" : "_vphp-low"}">💔-${escapeHTML(String(o.heroHpLoss))}%</span>` : ""}
                         <span class="${scoreClass}">🏆${escapeHTML(String(o.rawScore.toFixed(0)))}</span>
-                        <span style="color:${tAge.color}">🕐${escapeHTML(tAge.label)}</span>
                     </div>
                 </div>
                 <a href="${rallyUrl}"
