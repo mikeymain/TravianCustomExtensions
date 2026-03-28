@@ -732,6 +732,8 @@ function renderTroopTabPreview(
     const netSign = o.netRes >= 0 ? "+" : "";
     const scoreClass = getScoreClass(o.rawScore);
 
+    const tKey = `${o.x}|${o.y}`;
+    const tAge = getAgeIndicator(tKey, o.scannedAt);
     html += `
             <div class="_vpresult-row">
                 <div class="_vprank">#${i + 1}</div>
@@ -748,6 +750,7 @@ function renderTroopTabPreview(
                         ${hero ? `<span class="_vpresult-xp">⭐${escapeHTML(String(o.oasisXP))}xp</span>` : ""}
                         ${o.heroHpLoss != null ? `<span class="${o.heroHpLoss > 50 ? "_vphp-high" : o.heroHpLoss > 25 ? "_vphp-mid" : "_vphp-low"}">💔-${escapeHTML(String(o.heroHpLoss))}%</span>` : ""}
                         <span class="${scoreClass}">🏆${escapeHTML(String(o.rawScore.toFixed(0)))}</span>
+                        <span style="color:${tAge.color}">🕐${escapeHTML(tAge.label)}</span>
                     </div>
                 </div>
                 <a href="${rallyUrl}"
