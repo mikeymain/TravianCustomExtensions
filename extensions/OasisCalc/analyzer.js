@@ -402,19 +402,25 @@ function renderHeroTab() {
   });
 
   const container = document.getElementById("_vpresults-container");
-  if (list.length === 0 && resultsMap.size > 0) {
-    container.innerHTML = `<div style="padding:10px;text-align:center;color:#fb923c;font-size:10px;">Hidden by filters (HP/Radius)<br>Total found: ${escapeHTML(String(resultsMap.size))}</div>`;
-    return;
-  }
+  const knownInRadius = countKnownOasesInRadius(
+    settings.cx,
+    settings.cy,
+    settings.radius,
+  );
+
   if (list.length === 0) {
-    container.innerHTML =
-      '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
+    if (knownInRadius === 0) {
+      container.innerHTML =
+        '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
+    } else {
+      container.innerHTML = `<div class="_vpcount-line">Showing 0 of ${escapeHTML(String(knownInRadius))} oases in radius — pan the map to scan</div>`;
+    }
     return;
   }
 
   const halfMap = (MAP_SIZE - 1) / 2;
   const villageDid = getSelectedVillageDid();
-  let html = "";
+  let html = `<div class="_vpcount-line">Showing ${escapeHTML(String(list.length))} of ${escapeHTML(String(knownInRadius))} oases in radius</div>`;
   list.slice(0, 20).forEach((o, i) => {
     const hpNum = parseInt(o.hp);
     let hpClass = "_vphp-ok";
