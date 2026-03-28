@@ -420,7 +420,7 @@ function renderHeroTab() {
 
   const halfMap = (MAP_SIZE - 1) / 2;
   const villageDid = getSelectedVillageDid();
-  let html = `<div class="_vpcount-line">Showing ${escapeHTML(String(list.length))} of ${escapeHTML(String(knownInRadius))} oases in radius</div>`;
+  let html = `<div class="_vpcount-line">Showing ${escapeHTML(String(Math.min(list.length, 20)))} of ${escapeHTML(String(knownInRadius))} oases in radius</div>`;
   list.slice(0, 20).forEach((o, i) => {
     const hpNum = parseInt(o.hp);
     let hpClass = "_vphp-ok";
