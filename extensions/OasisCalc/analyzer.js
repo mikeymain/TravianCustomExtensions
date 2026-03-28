@@ -6,7 +6,7 @@
 // 7. ANALYSIS LOGIC
 // ==========================================
 
-function analyzeTiles(tiles, cX, cY, radius) {
+function analyzeTiles(tiles) {
   let dbUpdated = false;
 
   // Deferred server type detection: if still unknown, check scanned tiles
@@ -48,16 +48,6 @@ function analyzeTiles(tiles, cX, cY, radius) {
     const isNew = !scannedKeys.has(key);
     if (isNew) scannedKeys.add(key);
 
-    if (isNew && cX !== undefined && cX !== null) {
-      let dx = Math.abs(normX - cX);
-      let dy = Math.abs(normY - cY);
-      if (dx > MAP_SIZE / 2) dx = MAP_SIZE - dx;
-      if (dy > MAP_SIZE / 2) dy = MAP_SIZE - dy;
-      if (Math.sqrt(dx * dx + dy * dy) <= radius) {
-        stats.validScanned++;
-      }
-    }
-
     const text = tile.text || tile.t || "";
     const title = tile.title || "";
     const isOasis =
@@ -71,6 +61,8 @@ function analyzeTiles(tiles, cX, cY, radius) {
       knownOases.add(key);
       dbUpdated = true;
     }
+
+    sessionOases.add(key);
 
     if (
       (tile.uid && tile.uid > 0) ||
@@ -92,9 +84,12 @@ function analyzeTiles(tiles, cX, cY, radius) {
       }
     }
 
-    if (unitsFound.length === 0) return;
-
-    resultsMap.set(key, { x: normX, y: normY, animals: unitsFound });
+    resultsMap.set(key, {
+      x: normX,
+      y: normY,
+      animals: unitsFound,
+      scannedAt: Date.now(),
+    });
   });
 
   if (dbUpdated) saveDatabase();
