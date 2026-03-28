@@ -721,14 +721,19 @@ function renderTroopTabPreview(
   });
 
   const topList = list.slice(0, 20);
+  const knownInRadiusTroop = countKnownOasesInRadius(cx, cy, radius);
 
   if (topList.length === 0) {
-    container.innerHTML =
-      '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No high-value oases in range</div>';
+    if (knownInRadiusTroop === 0) {
+      container.innerHTML =
+        '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
+    } else {
+      container.innerHTML = `<div class="_vpcount-line">Showing 0 of ${escapeHTML(String(knownInRadiusTroop))} oases in radius — pan the map to scan</div>`;
+    }
     return;
   }
 
-  let html = "";
+  let html = `<div class="_vpcount-line">Showing ${escapeHTML(String(topList.length))} of ${escapeHTML(String(knownInRadiusTroop))} oases in radius</div>`;
 
   const _rk3 = "_tp" + location.hostname.replace(/\./g, "").slice(0, 4);
   const halfMap = (MAP_SIZE - 1) / 2;
