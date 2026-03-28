@@ -124,23 +124,27 @@ function closeDatabaseView() {
 }
 
 async function fetchVillageTroops(did) {
-  const base = "/build.php?gid=16&tt=1&filter=3";
-  const url = did ? `${base}&newdid=${did}` : base;
-  // Use the village's own overview page as referrer — looks like in-village navigation
-  const ref = did
-    ? `${location.origin}/dorf1.php?newdid=${did}`
-    : location.origin + "/dorf1.php";
-  // Pre-request delay
+  const dorfUrl = did ? `/dorf1.php?newdid=${did}` : "/dorf1.php";
+  // Navigate to village overview first — creates a real referrer chain
   await sleep(400 + Math.random() * 800);
-  const res = await fetch(url, {
+  await fetch(dorfUrl, {
     credentials: "include",
-    referrer: ref,
+    referrer: location.href,
     headers: {
       Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       "Accept-Language": navigator.language || "en-US,en;q=0.9",
-      "Sec-Fetch-Dest": "document",
-      "Sec-Fetch-Mode": "navigate",
-      "Sec-Fetch-Site": "same-origin",
+    },
+  });
+
+  await sleep(800 + Math.random() * 2000);
+  const base = "/build.php?gid=16&tt=1&filter=3";
+  const url = did ? `${base}&newdid=${did}` : base;
+  const res = await fetch(url, {
+    credentials: "include",
+    referrer: location.origin + dorfUrl,
+    headers: {
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": navigator.language || "en-US,en;q=0.9",
     },
   });
   const text = await res.text();
@@ -192,7 +196,7 @@ async function fetchAndStoreTroops() {
 
     const troopsMap = {};
     let _vc = 0;
-    const _vBreak = 3 + Math.floor(Math.random() * 3); // break every 3-5
+    let _nextBreak = 2 + Math.floor(Math.random() * 4); // first break after 2-5
 
     for (const v of villages) {
       try {
@@ -202,10 +206,12 @@ async function fetchAndStoreTroops() {
         troopsMap[v.name] = {};
       }
       _vc++;
-      if (_vc % _vBreak === 0 && _vc < villages.length) {
-        await sleep(30000 + Math.random() * 60000); // 30-90s break
+      if (_vc >= _nextBreak && _vc < villages.length) {
+        // Longer pause — varies each time to avoid periodic pattern
+        await sleep(20000 + Math.random() * 80000);
+        _nextBreak = _vc + 2 + Math.floor(Math.random() * 5);
       } else {
-        // Variable delay
+        // Variable delay using exponential distribution
         const _d = Math.max(
           1200,
           Math.round(-3000 * Math.log(1 - Math.random())),

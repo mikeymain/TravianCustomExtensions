@@ -41,7 +41,9 @@ function detectTribe() {
  * Tribe numbers 6/7 → 5-tribe; 8 → 6-tribe; only 1/2/3 → 3-tribe.
  * Returns "3-tribe", "5-tribe", "6-tribe", or null on failure.
  */
+let _cachedServerType = undefined;
 async function detectServerTypeFromStats() {
+  if (_cachedServerType !== undefined) return _cachedServerType;
   try {
     await sleep(1200 + Math.random() * 1800);
     const res = await fetch("/statistics/general", {
@@ -51,24 +53,36 @@ async function detectServerTypeFromStats() {
         Accept:
           "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": navigator.language || "en-US,en;q=0.9",
-        "Sec-Fetch-Dest": "document",
-        "Sec-Fetch-Mode": "navigate",
-        "Sec-Fetch-Site": "same-origin",
       },
     });
     const html = await res.text();
     const doc = new DOMParser().parseFromString(html, "text/html");
 
     let maxTribe = 0;
-    doc.querySelectorAll("i[class]").forEach((el) => {
-      const m = el.className.match(/\btribe(\d+)_medium\b/);
+
+    // Scan all elements with tribe class references (icons, table rows, badges)
+    doc.querySelectorAll("[class*='tribe']").forEach((el) => {
+      const m = el.className.match(/tribe(\d+)/);
       if (m) maxTribe = Math.max(maxTribe, parseInt(m[1]));
     });
 
-    if (maxTribe >= 8) return "6-tribe";
-    if (maxTribe > 3) return "5-tribe";
-    if (maxTribe > 0) return "3-tribe";
-    return null;
+    // Scan inline scripts for tribeId values
+    if (maxTribe <= 3) {
+      doc.querySelectorAll("script:not([src])").forEach((script) => {
+        for (const m of script.textContent.matchAll(
+          /["']?tribeId["']?\s*[:=]\s*(\d)/g,
+        )) {
+          maxTribe = Math.max(maxTribe, parseInt(m[1]));
+        }
+      });
+    }
+
+    let result = null;
+    if (maxTribe >= 8) result = "6-tribe";
+    else if (maxTribe > 3) result = "5-tribe";
+    else if (maxTribe > 0) result = "3-tribe";
+    _cachedServerType = result;
+    return result;
   } catch (_) {
     return null;
   }

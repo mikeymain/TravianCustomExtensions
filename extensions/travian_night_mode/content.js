@@ -124,17 +124,14 @@ const THEME = {
   background-color: var(--nm-base) !important;
 }
 
-#dialogContent > h1 {
-  color: var(--nm-white) !important;
-text-shadow:
-  calc(var(--scaleXFactor) * 1px) 0 0 #1c1c1b,
-  calc(var(--scaleXFactor) * 1px) 1px 0 #2f2c2a,
-  0 1px 0 #7d6161,
-  calc(var(--scaleXFactor) * -1px) 1px 0 #5e463a,
-  calc(var(--scaleXFactor) * -1px) 0 0 #5e463a,
-  calc(var(--scaleXFactor) * -1px) -1px 0 #5e463a,
-  0 -1px 0 #5e463a,
-  calc(var(--scaleXFactor) * 1px) -1px 0 #5e463a;
+#center #contentOuterContainer.contentPage h1.titleInHeader {
+  color: #e4e5e7 !important;
+      text-shadow: calc(var(--scaleXFactor) * 1px) 0 0 #45453a, 
+      calc(var(--scaleXFactor) * 1px) 1px 0 #3d3530, 0 1px 0 #47321c, 
+      calc(var(--scaleXFactor) * -1px) 1px 0 #f5f5f500, 
+      calc(var(--scaleXFactor) * -1px) 0 0 #58473e00, 
+      calc(var(--scaleXFactor) * -1px) -1px 0 #5e463a00, 0 -1px 0 #574a4300, 
+      calc(var(--scaleXFactor) * 1px) -1px 0 #52474200;
 }
 
 div#build div.bigUnitSection .unitZoom:focus {
@@ -664,11 +661,6 @@ body > div.dialogOverlay.enabled.dialogVisible > div > div > div > div {
   color: var(--nm-white) !important;
 }
 
-.buttonFramed.rectangle.purple:before
-  background-image: linear-gradient(to bottom, #805d8f, #88579d);
-  filter: hue-rotate(23deg);
-}
-
 .dialogContainer #paymentWizard .tabItem {
   background-color: var(--nm-base) !important;
   background-image: none !important;
@@ -739,9 +731,14 @@ div.a2b table#short_info {
 .buttonFramed.rectangle.gold:before {
   filter: hue-rotate(198deg) saturate(2) !important;
 }
-
+/* Purple rectangular buttons */
 .buttonFramed.rectangle.purple:before {
   filter: hue-rotate(338deg) saturate(2) !important;
+}
+
+/* Green rectangular buttons */
+.buttonFramed.rectangle.green:before {
+  filter: hue-rotate(201deg) saturate(1.3) brightness(1.16) !important;
 }
 
 /* Green round buttons */
@@ -760,7 +757,38 @@ div.a2b table#short_info {
   filter: saturate(0.2) brightness(0.72) !important;
 }
 
-
+/*green menu buttons*/
+button.textButtonV1.green {
+  color: #dde6ed;
+  background-image: linear-gradient(to bottom, #689baf, #541375);
+  background-color: #8ca16b;
+  border: 0px solid #283308;
+  box-shadow: inset 2px 0 1px -1px #ffffffad, inset -2px 0 1px -1px #40d7bb, inset 0 3px 1px -1px #ffffff, inset 0 -3px 1px -1px rgb(95 225 195 / 47%) !important;
+}
+button.textButtonV1.green:hover {
+  color: #dde6ed;
+  filter: brightness(1.2) !important;
+  background-image: linear-gradient(to bottom, #689baf, #541375);
+  background-color: #8ca16b;
+  border: 0px solid #283308;
+  box-shadow: inset 2px 0 1px -1px #ffffffad, inset -2px 0 1px -1px #40d7bb, inset 0 3px 1px -1px #ffffff, inset 0 -3px 1px -1px rgb(95 225 195 / 47%) !important;
+}
+/*green menu buttons(ads)*/
+button.textButtonV1.purple {
+  color: #f2f2f2;  
+  filter: brightness(1.2) !important;
+  background-image: linear-gradient(to bottom, #6d77ee, #8514c7);
+  background-color: #ad73c5;
+  border: 0px solid #200532;
+  box-shadow: inset 2px 0 1px -1px #bc82d5, inset -3px 0 1px -1px #87569b, inset 0 3px 1px -1px #d68ef6, inset 0 -3px 1px -1px rgba(66, 29, 83, .6);
+}
+button.textButtonV1.purple:hover {
+  color: #f2f2f2;
+  background-image: linear-gradient(to bottom, #6d77ee, #8514c7);
+  background-color: #ad73c5;
+  border: 0px solid #200532;
+  box-shadow: inset 2px 0 1px -1px #bc82d5, inset -3px 0 1px -1px #87569b, inset 0 3px 1px -1px #d68ef6, inset 0 -3px 1px -1px rgba(66, 29, 83, .6);
+}
 /* Button text colors */
 .buttonFramed.rectangle.withText.grey > div {
   color: #393939 !important;
@@ -779,7 +807,6 @@ div.a2b table#short_info {
 #auctions button.textButtonV2.brown {
   color: var(--nm-white) !important;
 }
-
 
 /* Sticky wrapper (simulate button area) */
 #stickyWrapper {
@@ -1576,9 +1603,8 @@ div.reports table#overview td.sub .messageStatusUnread {
 }
 /* report read icon*/
 div.reports table#overview td.sub .messageStatusRead {
-  hue-rotate(157deg) contrast(1.1) brightness(0.87) saturate(1.2)
+  filter: hue-rotate(157deg) contrast(1.1) brightness(0.67) saturate(1.2);
 }
-
 
 .tlw-oasis-sum {
   color: var(--nm-white) !important;
@@ -1633,6 +1659,34 @@ div.reports table#overview td.sub .messageStatusRead {
   color: var(--nm-white) !important;
 }
 
+i[class*="carry"] {
+  filter: brightness(0.65) contrast(2.5);
+}
+
+/*background*/
+#reportWrapper .iconButton:not(.disabled):before, 
+#reportWrapper button.icon:not(.disabled):before {
+  background-color: var(--nm-base) !important;
+}
+#reportWrapper .iconButton:not(.disabled):after, 
+#reportWrapper button.icon:not(.disabled):after {
+filter: brightness(0.5) contrast(1.9) !important;
+}
+
+/*frame*/
+#reportWrapper button.icon:not(.disabled) {
+  background-color: var(--nm-base) !important;
+}
+
+/*icons*/
+#reportWrapper button.icon i,
+#reportWrapper .iconButton i {
+  filter: brightness(1.04) contrast(1.1) !important;
+}
+
+i.troopDead_small {
+  filter: brightness(1.499) contrast(2.5) !important;
+}
 
 /* === MISC === */
 .progressBar .bar {

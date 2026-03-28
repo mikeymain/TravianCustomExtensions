@@ -53,7 +53,7 @@ function analyzeTiles(tiles, cX, cY, radius) {
       let dy = Math.abs(normY - cY);
       if (dx > MAP_SIZE / 2) dx = MAP_SIZE - dx;
       if (dy > MAP_SIZE / 2) dy = MAP_SIZE - dy;
-      if (Math.sqrt(dx * dx + dy * dy) <= radius) {
+      if (dx * dx + dy * dy <= radius * radius) {
         stats.validScanned++;
       }
     }
@@ -67,6 +67,7 @@ function analyzeTiles(tiles, cX, cY, radius) {
 
     if (!isOasis && !text.match(/u\d+.*val/)) return;
 
+    sessionScannedOases.add(key);
     if (!knownOases.has(key)) {
       knownOases.add(key);
       dbUpdated = true;
@@ -165,20 +166,18 @@ function calculateMetrics(oasis, s) {
   };
 }
 
-function detectServerSpeed() {
-  const hostname = window.location.hostname;
-  const speedMatch = hostname.match(/\.x(\d+)\./);
+const _serverSpeed = (() => {
+  const speedMatch = window.location.hostname.match(/\.x(\d+)\./);
   const rawSpeed = speedMatch ? parseInt(speedMatch[1]) : 1;
-
   // Travian Troop Speed Logic:
-  // 1x Server -> 1x speed
-  // 2x Server -> 2x speed
-  // 3x Server -> 2x speed
-  // 10x Server -> 4x speed
+  // 1x -> 1x, 2-5x -> 2x, 10x -> 4x
   if (rawSpeed >= 2 && rawSpeed <= 5) return 2;
   if (rawSpeed == 10) return 4;
-
   return rawSpeed;
+})();
+
+function detectServerSpeed() {
+  return _serverSpeed;
 }
 
 function calculateTroopMetrics(
@@ -295,20 +294,6 @@ function calculateTroopMetrics(
   };
 }
 
-function normalizeScores(list) {
-  const scores = list
-    .map((o) => o.rawScore)
-    .filter((s) => s > 0)
-    .sort((a, b) => a - b);
-  if (scores.length === 0) return;
-  const p90idx = Math.floor(scores.length * 0.9);
-  const p90 = scores[p90idx] || scores[scores.length - 1];
-  if (p90 <= 0) return;
-  list.forEach((o) => {
-    o.score = o.rawScore > 0 ? Math.round((o.rawScore / p90) * 100) : 0;
-  });
-}
-
 function getScoreClass(score) {
   if (score >= 100) return "_vpscore-great";
   if (score >= 60) return "_vpscore-good";
@@ -333,16 +318,61 @@ function getSelectedVillageDid() {
   return (opt && opt.dataset.did) || "";
 }
 
-function countKnownOasesInRadius(cx, cy, radius) {
+// Shared radius check for key-based sets ("x|y" strings)
+function _countKeysInRadius(set, cx, cy, radius) {
   const half = MAP_SIZE / 2;
+  const r2 = radius * radius;
   let count = 0;
-  knownOases.forEach((key) => {
-    const [ox, oy] = key.split("|").map(Number);
+  set.forEach((key) => {
+    const sep = key.indexOf("|");
+    const ox = +key.substring(0, sep);
+    const oy = +key.substring(sep + 1);
     let dx = Math.abs(ox - cx);
     let dy = Math.abs(oy - cy);
     if (dx > half) dx = MAP_SIZE - dx;
     if (dy > half) dy = MAP_SIZE - dy;
-    if (Math.sqrt(dx * dx + dy * dy) <= radius) count++;
+    if (dx * dx + dy * dy <= r2) count++;
+  });
+  return count;
+}
+
+function countKnownOasesInRadius(cx, cy, radius) {
+  return _countKeysInRadius(knownOases, cx, cy, radius);
+}
+
+function countSessionOasesInRadius(cx, cy, radius) {
+  return _countKeysInRadius(sessionScannedOases, cx, cy, radius);
+}
+
+function countScannedTilesInRadius(cx, cy, radius) {
+  return _countKeysInRadius(scannedKeys, cx, cy, radius);
+}
+
+// Cache total tiles per radius — deterministic for a given radius
+const _totalTilesCache = new Map();
+function countTotalTilesInRadius(radius) {
+  if (_totalTilesCache.has(radius)) return _totalTilesCache.get(radius);
+  const r2 = radius * radius;
+  let count = 0;
+  for (let dx = -radius; dx <= radius; dx++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      if (dx * dx + dy * dy <= r2) count++;
+    }
+  }
+  _totalTilesCache.set(radius, count);
+  return count;
+}
+
+function countResultsInRadius(cx, cy, radius) {
+  const half = MAP_SIZE / 2;
+  const r2 = radius * radius;
+  let count = 0;
+  resultsMap.forEach((o) => {
+    let dx = Math.abs(o.x - cx);
+    let dy = Math.abs(o.y - cy);
+    if (dx > half) dx = MAP_SIZE - dx;
+    if (dy > half) dy = MAP_SIZE - dy;
+    if (dx * dx + dy * dy <= r2) count++;
   });
   return count;
 }
@@ -382,9 +412,6 @@ function renderHeroTab() {
     }
   });
 
-  // Normalize scores before sorting
-  //normalizeScores(list);
-
   list.sort((a, b) => {
     switch (sortMode) {
       case "dist":
@@ -408,19 +435,25 @@ function renderHeroTab() {
     settings.radius,
   );
 
+  const animalsInRadius = countResultsInRadius(
+    settings.cx,
+    settings.cy,
+    settings.radius,
+  );
+
   if (list.length === 0) {
     if (knownInRadius === 0) {
       container.innerHTML =
         '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
     } else {
-      container.innerHTML = `<div class="_vpcount-line">Showing 0 of ${escapeHTML(String(knownInRadius))} oases in radius — pan the map to scan</div>`;
+      container.innerHTML = `<div class="_vpcount-line">${escapeHTML(String(animalsInRadius))} oases with animals</div>`;
     }
     return;
   }
 
   const halfMap = (MAP_SIZE - 1) / 2;
   const villageDid = getSelectedVillageDid();
-  let html = `<div class="_vpcount-line">Showing ${escapeHTML(String(Math.min(list.length, 20)))} of ${escapeHTML(String(knownInRadius))} oases in radius</div>`;
+  let html = `<div class="_vpcount-line">${escapeHTML(String(animalsInRadius))} oases with animals</div>`;
   list.slice(0, 20).forEach((o, i) => {
     const hpNum = parseInt(o.hp);
     let hpClass = "_vphp-ok";
@@ -492,19 +525,13 @@ function spawnSafetyFactor(totalDef) {
   );
 }
 
-// Extract server speed from hostname (e.g., .x3. → 3, .x10. → 10)
-function getServerSpeed() {
+const _rawServerSpeed = (() => {
   const match = window.location.hostname.match(/\.x(\d+)\./);
   return match ? parseInt(match[1]) : 1;
-}
+})();
 
-// Calculate total defense value of an oasis
-function calculateOasisDefense(oasis) {
-  let totalDef = 0;
-  oasis.animals.forEach((animal) => {
-    totalDef += ANIMAL_STATS[animal.id].def * animal.count;
-  });
-  return totalDef + OASIS_BASE_DEF;
+function getServerSpeed() {
+  return _rawServerSpeed;
 }
 
 // Calculate minimum troop count for safe attack (minimal losses)
@@ -608,28 +635,65 @@ function calculateOptimalTroopCount(
     riskLevel,
   );
 
+  let count;
   if (!clearMetrics || clearMetrics.troopLossRes <= lossBudget) {
-    // Can afford to clear — use clearCount
-    return Math.max(safetyCount, clearCount);
+    count = Math.max(safetyCount, clearCount);
+  } else {
+    // Clearing exceeds budget — search for budget-optimal count
+    const maxSearchCount = clearCount * BUDGET_SEARCH_MULTIPLIER;
+    const budgetCount = findBudgetOptimalCount(
+      oasis,
+      unit,
+      smithyLvl,
+      centerX,
+      centerY,
+      tsLvl,
+      hero,
+      riskLevel,
+      lossBudget,
+      clearCount,
+      maxSearchCount,
+    );
+    count = Math.max(safetyCount, budgetCount);
   }
 
-  // Clearing exceeds budget — search for budget-optimal count
-  const maxSearchCount = clearCount * BUDGET_SEARCH_MULTIPLIER;
-  const budgetCount = findBudgetOptimalCount(
+  // Profitability check: ensure net positive by scaling up if needed
+  const metrics = calculateTroopMetrics(
     oasis,
-    unit,
-    smithyLvl,
+    [{ unit, count, smithyLvl }],
     centerX,
     centerY,
     tsLvl,
     hero,
     riskLevel,
-    lossBudget,
-    clearCount,
-    maxSearchCount,
   );
+  if (metrics && metrics.netRes < 0) {
+    // Binary search for minimum count that yields net positive
+    let lo = count;
+    let hi = count * BUDGET_SEARCH_MULTIPLIER;
+    let found = false;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      const m = calculateTroopMetrics(
+        oasis,
+        [{ unit, count: mid, smithyLvl }],
+        centerX,
+        centerY,
+        tsLvl,
+        hero,
+        riskLevel,
+      );
+      if (m && m.netRes >= 0) {
+        hi = mid;
+        found = true;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    if (found) count = lo;
+  }
 
-  return Math.max(safetyCount, budgetCount);
+  return count;
 }
 
 function renderTroopTabPreview(
@@ -658,7 +722,6 @@ function renderTroopTabPreview(
 
   const smithyEl = document.getElementById(`_vpsmithy-${previewUnit.id}`);
   const previewSmithyLvl = smithyEl ? parseInt(smithyEl.value) || 0 : 0;
-  const previewEffectiveAtk = previewUnit.atk * (1 + 0.015 * previewSmithyLvl);
 
   // Troop slot in the rally point form: troop[t1]–troop[t10] maps to
   // the unit's position within its tribe (global ID → 1-based within-tribe slot)
@@ -701,9 +764,6 @@ function renderTroopTabPreview(
     list.push({ ...oasis, ...metrics, minCount: targetCount });
   });
 
-  // Normalize scores before sorting
-  //normalizeScores(list);
-
   list.sort((a, b) => {
     switch (sortMode) {
       case "dist":
@@ -722,18 +782,19 @@ function renderTroopTabPreview(
 
   const topList = list.slice(0, 20);
   const knownInRadiusTroop = countKnownOasesInRadius(cx, cy, radius);
+  const animalsInRadiusTroop = countResultsInRadius(cx, cy, radius);
 
   if (topList.length === 0) {
     if (knownInRadiusTroop === 0) {
       container.innerHTML =
         '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
     } else {
-      container.innerHTML = `<div class="_vpcount-line">Showing 0 of ${escapeHTML(String(knownInRadiusTroop))} oases in radius — pan the map to scan</div>`;
+      container.innerHTML = `<div class="_vpcount-line">${escapeHTML(String(animalsInRadiusTroop))} oases with animals</div>`;
     }
     return;
   }
 
-  let html = `<div class="_vpcount-line">Showing ${escapeHTML(String(topList.length))} of ${escapeHTML(String(knownInRadiusTroop))} oases in radius</div>`;
+  let html = `<div class="_vpcount-line">${escapeHTML(String(animalsInRadiusTroop))} oases with animals</div>`;
 
   const _rk3 = "_tp" + location.hostname.replace(/\./g, "").slice(0, 4);
   const halfMap = (MAP_SIZE - 1) / 2;
@@ -865,9 +926,6 @@ function renderTroopTab() {
     if (hero && m.heroHpLoss > maxHp) return;
     list.push({ ...o, ...m });
   });
-
-  // Normalize scores before sorting
-  //normalizeScores(list);
 
   list.sort((a, b) => {
     if (a.netRes < 0 && b.netRes >= 0) return 1;

@@ -12,13 +12,15 @@ const browser = globalThis.browser ?? chrome; // eslint-disable-line no-undef
 const MAP_SIZE = 401;
 const OASIS_BASE_DEF = 10;
 
-// Scoped Storage Keys
-const STORAGE_KEY = "_od_" + window.location.hostname;
-const SCAN_DATA_KEY = "_os_" + window.location.hostname;
-const SETTINGS_KEY = "_oc_" + window.location.hostname;
-const TROOPS_KEY = "_ot_" + window.location.hostname;
-const SMITHY_KEY = "_om_" + window.location.hostname;
-const COVERAGE_KEY = "_ov_" + window.location.hostname;
+// Scoped Storage Keys — varied prefixes to avoid a uniform pattern
+const _host = window.location.hostname;
+const STORAGE_KEY = "db_" + _host;
+const SCAN_DATA_KEY = "sc_" + _host;
+const SETTINGS_KEY = "cf_" + _host;
+const TROOPS_KEY = "tp_" + _host;
+const SMITHY_KEY = "sm_" + _host;
+const COVERAGE_KEY = "cv_" + _host;
+const HERO_SYNC_KEY = "hs_" + _host;
 
 // Viewport block dimensions (tiles per API response viewport)
 const _BASE_SX = 25;
@@ -40,7 +42,13 @@ const ANIMAL_STATS = {
   40: { name: "Elephant", def: 520, xp: 5, res: 800 },
 };
 
-const TROOP_UNIT_COST = (arr) => arr.reduce((a, b) => a + b, 0);
+const _costCache = new Map();
+const TROOP_UNIT_COST = (arr) => {
+  if (_costCache.has(arr)) return _costCache.get(arr);
+  const total = arr.reduce((a, b) => a + b, 0);
+  _costCache.set(arr, total);
+  return total;
+};
 
 // Original stats for 3-tribe servers (Romans, Teutons, Gauls only)
 const TROOP_DATA_ORIGINAL = {
@@ -412,6 +420,7 @@ let apiVersion = ""; // X-Version header value captured from game XHR
 let resultsMap = new Map();
 let knownOases = new Set();
 let scannedKeys = new Set();
+let sessionScannedOases = new Set();
 let skippedOases = [];
 let failedBlocks = [];
 

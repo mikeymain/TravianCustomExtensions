@@ -88,27 +88,41 @@ function updateCoverageDisplay() {
   const cX = centerVal[0] || 0;
   const cY = centerVal[1] || 0;
   const radius = parseInt(document.getElementById("_vpradius")?.value) || 20;
-  const pct = _getCoveragePct(cX, cY, radius);
-  let found = 0;
-  resultsMap.forEach((o) => {
-    let dx = Math.abs(o.x - cX);
-    let dy = Math.abs(o.y - cY);
-    if (dx > MAP_SIZE / 2) dx = MAP_SIZE - dx;
-    if (dy > MAP_SIZE / 2) dy = MAP_SIZE - dy;
-    if (Math.sqrt(dx * dx + dy * dy) <= radius) found++;
-  });
+  const mode = document.getElementById("_vpmode")?.value || "GRID";
 
-  fill.style.width = pct + "%";
-
-  if (pct >= 100) {
-    label.textContent = found + " oases found";
-    if (meter) meter.title = "Fully scanned within radius";
-  } else if (pct > 0) {
-    label.textContent = pct + "% — " + found + " oases";
-    if (meter) meter.title = "Pan the map to discover more oases";
+  if (mode === "DB") {
+    const scanned = countSessionOasesInRadius(cX, cY, radius);
+    const known = countKnownOasesInRadius(cX, cY, radius);
+    const updPct = known === 0 ? 0 : Math.round((scanned / known) * 100);
+    fill.style.width = updPct + "%";
+    if (known === 0) {
+      label.textContent = "No known oases";
+      if (meter) meter.title = "Run discovery mode first";
+    } else {
+      label.textContent = `${scanned}/${known} (${updPct}%) oases`;
+      if (meter)
+        meter.title =
+          updPct >= 100
+            ? "All known oases updated"
+            : "Pan the map to update more oases";
+    }
   } else {
-    label.textContent = "Pan map to scan";
-    if (meter) meter.title = "Pan the map to scan oases";
+    const tilesScanned = countScannedTilesInRadius(cX, cY, radius);
+    const tilesTotal = countTotalTilesInRadius(radius);
+    const tilePct =
+      tilesTotal === 0 ? 0 : Math.round((tilesScanned / tilesTotal) * 100);
+    fill.style.width = tilePct + "%";
+    if (tilesScanned === 0) {
+      label.textContent = "Pan map to scan";
+      if (meter) meter.title = "Pan the map to scan oases";
+    } else {
+      label.textContent = `${tilesScanned}/${tilesTotal} (${tilePct}%) tiles`;
+      if (meter)
+        meter.title =
+          tilePct >= 100
+            ? "Fully scanned within radius"
+            : "Pan the map to discover more oases";
+    }
   }
 }
 
@@ -534,10 +548,11 @@ function createUI() {
   document.getElementById("_vpview-db").onclick = viewDatabase;
   document.getElementById("_vpdb-close").onclick = closeDatabaseView;
 
-  document.getElementById("_vpsync-hero").onclick = syncHeroStats;
+  document.getElementById("_vpsync-hero").onclick = () => syncHeroStats(true);
 
   loadSettings();
   loadDatabase();
   updateCoverageDisplay();
   renderResults();
+  syncHeroStats();
 }

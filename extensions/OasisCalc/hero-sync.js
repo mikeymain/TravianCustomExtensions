@@ -2,7 +2,19 @@
  * hero-sync.js — Hero attribute retrieval via JSON API
  */
 
-async function syncHeroStats() {
+// Minimum interval between auto-syncs (ms)
+const _HERO_SYNC_INTERVAL = 10 * 60 * 1000;
+let _lastHeroSync = 0;
+
+// Load persisted sync timestamp so throttle survives page reloads
+browser.storage.local.get(HERO_SYNC_KEY).then((data) => {
+  if (data && data[HERO_SYNC_KEY]) _lastHeroSync = data[HERO_SYNC_KEY];
+});
+
+async function syncHeroStats(force) {
+  // Skip if recently synced (unless forced by button click)
+  if (!force && Date.now() - _lastHeroSync < _HERO_SYNC_INTERVAL) return;
+
   const syncBtn = document.getElementById("_vpsync-hero");
   if (syncBtn) {
     syncBtn.innerText = "\u{1F504} Syncing...";
@@ -59,6 +71,11 @@ async function syncHeroStats() {
     if (!dataFound) {
       throw new Error("Hero stats not found in API response.");
     }
+
+    _lastHeroSync = Date.now();
+    const obj = {};
+    obj[HERO_SYNC_KEY] = _lastHeroSync;
+    browser.storage.local.set(obj);
 
     saveSettings();
     renderResults();
