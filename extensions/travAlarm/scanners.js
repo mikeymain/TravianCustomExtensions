@@ -322,14 +322,6 @@ function scanResources() {
       if (/\d+:\d+:\d+/.test(text)) delay = parseSmartDuration(text);
     }
     const threshold = type === "storage" ? STORAGE_THRESHOLD : 7200000;
-    if (type === "storage" && delay <= 0) {
-      const alarmName = `${icon} ${name} | ${vName} ${serverTag}`;
-      currentAlarms.forEach((a) => {
-        if (a.name === alarmName && !a.silenced)
-          api.runtime.sendMessage({ type: "SILENCE_ALARM", id: a.id });
-      });
-      return;
-    }
     if (delay > 0 && delay < threshold) {
       const alarmName = `${icon} ${name} | ${vName} ${serverTag}`;
       const newScheduledTime = Date.now() + delay;
