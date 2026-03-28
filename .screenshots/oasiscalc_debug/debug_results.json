@@ -1,0 +1,1012 @@
+{
+  "network_responses": [
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 99,
+      "oasis_count": 9,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 84,
+            "y": 69
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;84&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;69&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">51</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">35</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">20</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u39\"></i><span class=\"value \">11</span></div>"
+        },
+        {
+          "position": {
+            "x": 83,
+            "y": 66
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;83&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;66&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">10</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">9</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">5</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 74,
+          "y": 69
+        },
+        "uid": 51,
+        "aid": 5,
+        "did": 27854,
+        "title": "{k.dt} Magic-Bootcamp",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;74&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;69&#x202c;)</span></span>&#x202c;<br />{k.spieler} Magic-B<br />{k.einwohner} 481<br />{k.allianz} UH<br />{k.volk} {a.v6}"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 961,
+      "oasis_count": 90,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 88,
+            "y": 77
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;88&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;77&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">5</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">3</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">2</span></div>"
+        },
+        {
+          "position": {
+            "x": 93,
+            "y": 77
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;93&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;77&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">10</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">8</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">1</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 64,
+          "y": 77
+        },
+        "title": "{k.vt} {k.f3}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;64&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;77&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 62,
+      "oasis_count": 5,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 66,
+            "y": 79
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;66&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">13</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">9</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">4</span></div>"
+        },
+        {
+          "position": {
+            "x": 72,
+            "y": 79
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;72&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">47</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">45</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">18</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u39\"></i><span class=\"value \">20</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 64,
+          "y": 79
+        },
+        "title": "{k.vt} {k.f11}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;64&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 541,
+      "oasis_count": 45,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 65,
+            "y": 96
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;65&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;96&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">3</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">2</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">1</span></div>"
+        },
+        {
+          "position": {
+            "x": 70,
+            "y": 96
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;70&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;96&#x202c;)</span></span>&#x202c;<br />{a:r2} {a.r2} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">1</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">10</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">6</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 63,
+          "y": 96
+        },
+        "title": "{k.vt} {k.f3}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;63&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;96&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 837,
+      "oasis_count": 75,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 52,
+            "y": 96
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;52&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;96&#x202c;)</span></span>&#x202c;<br />{a:r2} {a.r2} 25%"
+        },
+        {
+          "position": {
+            "x": 53,
+            "y": 96
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;53&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;96&#x202c;)</span></span>&#x202c;<br />{a:r2} {a.r2} 25%"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 36,
+          "y": 96
+        },
+        "title": "{k.vt} {k.f11}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;36&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;96&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 710,
+      "oasis_count": 35,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 36,
+            "y": 65
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;36&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;65&#x202c;)</span></span>&#x202c;<br />{a:r2} {a.r2} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">20</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">14</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">7</span></div>"
+        },
+        {
+          "position": {
+            "x": 49,
+            "y": 65
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;49&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;65&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">4</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">5</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">3</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u40\"></i><span class=\"value \">2</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 34,
+          "y": 73
+        },
+        "uid": 2579,
+        "aid": 49,
+        "did": 25800,
+        "title": "{k.dt} \u0e51",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;34&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;73&#x202c;)</span></span>&#x202c;<br />{k.spieler} Samson<br />{k.einwohner} 559<br />{k.allianz} Gndor<br />{k.volk} {a.v3}"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 620,
+      "oasis_count": 46,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 35,
+            "y": 42
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;35&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;42&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">76</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">74</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">52</span></div>"
+        },
+        {
+          "position": {
+            "x": 61,
+            "y": 42
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;61&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;42&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">13</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">10</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">10</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 34,
+          "y": 42
+        },
+        "title": "{k.vt} {k.f5}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;34&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;42&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 631,
+      "oasis_count": 45,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 67,
+            "y": 46
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;67&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;46&#x202c;)</span></span>&#x202c;<br />{a:r2} {a.r2} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">31</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">22</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">11</span></div>"
+        },
+        {
+          "position": {
+            "x": 70,
+            "y": 46
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;70&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;46&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">16</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">32</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">9</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 95,
+          "y": 57
+        },
+        "title": "Forest",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;95&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;57&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 932,
+      "oasis_count": 79,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 110,
+            "y": 59
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;110&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;59&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">46</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">29</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">24</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u39\"></i><span class=\"value \">13</span></div>"
+        },
+        {
+          "position": {
+            "x": 111,
+            "y": 59
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;111&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;59&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">13</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">20</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">16</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 95,
+          "y": 59
+        },
+        "title": "Forest",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;95&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;59&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 651,
+      "oasis_count": 79,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 104,
+            "y": 80
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;104&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;80&#x202c;)</span></span>&#x202c;<br />{a:r3} {a.r3} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">122</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">43</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u34\"></i><span class=\"value \">40</span></div>"
+        },
+        {
+          "position": {
+            "x": 109,
+            "y": 80
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;109&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;80&#x202c;)</span></span>&#x202c;<br />{a:r2} {a.r2} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">39</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">26</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">16</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u40\"></i><span class=\"value \">14</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 95,
+          "y": 80
+        },
+        "title": "{k.vt} {k.f10}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;95&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;80&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 589,
+      "oasis_count": 53,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 93,
+            "y": 100
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;93&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;100&#x202c;)</span></span>&#x202c;<br />{a:r3} {a.r3} 25%"
+        },
+        {
+          "position": {
+            "x": 98,
+            "y": 100
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;98&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;100&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">79</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">41</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">26</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u39\"></i><span class=\"value \">12</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 92,
+          "y": 100
+        },
+        "title": "Forest",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;92&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;100&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 961,
+      "oasis_count": 91,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 64,
+            "y": 78
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;64&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;78&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">3</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">1</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">1</span></div>"
+        },
+        {
+          "position": {
+            "x": 72,
+            "y": 78
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;72&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;78&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">16</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">16</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">20</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">7</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u39\"></i><span class=\"value \">8</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 63,
+          "y": 78
+        },
+        "title": "Lake",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;63&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;78&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 61,
+      "oasis_count": 4,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 66,
+            "y": 79
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;66&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">13</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">9</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">4</span></div>"
+        },
+        {
+          "position": {
+            "x": 72,
+            "y": 79
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;72&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">47</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">45</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">18</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u39\"></i><span class=\"value \">20</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 64,
+          "y": 79
+        },
+        "title": "{k.vt} {k.f11}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;64&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 961,
+      "oasis_count": 87,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 82,
+            "y": 80
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;82&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;80&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">1</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">1</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">3</span></div>"
+        },
+        {
+          "position": {
+            "x": 66,
+            "y": 79
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;66&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">13</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">9</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">4</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 64,
+          "y": 80
+        },
+        "uid": 4103,
+        "did": 29918,
+        "title": "{k.dt} Village de Joko",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;64&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;80&#x202c;)</span></span>&#x202c;<br />{k.spieler} Joko<br />{k.einwohner} 97<br />{k.allianz} <br />{k.volk} {a.v3}"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 961,
+      "oasis_count": 87,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 82,
+            "y": 80
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;82&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;80&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">1</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">1</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">3</span></div>"
+        },
+        {
+          "position": {
+            "x": 66,
+            "y": 79
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;66&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">13</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">9</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">4</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 64,
+          "y": 80
+        },
+        "uid": 4103,
+        "did": 29918,
+        "title": "{k.dt} Village de Joko",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;64&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;80&#x202c;)</span></span>&#x202c;<br />{k.spieler} Joko<br />{k.einwohner} 97<br />{k.allianz} <br />{k.volk} {a.v3}"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 961,
+      "oasis_count": 49,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 28,
+            "y": 75
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;28&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;75&#x202c;)</span></span>&#x202c;<br />{a:r2} {a.r2} 25%"
+        },
+        {
+          "position": {
+            "x": 51,
+            "y": 74
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;51&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;74&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">8</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">8</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">6</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 21,
+          "y": 75
+        },
+        "title": "{k.vt} {k.f2}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;21&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;75&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 745,
+      "oasis_count": 61,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 92,
+            "y": 103
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;92&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;103&#x202c;)</span></span>&#x202c;<br />{a:r3} {a.r3} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">3</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">2</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u34\"></i><span class=\"value \">1</span></div>"
+        },
+        {
+          "position": {
+            "x": 79,
+            "y": 102
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;79&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;102&#x202c;)</span></span>&#x202c;<br />{a:r3} {a.r3} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">46</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">23</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">29</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u34\"></i><span class=\"value \">22</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 68,
+          "y": 103
+        },
+        "title": "{k.vt} {k.f10}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;68&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;103&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 760,
+      "oasis_count": 83,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 42,
+            "y": 99
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;42&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;99&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">9</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">4</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">1</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">5</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u39\"></i><span class=\"value \">2</span></div>"
+        },
+        {
+          "position": {
+            "x": 44,
+            "y": 99
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;44&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;99&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 50%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">9</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">14</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u38\"></i><span class=\"value \">1</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 39,
+          "y": 99
+        },
+        "title": "{k.vt} {k.f3}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;39&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;99&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 571,
+      "oasis_count": 44,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 76,
+            "y": 49
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;76&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;49&#x202c;)</span></span>&#x202c;<br />{a:r2} {a.r2} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">31</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">23</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">12</span></div>"
+        },
+        {
+          "position": {
+            "x": 79,
+            "y": 49
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;79&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;49&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">5</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">3</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">2</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 95,
+          "y": 62
+        },
+        "title": "Forest",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;95&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;62&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 778,
+      "oasis_count": 68,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 95,
+            "y": 65
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;95&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;65&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{a:r4} {a.r4} 25%"
+        },
+        {
+          "position": {
+            "x": 111,
+            "y": 65
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;111&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;65&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">43</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">36</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">25</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 96,
+          "y": 65
+        },
+        "title": "{k.vt} {k.f3}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;96&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;65&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 448,
+      "oasis_count": 52,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 99,
+            "y": 86
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;99&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;86&#x202c;)</span></span>&#x202c;<br />{a:r2} {a.r2} 25%<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">18</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">18</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">6</span></div>"
+        },
+        {
+          "position": {
+            "x": 105,
+            "y": 86
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;105&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;86&#x202c;)</span></span>&#x202c;<br />{a:r3} {a.r3} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">126</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">54</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u34\"></i><span class=\"value \">49</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 100,
+          "y": 86
+        },
+        "title": "Forest",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;100&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;86&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 371,
+      "oasis_count": 34,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 88,
+            "y": 104
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;88&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;104&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u39\"></i><span class=\"value \">5</span></div>"
+        },
+        {
+          "position": {
+            "x": 97,
+            "y": 104
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;97&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;104&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">22</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">19</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">9</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 89,
+          "y": 104
+        },
+        "title": "{k.vt} {k.f12}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;89&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;104&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 254,
+      "oasis_count": 12,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 52,
+            "y": 68
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;52&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;68&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%"
+        },
+        {
+          "position": {
+            "x": 54,
+            "y": 68
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;54&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;68&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">8</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">5</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">4</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u39\"></i><span class=\"value \">3</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 53,
+          "y": 68
+        },
+        "title": "Clay",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;53&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;68&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 353,
+      "oasis_count": 19,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 64,
+            "y": 47
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;64&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;47&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">10</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">8</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">6</span></div>"
+        },
+        {
+          "position": {
+            "x": 54,
+            "y": 45
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;54&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;45&#x202c;)</span></span>&#x202c;<br />{a:r2} {a.r2} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">6</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">4</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">2</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 52,
+          "y": 47
+        },
+        "title": "{k.vt} {k.f3}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;52&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;47&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 961,
+      "oasis_count": 91,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 66,
+            "y": 79
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;66&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">13</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">9</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">4</span></div>"
+        },
+        {
+          "position": {
+            "x": 72,
+            "y": 79
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;72&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">47</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">45</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">18</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u39\"></i><span class=\"value \">20</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 63,
+          "y": 79
+        },
+        "uid": 3964,
+        "did": 29576,
+        "title": "{k.dt} SPARTA 3",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;63&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;<br />{k.spieler} Brena94<br />{k.einwohner} 159<br />{k.allianz} <br />{k.volk} {a.v8}"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 961,
+      "oasis_count": 90,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 66,
+            "y": 79
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;66&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">13</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">9</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">4</span></div>"
+        },
+        {
+          "position": {
+            "x": 72,
+            "y": 79
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;72&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">47</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">45</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">18</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u39\"></i><span class=\"value \">20</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 64,
+          "y": 79
+        },
+        "title": "{k.vt} {k.f11}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;64&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 91,
+      "oasis_count": 7,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 81,
+            "y": 81
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;81&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;81&#x202c;)</span></span>&#x202c;<br />{a:r3} {a.r3} 25%"
+        },
+        {
+          "position": {
+            "x": 88,
+            "y": 81
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;88&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;81&#x202c;)</span></span>&#x202c;<br />{a:r4} {a.r4} 50%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">58</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u33\"></i><span class=\"value \">39</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u38\"></i><span class=\"value \">33</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u39\"></i><span class=\"value \">16</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 65,
+          "y": 81
+        },
+        "title": "{k.vt} {k.f5}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;65&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;81&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 961,
+      "oasis_count": 87,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 82,
+            "y": 80
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;82&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;80&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">1</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">1</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">3</span></div>"
+        },
+        {
+          "position": {
+            "x": 66,
+            "y": 79
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;66&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;79&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">13</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">9</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u37\"></i><span class=\"value \">4</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 64,
+          "y": 80
+        },
+        "uid": 4103,
+        "did": 29918,
+        "title": "{k.dt} Village de Joko",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;64&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;80&#x202c;)</span></span>&#x202c;<br />{k.spieler} Joko<br />{k.einwohner} 97<br />{k.allianz} <br />{k.volk} {a.v3}"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 721,
+      "oasis_count": 68,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 92,
+            "y": 103
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;92&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;103&#x202c;)</span></span>&#x202c;<br />{a:r3} {a.r3} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">3</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">2</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u34\"></i><span class=\"value \">1</span></div>"
+        },
+        {
+          "position": {
+            "x": 63,
+            "y": 102
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;63&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;102&#x202c;)</span></span>&#x202c;<br />{a:r1} {a.r1} 25%<br />{a:r4} {a.r4} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u35\"></i><span class=\"value \">13</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u36\"></i><span class=\"value \">5</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 63,
+          "y": 103
+        },
+        "title": "{k.vt} {k.f10}",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;63&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;103&#x202c;)</span></span>&#x202c;"
+      }
+    },
+    {
+      "url": "https://cw2.x2.international.travian.com/api/v1/map/position",
+      "tile_count": 839,
+      "oasis_count": 74,
+      "oasis_samples": [
+        {
+          "position": {
+            "x": 36,
+            "y": 101
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;36&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;101&#x202c;)</span></span>&#x202c;<br />{a:r3} {a.r3} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">12</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">6</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u34\"></i><span class=\"value \">4</span></div>"
+        },
+        {
+          "position": {
+            "x": 38,
+            "y": 101
+          },
+          "did": -1,
+          "title": "{k.fo}",
+          "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;38&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;101&#x202c;)</span></span>&#x202c;<br />{a:r3} {a.r3} 25%<br />{k.animals}<br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u31\"></i><span class=\"value \">12</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u32\"></i><span class=\"value \">6</span></div><br /><div class=\"inlineIcon tooltipUnit\" title=\"\"><i class=\"unit u34\"></i><span class=\"value \">6</span></div>"
+        }
+      ],
+      "non_oasis_sample": {
+        "position": {
+          "x": 37,
+          "y": 101
+        },
+        "title": "Mountain",
+        "text": "&#x202d;<span class=\"coordinates coordinatesWrapper\"><span class=\"coordinateX\">(&#x202d;37&#x202c;</span><span class=\"coordinatePipe\">|</span><span class=\"coordinateY\">&#x202d;101&#x202c;)</span></span>&#x202c;"
+      }
+    }
+  ],
+  "console_msgs": [
+    "[verbose] [DOM] Input elements should have autocomplete attributes (suggested: \"current-password\"): (More info: https://goo.gl/9p2vKq) %o",
+    "[error] Refused to execute inline script because it violates the following Content Security Policy directive: \"script-src 'self' 'wasm-unsafe-eval' 'inline-speculation-rules' http://localhost:* http://127.0.0.1:*\". Either the 'unsafe-inline' keyword, a hash ('sha256-RvdwZfGLsKikDyloiry553ET+MbAhxKr6ERHOsmON9Q='), or a nonce ('nonce-...') is required to enable inline execution.\n"
+  ]
+}

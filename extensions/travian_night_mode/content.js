@@ -1,0 +1,2091 @@
+// ════════════════════════════════════════════════════════════════
+// Travian Night Mode v3.0 — Production-Ready Dark Theme
+// ════════════════════════════════════════════════════════════════
+//
+// Architecture:
+// - CSS organized by specificity (low → high)
+// - Theme variables centralized
+// - Extension overrides clearly separated
+// - Utility functions for common operations
+//
+// Maintenance:
+// - To add new rules: find appropriate section by target element
+// - To modify colors: edit CSS variables in theme config
+// - To debug: check browser DevTools → Elements → Styles
+
+"use strict";
+
+// ════════════════════════════════════════════════════════════════
+// CONFIGURATION
+// ════════════════════════════════════════════════════════════════
+
+const NIGHT_MODE_CONFIG = {
+	styleId: "travian-night-mode",
+	storageKey: "nightMode",
+	defaultEnabled: true,
+	themeAttribute: "data-theme",
+	themeValues: {
+		dark: "night",
+		light: "default",
+	},
+};
+
+// ════════════════════════════════════════════════════════════════
+// THEME DEFINITION
+// ════════════════════════════════════════════════════════════════
+
+const THEME = {
+	variables: `
+:root {
+  /* Base colors */
+  --nm-white:      #dcdee6;   /* Brightest */
+  --nm-gray:       #cccddb;
+  --nm-muted:      #b1b1b1;
+  --nm-dim:        #6b7080;
+  --nm-dead:       #4e505c;
+  --nm-soft:       #3d3f46;
+  --nm-border:     #3a3f4d;
+  --nm-elevated:   #2d3240;
+  --nm-orbit:      #3b3c41;
+  --nm-hover:      #2a3040;
+  --nm-card:       #262a33;
+  --nm-stripe:     #232730;
+  --nm-overlay:    #202331d4;
+  --nm-base:       #1e2028;
+  --nm-input:      #1a1d24;
+  --nm-black:      #000000;   /* Darkest */
+
+  /* Accent colors */
+  --nm-green-txt:  #c0d8a0;
+  --nm-green:	     #91bf53;
+  --nm-link:       #6fa037;
+  --nm-green-hdr:  #313d1e;
+  --nm-red:        #e05555;
+  --nm-cyan:       #75cbdf;
+  --nm-gold:       #ffdda8;
+
+  /* hue rotation */
+  --nm-hue-purple:    164deg;
+}
+`,
+
+	// ────────────────────────────────────────────────────────────
+	// CORE LAYOUT (Low specificity, applies broadly)
+	// ────────────────────────────────────────────────────────────
+	layout: `
+/* Main content container */
+#content {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+
+
+
+
+
+/* aliance */
+#allianceBonusWrapper #contributionBox #bonusSelection label,
+.roundedCornersBox h4 {
+  filter: hue-rotate(var(--nm-hue-purple)) saturate(2) brightness(0.8) contrast(1.3) !important;
+}
+
+.alliance-bonuses-overview h4.round {
+  filter: brightness(1.3) hue-rotate(157deg) !important;
+}
+
+.iconValueBox {
+  background-color: var(--nm-white) !important;
+}
+
+
+
+
+
+
+/*quest reward cards*/
+#tasks .rewardBonus:before, #tasks .task:not(.placeholder):before, 
+#tasks .task:not(.placeholder).group .titleDecoration {
+  filter: grayscale(1);
+}
+
+.contentV2 .progressBar .bar .filling.primary.green {
+  filter: hue-rotate(var(--nm-hue-purple)) saturate(2) brightness(0.91) contrast(1.3);
+}
+
+.contentV2 .progressBar .bar {
+  --backgroundColorStart: #bd9608 !important;
+  --backgroundColorEnd: #ffffff !important;
+}
+
+.pagination {
+  filter: hue-rotate(var(--nm-hue-purple)) !important;
+}
+
+#tasks .rewardBonus .rewardInfo h4 {
+  color: var(--nm-black) !important;
+}
+
+
+
+
+
+
+/*  green rectangular buttons */
+.buttonFramed.rectangle.withText:before {
+    filter: hue-rotate(164deg) saturate(2) !important;
+}
+
+/* green round buttons */
+.buttonFramed.round.green:before {
+  background-color: #7e31e4 !important; 
+  box-shadow: inset 0 -2px 1px 1px #9a64ff, inset 2px -1px 1px 0 #f5cb41, inset -2px -1px 1px 0 #ecc850, inset 0 2px 1px 1px #ffb6f996 !important;
+}
+.buttonFramed.round.green:hover::before {
+  filter: brightness(1.3) !important;
+  background-color: #7e31e4 !important;
+  box-shadow: inset 0 -2px 1px 1px #9a64ff, inset 2px -1px 1px 0 #f5cb41, inset -2px -1px 1px 0 #ecc850, inset 0 2px 1px 1px #ffb6f996 !important;
+}
+.buttonFramed.round.green.disabled:before {
+  background-color: #562299 !important;
+  box-shadow: inset 0 -2px 1px 1px #9a64ff, inset 2px -1px 1px 0 #f5cb41, inset -2px -1px 1px 0 #ecc850, inset 0 2px 1px 1px #ffb6f996 !important;
+  saturate(0.2) brightness(0.72) !important;
+}
+
+
+
+
+
+
+/* GRAY UI */
+/* sidebars */
+.sidebar .sidebarBox .content:before,
+.sidebar #sidebarBoxVillageList .content .groupWrapper {
+  filter: saturate(0.17) brightness(0.95);
+}
+
+.sidebar .sidebarBox.toggleable .toggle button svg.toggleArrow .caret {
+  stroke: var(--nm-white) !important;
+}
+
+.sidebar .sidebarBox.toggleable .toggle button:before {
+  background-color: #7e31e4;
+  border: 2px solid transparent;
+  border-color: #ecc7508a #ffffff96 #ecc7509a;
+}
+
+#sidebarBoxVillageList > div.content > div.villageList {
+  filter: saturate(0.17) brightness(0.95);
+}
+
+
+
+
+
+/* village groups*/
+.sidebar #sidebarBoxVillageList .content .villageList .listEntry.group {
+  filter: saturate(2.03);
+}
+
+#villageName > form > svg {
+  filter: saturate(0.17) brightness(0.95);
+}
+
+
+
+
+
+
+/* topBar Hero Wrapper */
+#topBarHeroWrapper #topBarHero .heroImageButton:after {
+  filter: grayscale(0.7) brightness(1.2);
+}
+
+#topBarHeroWrapper #topBarHero:after {
+  filter: grayscale(0.8) brightness(1.1);
+}
+
+
+
+
+
+
+/* top bar */
+#servertime, body div#background:before, 
+#topBar #header.referAFriend:before, 
+#header #navigation>a:before, #header #navigation>label:before,
+#header #navigation>a:hover:before, #header #navigation>label:hover:before,
+#header .currency:before {
+  filter: grayscale(1) brightness(0.86);
+}
+
+#stockBar .warehouse .stockBarButton,
+#stockBar .granary .stockBarButton {
+  background-color: var(--nm-dead) !important;
+  color: #f7f7f7 !important;
+}
+
+#stockBar .warehouse:before,
+#stockBar .granary:before {
+  background-color: var(--nm-orbit) !important;
+}
+
+#stockBar .warehouse .stockBarButton,
+#stockBar .granary .stockBarButton {
+  border-top-color: var(--nm-white) !important; 
+}
+
+#stockBar .granary .capacity i, #stockBar .warehouse .capacity i {
+  filter: grayscale(0.65) brightness(1.2);
+}
+
+#header #navigation > a, #header #navigation > label {
+  background-image: linear-gradient(to bottom, #fffdfa, #372714);
+}
+
+#header #navigation > a, 
+#header #navigation > label,
+#header #navigation > a:hover, 
+#header #navigation > label:hover {
+  background-image: linear-gradient(to bottom, #fffdfa, #372714);
+}
+
+#header #navigation > a:hover:after, #header #navigation > label:hover {
+  filter: hue-rotate(4deg) brightness(1.1) saturate(1.12);
+}
+
+#header #navigation > a:after, #header #navigation > label {
+  filter: brightness(1.1) saturate(0.25);
+}
+
+.dialogV1.dialogWrapper .manual.dialog #dialogContent .troopDataWrapper,
+.dialogV1.dialogWrapper .manual.dialog #dialogContent .troopInfoWrapper {
+  background-color: var(--nm-base) !important;
+}
+
+#dialogContent > h1 {
+  color: var(--nm-white) !important;
+text-shadow: 
+  calc(var(--scaleXFactor) * 1px) 0 0 #1c1c1b, 
+  calc(var(--scaleXFactor) * 1px) 1px 0 #2f2c2a, 
+  0 1px 0 #7d6161, 
+  calc(var(--scaleXFactor) * -1px) 1px 0 #5e463a, 
+  calc(var(--scaleXFactor) * -1px) 0 0 #5e463a, 
+  calc(var(--scaleXFactor) * -1px) -1px 0 #5e463a, 
+  0 -1px 0 #5e463a, 
+  calc(var(--scaleXFactor) * 1px) -1px 0 #5e463a;
+}
+
+div#build div.bigUnitSection .unitZoom:focus {
+  background-color: var(--nm-base) !important;
+}
+
+div#build div.bigUnitSection .unitZoom:hover {
+  background-color: var(--nm-card) !important;
+}
+
+
+
+
+
+
+/* Content wrappers */
+#center #contentOuterContainer .contentContainer {
+  background-color: var(--nm-base) !important;
+}
+
+.contentNavi.subNavi .scrollingContainer .content a {
+    background-color: var(--nm-base) !important;
+    background-image: none !important;
+    color: var(--nm-gold) !important;
+    width: 100% !important;
+    height: 42px !important;
+    line-height: 42px !important;
+    display: inline-block !important;
+    text-align: center !important;
+    padding: 0 10px !important;
+    box-sizing: border-box !important;
+    box-shadow: 0 -10px 2px -5px rgba(0, 0, 0, .45) inset, 0 20px 10px -5px rgba(0, 0, 0, .2) inset !important;
+    border-top: solid 1px #2d1408 !important;
+    border-bottom: solid 1px #d7b672 !important;
+    border-left: none !important;
+    border-right: none !important;
+    text-shadow: none !important;
+    white-space: nowrap !important;
+    text-overflow: ellipsis !important;
+    overflow: hidden !important;
+    transition-duration: 150ms !important;
+}
+
+#contentOuterContainer .village2 .buildingList {
+    top: -59px;
+    left: 419px;
+}
+
+table td, table th {
+  background-color: var(--nm-base);
+}
+
+table thead td {
+  color: var(--nm-white) !important;
+}
+
+div.productionBoostSpeechBubble td {
+  color: var(--nm-white) !important;
+}
+
+.fluidSpeechBubble .fluidSpeechBubble-bl, .fluidSpeechBubble .fluidSpeechBubble-br, .fluidSpeechBubble .fluidSpeechBubble-tl, .fluidSpeechBubble .fluidSpeechBubble-tr {
+  filter: opacity(0);
+}
+
+div.productionBoostSpeechBubble .speechArrowBack {
+  filter: opacity(0);
+}
+
+#contentOuterContainer.contentPage {
+  background-color: transparent !important;
+}
+
+#content > table > tbody > tr {
+  background-color: var(--nm-base) !important;
+}
+
+#content > table > thead > tr > td {
+  color: var(--nm-white) !important;
+}
+  
+#content > table > tbody > tr > td {
+  color: var(--nm-white) !important;
+}
+
+#villages > tbody > tr.hl > td {
+  background-color: var(--nm-elevated) !important;
+}
+
+#heroes > tbody > tr.hl > td {
+  background-color: var(--nm-elevated) !important;
+}
+
+/*gold menu
+  #paymentWizardContent > div.advantagesBonusBox.goldClub.active {
+  color : var(--nm-base) !important;
+}
+
+#paymentWizard > div.accountBalance > div > span {
+  color : var(--nm-white) !important;
+}
+
+.dialogContainer p, .dialogContainer span, .dialogContainer div {
+  color: var(--nm-gold) !important;
+}
+
+#paymentWizard > div.header {
+  color : var(--nm-gold) !important;
+}
+
+#troops > thead > tr > th {
+  background-color: var(--nm-overlay) !important;
+}
+
+
+
+
+
+
+/* Paper backgrounds */
+.paperTop,
+.paperBottom {
+  background-image: none !important;
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+.contentNavi.subNavi .scrollingContainer .content {
+  color: var(--nm-gold) !important; 
+}
+
+#content > div.paper > div > div.paperTop > div > div.separator {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+`,
+
+	// ────────────────────────────────────────────────────────────
+	// NAVIGATION
+	// ────────────────────────────────────────────────────────────
+	navigation: `
+/* Tab bar container */
+.contentNavi.subNavi {
+  background-color: var(--nm-input) !important;
+  border-color: var(--nm-border) !important;
+}
+
+
+
+
+
+
+/* Tab states */
+.tabItem.active {
+  background-color: var(--nm-overlay) !important;
+  color: var(--nm-gold) !important;
+}
+
+.tabItem.normal {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-gold) !important;
+}
+
+
+#tasks > div > div.taskOverview > div.rewardBonus > div.rewardInfo > h4 {
+  color: var(--nm-orbit) !important; 
+}
+
+
+
+
+
+
+/* Styled tabs (hero menu, tasks — all use same look) */
+#heroV2 > div:nth-child(2) > div.contentNavi.subNavi.tabFavorWrapper > div > div > a,
+#tasks > div > div:nth-child(2) > div.contentNavi.subNavi.tabFavorWrapper > div > div > a {
+  background-color: var(--nm-base) !important;
+  background-image: none !important;
+  color: var(--nm-gold) !important;
+  width: 100% !important;
+  height: 42px !important;
+  line-height: 42px !important;
+  display: inline-block !important;
+  text-align: center !important;
+  padding: 0 10px !important;
+  box-sizing: border-box !important;
+  box-shadow: 0 -10px 2px -5px rgba(0,0,0,.45) inset, 0 20px 10px -5px rgba(0,0,0,.2) inset !important;
+  border-top: solid 1px #2d1408 !important;
+  border-bottom: solid 1px #d7b672 !important;
+  border-left: none !important;
+  border-right: none !important;
+  text-shadow: none !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
+  overflow: hidden !important;
+  transition-duration: 150ms !important;
+}
+
+#heroV2 > div:nth-child(2) > div.contentNavi.subNavi.tabFavorWrapper > div > div > a:hover,
+#tasks > div > div:nth-child(2) > div.contentNavi.subNavi.tabFavorWrapper > div > div > a:hover {
+  background-color: var(--nm-hover) !important;
+  background-image: none !important;
+}
+
+#content.buildMarketBuy .merchantsInformation:not(.placeholder), #content.buildMarketOffer .merchantsInformation:not(.placeholder), #content.buildMarketSendResources .merchantsInformation:not(.placeholder), #content.buildRallyPointFarmList .noticeBox, #content.heroAdventure .videoFeatureBonusBox, #content.heroAdventure .walkingCalculationWrapper, .dialogWrapper #videoFeature.infoScreen .videoFeatureBonusBox {
+  background-color: var(--nm-base) !important;
+}
+
+#heroAdventure > table > tbody > tr > td {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+  
+#content.heroAdventure .adventureList th {
+  color: var(--nm-white) !important;
+}
+
+#content.buildMarketSendResources .groupHeader {
+  border: none !important;
+}
+
+.contentV2 h4 {
+  color: var(--nm-white) !important;
+}
+
+/* 1. Make the main backdrop pink */
+.dialogContainer, 
+.dialogContainer .dialogContents, 
+.dialogContainer .content, 
+.dialogContainer .featureCollection,
+.dialogContainer .featureContent, 
+.dialogContainer .activation,
+.dialogContainer .dialogDragBar {
+    background-color: var(--nm-base) !important;
+    background-image: none !important;   
+}
+
+/* 2. PROTECT THE ICONS: This part is crucial for the images to show */
+/* We target the featureImage classes and any element with 'icon' in it */
+.dialogContainer .featureImage,
+.dialogContainer [class*="Image"], 
+.dialogContainer [class*="Icon"],
+.dialogContainer i {
+    background-color: transparent !important;
+}
+
+`,
+
+	// ────────────────────────────────────────────────────────────
+	// TABLES
+	// ────────────────────────────────────────────────────────────
+	tables: `
+/* resources tabs */
+#content > div.contentNavi.tabNavi > div.container.active > div.content.favor {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+#search_navi > div.searchWrapper {
+  background-color: var(--nm-elevated) !important;
+}
+
+#player > tbody {
+  background-color: var(--nm-base) !important;
+}
+
+#player > tbody > tr.hl > td {
+  background-color: var(--nm-elevated) !important;
+}
+
+#player > thead > tr > td {
+  color: var(--nm-white) !important;
+}
+
+#player > tbody > tr > td {
+  color: var(--nm-white) !important;
+}
+
+#troopSendForm > table > tbody > tr > th,
+#troopSendForm > table > tbody > tr > td {
+  background-color: var(--nm-base) !important;
+}
+
+
+/*overview tab*/
+#overview > thead > tr > td {
+  color: var(--nm-white) !important; 
+  background-color: var(--nm-elevated) !important;
+}
+
+#overview > tbody > tr > td.vil.fc,
+#overview > tbody > tr > td.att,
+#overview > tbody > tr > td.bui,
+#overview > tbody > tr > td.tro,
+#overview > tbody > tr > td.tra.lc {
+  background-color: var(--nm-elevated) !important;
+}
+
+
+
+
+/* Overview table */
+#overview > tbody,
+#overview > tbody * {
+  color: var(--nm-link) !important;
+}
+
+
+
+
+/*resources tab*/
+#ressources > thead > tr > td {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+#ressources > tbody > tr.hl > td.vil.fc,
+#ressources > tbody > tr.hl > td.lum,
+#ressources > tbody > tr.hl > td.clay,
+#ressources > tbody > tr.hl > td.iron,
+#ressources > tbody > tr.hl > td.crop,
+#ressources > tbody > tr.hl > td.tra.lc {
+  background-color: var(--nm-elevated) !important;
+}
+
+#ressources > tbody > tr.sum > td {
+  background-color: var(--nm-elevated) !important;
+}
+
+
+
+
+/* village name */
+#ressources a {
+  color: var(--nm-link) !important;
+}
+
+
+
+/* village resource count */
+#ressources > tbody > tr > td.vil.fc > span {
+  color: var(--nm-white) !important;
+}
+#ressources > tbody > tr > td.tra.lc > a {
+  color: var(--nm-white) !important;
+}
+#ressources > tbody > tr.sum > td.vil > span {
+  color: var(--nm-white) !important;
+}
+
+div.village3 table#overview td.vil.fc { 
+  color : var(--nm-link) !important; 
+}
+
+#overview > tbody > tr:nth-child(4) > td.vil.fc > span {
+  color: var(--nm-base) !important;
+}
+
+#overview > tbody > tr > td.sub > div > a {
+  color: var(--nm-link) !important;
+}
+
+/* Mark all checkbox */
+#markAll > span > label {
+  color: var(--nm-white) !important;
+}
+`,
+
+	// ────────────────────────────────────────────────────────────
+	// FORMS & INPUTS
+	// ────────────────────────────────────────────────────────────
+	forms: `
+/* Form inputs (scoped to #content to avoid extension conflicts) */
+#content input[type=date],
+#content input[type=datetime-local],
+#content input[type=datetime],
+#content input[type=email],
+#content input[type=month],
+#content input[type=number],
+#content input[type=password],
+#content input[type=search],
+#content input[type=tel],
+#content input[type=text],
+#content input[type=time],
+#content input[type=url],
+#content input[type=week],
+#content select,
+#content textarea {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+  border-color: var(--nm-dim) !important;
+}
+
+
+
+
+/* Troop count links (clickable numbers) — green */
+#content table#troops a {
+  color: var(--nm-green) !important;
+}
+
+
+
+
+/* Form switches */
+.formV2 .switch {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+  border-color: var(--nm-border) !important;
+}
+
+
+
+
+/* Map filter */
+.mapFilter {
+  background-color: var(--nm-card) !important;
+  color: var(--nm-white) !important;
+}
+`,
+
+	// ────────────────────────────────────────────────────────────
+	// DIALOGS & MODALS
+	// ────────────────────────────────────────────────────────────
+	dialogs: `
+/* Dialog container */
+.dialogContainer {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+div.linklist div.recommendedLinks { 
+  background-color: var(--nm-card) !important; 
+}
+
+.dialogContainer .dialogContents {
+  background-color: var(--nm-card) !important;
+  color: var(--nm-white) !important;
+}
+
+body > div.dialogOverlay.enabled.dialogVisible > div > div > div > div {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+
+
+
+/* Dialog content */
+#dialogContent > h3,
+#dialogContent > div > h3 {
+  color: var(--nm-white) !important;
+}
+
+#dialogContent > div > div.resourceRowBody > div.resourceInput.formV2 > label > div {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+
+
+
+/* Dialog tables */
+.dialogContainer table {
+  color: var(--nm-white) !important;
+  border-color: var(--nm-dim) !important;
+}
+
+.dialogContainer table td,
+.dialogContainer table th {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+  border-color: var(--nm-dim) !important;
+}
+
+.dialogContainer input {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+  border-color: var(--nm-dim) !important;
+}
+
+
+
+
+/* Payment wizard / gold shop */
+.dialogContainer #paymentWizardContent,
+.dialogContainer #paymentWizardContent h3,
+.dialogContainer #paymentWizardContent div:not(.purple),
+.dialogContainer #paymentWizardContent span,
+.dialogContainer #paymentWizardContent p {
+  color: var(--nm-base) !important;
+}
+.dialogContainer #paymentWizardContent button.purple,
+.dialogContainer #paymentWizardContent button.purple div,
+.dialogContainer #paymentWizardContent button.purple span {
+  color: var(--nm-white) !important;
+}
+.dialogContainer #paymentWizard .tabItem {
+  background-color: var(--nm-base) !important;
+  background-image: none !important;
+  color: var(--nm-gold) !important;
+  box-shadow: 0 -10px 2px -5px rgba(0,0,0,.45) inset, 0 20px 10px -5px rgba(0,0,0,.2) inset !important;
+  border-top: solid 1px #2d1408 !important;
+  border-bottom: solid 1px #d7b672 !important;
+  border-left: none !important;
+  border-right: none !important;
+  text-shadow: none !important;
+  transition-duration: 150ms !important;
+}
+.dialogContainer #paymentWizard .tabItem.active {
+  background-color: var(--nm-base) !important;
+  background-image: none !important;
+  color: var(--nm-gold) !important;
+}
+.dialogContainer #paymentWizard .content.active::after {
+  display: none !important;
+}
+.dialog.paymentShopV4 .contentNavi .content.active a:before,
+.dialog.paymentShopV0 .contentNavi .content.active a:before {
+  background-image: linear-gradient(rgba(255, 255, 255, 0) 3px, rgba(255, 255, 255, .45) 4px, rgba(255, 255, 255, 0) 7px, rgba(255, 255, 255, 0) 27px, #9d6960 50px) !important;
+}
+.dialogContainer #paymentWizard .tabItem:hover,
+.dialogContainer #paymentWizard .content.active .tabItem:hover {
+  background-color: var(--nm-hover) !important;
+}
+
+
+
+
+/* NPC dialog */
+#npc {
+  margin-bottom: 8px !important;
+  border-color: var(--nm-dim) !important;
+}
+
+#npc table {
+  background-color: var(--nm-elevated) !important;
+  border-color: var(--nm-dim) !important;
+}
+
+#npc table td,
+#npc table th {
+  background-color: var(--nm-card) !important;
+  color: var(--nm-white) !important;
+  border-color: var(--nm-dim) !important;
+}
+
+#npc * {
+  background-color: var(--nm-base) !important;
+  border-color: var(--nm-dim) !important;
+}
+
+div.a2b .destination {
+  background-color: var(--nm-card) !important;
+}
+
+div.a2b table#short_info {
+  background-color: var(--nm-base) !important;
+}
+`,
+
+	// ────────────────────────────────────────────────────────────
+	// BUTTONS
+	// ────────────────────────────────────────────────────────────
+	buttons: `
+/* Button text colors */
+.buttonFramed.rectangle.withText.grey > div {
+  color: #393939 !important;
+}
+
+.textButtonV2.buttonSecondary.rectangle.withIcon.toggle.brown,
+.buttonSecondary.toggle.brown.active {
+  --fontColor: var(--nm-white);
+  color: var(--nm-white) !important;
+}
+
+.buttonFramed svg .icon {
+  filter: grayscale(1) brightness(1.1) contrast(0.94);
+}
+
+#auctions button.textButtonV2.brown {
+  color: var(--nm-white) !important;
+}
+
+
+
+
+/* Sticky wrapper (simulate button area) */
+#stickyWrapper {
+  background-color: var(--nm-base) !important;
+  background-image: none !important;
+  border-top: none !important;
+  border-bottom: none !important;
+}
+`,
+
+	// ────────────────────────────────────────────────────────────
+	// GAME PAGES
+	// ────────────────────────────────────────────────────────────
+	gamePages: `
+/* === VILLAGE (DORF1/DORF2) === */
+.villageInfobox,
+.buildingList {
+  background-color: var(--nm-overlay) !important;
+}
+
+div.village1 .villageInfoWrapper .villageInfobox table thead th {
+  color: var(--nm-white) !important;
+}
+
+#contentOuterContainer > div > div.villageInfoWrapper {
+  color: var(--nm-white) !important;
+}
+
+#movements > tbody > tr:nth-child(2) > td:nth-child(2) > div.dur_r {
+  color: var(--nm-muted) !important;
+}
+
+#movements span.adventure {
+  color: var(--nm-cyan) !important;
+}
+
+.buildingList > ul > li > div.buildDuration {
+  color: var(--nm-muted) !important;
+}
+
+.buildingList ul li {
+  color: var(--nm-white) !important;
+}
+
+.buildingList > h5 {
+  color: var(--nm-white) !important;
+}
+
+
+
+
+/* === BUILDING PAGES === */
+#build {
+  color: var(--nm-white) !important;
+}
+
+#build > div > p > a {
+  color: var(--nm-white) !important;
+}
+
+#build > div > h4 {
+  color: var(--nm-white) !important;
+}
+
+[id^="contract_building"] > div.build_desc > h2 {
+  color: var(--nm-white) !important;
+}
+
+#build div.action {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#build div.action .innerTroopWrapper {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#nonFavouriteTroops > div.action.troop > div > div.details > div.cta > input {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+.upgradeBuilding {
+  background-color: var(--nm-stripe) !important;
+}
+
+#build .upgradeBuilding.completed .completedMessage span {
+  color: var(--nm-white) !important;
+}
+
+div.messages table#overview th.dat a {
+  color: var(--nm-white) !important;
+}
+
+h4.round,
+div.round {
+  background-color: var(--nm-green-hdr) !important;
+  color: var(--nm-white) !important;
+}
+
+.buildingWrapper {
+  border-bottom-color: var(--nm-border) !important;
+}
+
+#expansionTab > h4:nth-child(1), #expansionTab > h4:nth-child(3) {
+  color: var(--nm-base) !important;
+}
+
+#contract > div.inlineIconList.resourceWrapper {
+  color: var(--nm-white) !important;
+}
+
+#build > div.buildingDescription > div.description {
+  color: var(--nm-white) !important;
+}
+
+#build > div.upgradeBuilding > div.upgradeButtonsContainer.section2Enabled > div.section1 > div,
+#build > div.upgradeBuilding > div.upgradeButtonsContainer.section2Enabled > div.section1 > span,
+#build > div.upgradeBuilding > div.upgradeButtonsContainer.section2Enabled > div.section2 > div,
+#build > div.upgradeBuilding > div.upgradeButtonsContainer.section2Enabled > div.section2 > span {
+  color: var(--nm-white) !important;
+}
+
+#contract > div.upgradeBlocked > div {
+  color: var(--nm-muted) !important;
+}
+
+#contract > div.upgradeBlocked > div > span._w-nm {
+  color: var(--nm-muted) !important;
+}
+
+button.textButtonV1.gold.disabled, button.textButtonV1.gold:disabled { color: var(--nm-base) !important; }
+
+#build_value th,
+#build_value td {
+  background: transparent !important;
+}
+
+
+
+
+/* === RALLY POINT === */
+#rallyPoint {
+  color: var(--nm-white) !important;
+}
+
+.subTabs .subTabs_tabs {
+  border-bottom: solid 1px var(--nm-base) !important;
+}
+
+.subTabs .subTabs_tabs:after, .subTabs .subTabs_tabs:before {
+  background-image: none;
+}
+
+#resourceSelection > div,
+#rallyPointSimulators .subTabs {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#bonusBox0 > h4 {
+  background-color: var(--nm-base) !important;
+}
+
+#tradeRoutes > div.tradeRouteCollection > div > div {
+  color: var(--nm-base) !important;
+}
+
+div.a2b table#troops td {
+  background-color: var(--nm-base) !important;
+}
+
+#movements > tbody > tr > td > div {
+  color: var(--nm-muted) !important;
+}
+
+#bonusBox0, #bonusBox1, #bonusBox2, #bonusBox3 {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#contributionBox {
+  background-color: var(--nm-base) !important;
+}
+
+#tradeRouteEditCreate > div.targetSelector > div:nth-child(1) > label > div.label.pinned {
+  background-color: var(--nm-card) !important;
+  color: var(--nm-white) !important;
+}
+
+#bonusSelection > label {
+  color: var(--nm-base) !important;
+}
+
+div.a2b table#troops { 
+  background-color: var(--nm-base) !important;
+}
+
+div#build.gid16 table.troop_details thead a { 
+  color: var(--nm-white) !important;
+}
+
+#build > div > form > div.destination > table:nth-child(2) > tbody > tr > td,
+#build > div > form > div.destination > table:nth-child(1) > tbody > tr > td:nth-child(1),
+#build > div > form > div.destination > table:nth-child(1) > tbody > tr > td.compactInput {
+  background-color: var(--nm-card) !important;
+}
+
+
+
+
+/* === COMBAT SIMULATOR === */
+#combatSimulatorForm > div.role.attacker,
+#combatSimulatorForm > div.role.attacker > div.content,
+#combatSimulatorForm > div.role.defender,
+#combatSimulatorForm > div.role.defender > div.content,
+#combatSimulator .results .combatStatistics .additionalRewards {
+  background-color: var(--nm-base) !important;
+}
+
+#combatSimulator .tribeSelection.reinforcement,
+#combatSimulator > div.results > div.result.attack > div.content.preventMobileSwipeNavigation > table > tbody > tr.troopsResult,
+#combatSimulator > div.results > div.result.defence > div.content.preventMobileSwipeNavigation > table > tbody > tr.troopsResult {
+  background-color: var(--nm-base) !important;
+  border-color: var(--nm-border) !important;
+}
+
+#combatSimulator .results .combatStatistics table {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+
+#combatSimulator .results .combatStatistics table thead th {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+#combatSimulator .results .combatStatistics table tbody tr:nth-child(2n) th,
+#combatSimulator .results .combatStatistics table tbody tr:nth-child(2n) td {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+
+
+
+/*result statistics rows 1*/
+#combatSimulator > div.results > div.combatStatistics > table > tbody > tr:nth-child(1),
+#combatSimulator > div.results > div.combatStatistics > table > tbody > tr:nth-child(3) {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#combatSimulator .results .separator .title {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#combatSimulator .results .combatStatistics table tbody tr td {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+
+#combatSimulator .results .result {
+  background-color: var(--nm-base) !important;
+}
+
+
+
+
+/* === HERO === */
+#heroes {
+  color: var(--nm-white) !important;
+}
+
+.heroItemV1.notClickable { cursor: default !important; }
+
+#heroV2 > div:nth-child(7) > div.formV2.heroHideSwitch > label > div.label {
+  color: var(--nm-white) !important;
+}
+
+#content.heroV2Attributes .attributeBox::before {
+  background-color: var(--nm-base) !important;
+}
+
+#heroV2 > div:nth-child(4) > div > div.changeProduction > div.resource > span {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+#heroV2 > div:nth-child(4) > div > div.changeProduction .bar {
+  --backgroundColorStart: var(--nm-dim);
+  --backgroundColorEnd: var(--nm-dim);
+}
+
+.featureDescription {
+  color: var(--nm-white) !important;
+}
+
+#heroAdventure > div.videoFeatureBonusBox.adventureDuration.watchReady > div.featureDescription {
+  color: var(--nm-white) !important;
+}
+
+img.hero_on_adventure {
+  filter: invert(1) hue-rotate(0deg) !important;
+}
+
+
+
+
+/* === AUCTION HOUSE === */
+.auctionsBuy,
+.auctionsSell {
+  color: var(--nm-white) !important;
+}
+
+table.itemType th {
+  background-color: var(--nm-elevated) !important;
+}
+
+table.itemType td {
+  background-color: var(--nm-base) !important;
+}
+
+table.itemType td.heroItemImage {
+  background-color: var(--nm-card) !important;
+}
+
+button.active[class*="listLayout"] {
+  background-color: var(--nm-elevated) !important;
+}
+
+#auctions > div.groupAndControls > div.listControl > div.controlSection.listLayout > button,
+#auctions > div.groupAndControls > div.listControl > div.controlSection.reload,
+#auctions > div.groupAndControls > div.listControl > div.controlSection.reload > button {
+  color: var(--nm-white) !important;
+}
+
+#auctions > div.heroV2.sell > div.sellItems > div.description > h3,
+#auctions > div.heroV2.sell > h3,
+#auctions > div:nth-child(4) > div.listHeadline > h4,
+#auctions > div:nth-child(5) > h4 {
+  color: var(--nm-white) !important;
+}
+
+#auctions > div.groupAndControls > div.formV2.buyViewSwitch > label > div.label {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+
+
+
+/* === FARM LIST === */
+#content.buildRallyPointFarmList .villageWrapper .farmListWrapper .farmListHeader:before { 
+  background-color: var(--nm-base) !important;
+   color: var(--nm-white) !important;}
+
+.formV2 label.checkbox input:not([type=checkbox]):not([type=radio]), .formV2 label.checkbox select, .formV2 label.checkbox textarea, .formV2 label.input input:not([type=checkbox]):not([type=radio]), .formV2 label.input select, .formV2 label.input textarea, .formV2 label.radio input:not([type=checkbox]):not([type=radio]), .formV2 label.radio select, .formV2 label.radio textarea, .formV2 label.select input:not([type=checkbox]):not([type=radio]), .formV2 label.select select, .formV2 label.select textarea, .formV2 label.switch input:not([type=checkbox]):not([type=radio]), .formV2 label.switch select, .formV2 label.switch textarea, .formV2 label.textarea input:not([type=checkbox]):not([type=radio]), .formV2 label.textarea select, .formV2 label.textarea textarea {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+  border-color: var(--nm-dim) !important;
+}
+
+#createFarmListForm > div.onlyLossesSelection > label > div {
+  color : var(--nm-white) !important;
+}
+
+#_o-preview-unit {
+  color: var(--nm-white) !important;
+}
+
+#farmListTargetForm > div.deactivateSlot > label > div {
+  color : var(--nm-white) !important;
+}
+
+#createFarmListForm > h4 {
+color: var(--nm-white) !important; 
+}
+
+#createFarmListForm > label.input.valid > div.label.pinned {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#createFarmListForm > label.select.valid > div.label.pinned {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#farmListTargetForm > div.listSelector > label > div.label.pinned {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#farmListTargetForm > div.targetSelection > div.inputWrapper > label.input.search > div {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#farmListTargetForm > div.targetSelection > div.inputWrapper > label.input.coordinateX.withCustomValidationRenderElement.valid > div.label.pinned {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#farmListTargetForm > div.targetSelection > div.inputWrapper > label.input.coordinateY.withCustomValidationRenderElement.valid > div.label.pinned {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#farmListTargetForm > h4 {
+  color: var(--nm-white) !important;
+}
+
+
+
+
+/* === MARKETPLACE === */
+.buildMarketplace,
+#marketplaceSendResources {
+  color: var(--nm-white) !important;
+}
+
+.headline::before {
+  background-color: var(--nm-base) !important;
+}
+
+#tradeRoutes > div.tradeRouteCollection > div > div {
+  color: var(--nm-white) !important;
+}
+
+#content.buildMarketTradeRoutes .tradeRouteCollection table thead th.departure svg, #content.buildMarketTradeRoutes .tradeRouteCollection table thead th.merchants svg {
+  fill : var(--nm-gold) !important;
+}
+
+#tradeRoutes > div.tradeRouteCollection > div > div.nextDelivery > svg {
+  fill: var(--nm-gold) !important;
+}
+
+#tradeRouteEditCreate > div.targetSelector > div.destinationOptions > label > div {
+  color: var(--nm-white) !important;
+}
+
+#tradeRouteEditCreate > div.deactivateTradeRoute > label > div {
+  color: var(--nm-white) !important;
+}
+
+#tradeRouteEditCreate > div.deliveriesSelector > label > div > span {
+  color: var(--nm-white) !important;
+} 
+
+#tradeRouteEditCreate > div.timeSelector > label > div {
+  color: var(--nm-white) !important;
+}
+
+
+
+
+/* Marketplace gold text */
+#npc_market_button > span { color: var(--nm-base) !important; }
+
+#marketplaceSendResources > div > div > div.groupHeader > div.title {
+  color: var(--nm-white) !important;
+}
+
+#content.buildMarketSendResources .groupHeader::before {
+  background-color: var(--nm-base) !important;
+}
+
+#marketplaceSendResources > div > div > div.listHeader {
+  background-color: var(--nm-base) !important;
+}
+
+#marketplaceSendResources > div > div > div.listHeader > div.resources {
+  color: var(--nm-white) !important;
+}
+
+#marketplaceSendResources > div > form > div > h3,
+#marketplaceSendResources > div > h3 {
+  color: var(--nm-white) !important;
+}
+
+#marketplaceSendResources > div > div.merchantsInformation {
+  background-color: var(--nm-base) !important;
+}
+
+#marketplaceSendResources > div > div.merchantsInformation > div.available {
+  color: var(--nm-white) !important;
+}
+
+#marketplaceOffer > div.merchantsInformation {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#marketplaceOffer > div.merchantsInformation > div.available > span {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-muted) !important;
+}
+
+._r-label {
+  color: var(--nm-white) !important;
+}
+
+._r-unit-item span {
+  color: var(--nm-white) !important;
+}
+
+._r-unit-hint {
+  color: var(--nm-muted) !important;
+}
+
+._r-cost-header {
+  color: var(--nm-white) !important;
+}
+
+._r-buildinfo-row {
+  color: var(--nm-white) !important; 
+}
+
+._r-cost-val {
+  color: var(--nm-white) !important; 
+}
+
+._r-highlight,
+#_r-resource-preview > div._r-preview-header > span._r-preview-total._r-ok {
+  color: var(--nm-green) !important; 
+}
+
+#_r-resource-preview > div._r-preview-warn {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+#_r-resource-preview > div._r-preview-header > span:nth-child(1),
+#_r-resource-preview > div._r-preview-grid > div:nth-child(1),
+#_r-resource-preview > div._r-preview-grid > div:nth-child(2),
+#_r-resource-preview > div._r-preview-grid > div:nth-child(3),
+#_r-resource-preview > div._r-preview-grid > div:nth-child(4),
+#_r-resource-preview > div._r-preview-grid > div:nth-child(1) > span._r-preview-need,
+#_r-resource-preview > div._r-preview-grid > div:nth-child(2) > span._r-preview-need,
+#_r-resource-preview > div._r-preview-grid > div:nth-child(3) > span._r-preview-need,
+#_r-resource-preview > div._r-preview-grid > div:nth-child(4) > span._r-preview-need {
+  color: var(--nm-white) !important;
+}
+
+#_r-can-_r-preview-warn > div {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+#marketplaceOffer > div.headerWrapper > h3 {
+  color: var(--nm-white) !important;
+}
+
+#marketplaceBuy > h3 {
+  color: var(--nm-white) !important;
+}
+
+#marketplaceBuy > div.merchantsInformation {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.search > input[type=text],
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.search > div.results {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+  border-color: var(--nm-muted) !important;
+}
+
+
+
+
+/* ===  coordinate input boxes  === */
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.coordinateX > input[type=text],
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.coordinateY > input[type=text] {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+  border-color: var(--nm-muted) !important;
+}
+
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.search > div {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.search > div.label {
+  color: var(--nm-black) !important;
+  background-color: var(--nm-white) !important;
+}
+
+
+
+
+/* === label === */
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.coordinateX.withCustomValidationRenderElement.valid > div.label.pinned,
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.coordinateY.withCustomValidationRenderElement.valid > div.label.pinned {
+  color: var(--nm-black) !important;
+  background-color: var(--nm-white) !important;
+}
+
+
+
+
+/* === delivery amount text colour  === */
+#marketplaceSendResources > div > form > div > div > div.deliveriesSelector > label > div > span {
+  color: var(--nm-white) !important;
+}
+
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.coordinateX > div.label,
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.coordinateY > div.label {
+  color: var(--nm-white) !important;
+}
+
+#marketplaceSendResources > div > div:nth-child(4) > div.listFooter {
+  background-color: var(--nm-base) !important;
+}
+
+
+
+
+/* === STATISTICS === */
+#statisticsV2 {
+  color: var(--nm-white) !important;
+}
+
+#statisticsV2 h4 {
+  color: var(--nm-white) !important;
+}
+
+#serverProgression > h4 {
+  color: var(--nm-white) !important;
+}
+
+#serverProgressionTribeDistribution > div > div.legendContainer > div > table > thead > tr > td:nth-child(2) {
+  color: var(--nm-white) !important;
+}
+
+#statisticsV2 #militaryStrengthRank td.rank > a {
+  color: var(--nm-white) !important;
+}
+
+#militaryStrengthRank > div:nth-child(3) > div > div.legendContainer > div.simpleLegend > table > tbody > tr > td.rank > a > span {
+  color: var(--nm-base) !important;
+}
+
+#militaryStrengthRank td.rank > a {
+  color: var(--nm-white) !important;
+}
+
+.simpleLegend {
+  background-color: var(--nm-card) !important;
+}
+
+a.iconButton {
+  background-color: var(--nm-card) !important;
+  border-color: var(--nm-border) !important;
+}
+
+a.iconButton.active {
+  background-color: var(--nm-link) !important;
+}
+
+.statisticsGeneral h4,
+.statistics h4 {
+  background-color: var(--nm-green-hdr) !important;
+}
+
+
+
+
+/* === PROFILE === */
+.playerProfileOverview {
+  color: var(--nm-white) !important;
+}
+
+
+
+
+/* === MAP === */
+#mapContainer .ruler.x,
+#mapContainer .ruler.y {
+  background-color: var(--nm-base) !important;
+}
+
+#map_details > h4 {
+  color: var(--nm-white) !important;
+}
+
+#distance {
+  background-color: var(--nm-base) !important;
+}
+
+
+#villageInstantTabs > div.contentNavi.tabNavi {
+    filter: grayscale(1) contrast(1.18);
+}
+    
+#tileDetails > h1 > span  {
+  color: var(--nm-green) !important;
+}
+
+#crud-raidlist-button > span {
+  color: var(--nm-white) !important;
+}
+
+#tileDetails {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#oasis1InstantTabs > div.contentNavi.tabNavi > div:nth-child(1) > div.content {
+  background-color: var(--nm-elevated) !important;
+} 
+
+#oasis1InstantTabs > div.contentNavi.tabNavi > div.container.normal > div.content {
+  background-color: var(--nm-base) !important;
+}
+
+body > div.dialogOverlay.allowMobileSidebars.dialogVisible > div > div > div > div > form > div.dialogDragBar {
+  background-color: var(--nm-base) !important;
+}
+
+#village_info {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#distribution {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#troop_info {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#mapContainer:before {
+  background-color: var(--nm-base) !important;
+}
+
+
+
+
+/* === MESSAGES/REPORTS === */
+td.sel,
+td.subject,
+td.send,
+td.dat {
+  background-color: var(--nm-base) !important;
+}
+
+#culture_points > thead > tr > td,
+#culture_points > tbody > tr.sum > td,
+#culture_points > tbody > tr.hl > td {
+  color: var(--nm-white) !important;
+  background-color: var(--nm-elevated) !important;
+}
+
+#overview > thead > tr > th,
+#inbox-size-table > thead > tr > td,
+#reportsForm > div.reportFilter,
+#overview > tbody > tr > td {
+  color: var(--nm-white) !important;
+  background-color: var(--nm-base) !important;
+}
+
+div.village3 table#troops td, div.village3 table#troops th, div.village3 table.under_progress td, div.village3 table.under_progress th, div.village3 table.vil_troops td, div.village3 table.vil_troops th {
+  color: var(--nm-white) !important;
+  background-color: var(--nm-elevated) !important;
+}
+
+div.village3 table#troops th.villageName,
+div.village3 table#troops td {
+  color: var(--nm-white) !important;
+  background-color: var(--nm-elevated) !important;
+}
+
+#build > div > table > thead > tr > td,
+#build > div > table.troop_details.outRaid > tbody > tr > th,
+#build > div > table.troop_details.outRaid > tbody > tr > th,
+#build > div > table > tbody > tr > td,
+#build > div > table.troop_details.inReturn > tbody > tr > th,
+#build > div > table > tbody > tr > th {
+  color: var(--nm-white) !important;
+  background-color: var(--nm-elevated) !important;
+}
+  
+#reportWrapper > div.body > div.role.defender > table > tbody > tr > th,
+#reportWrapper > div.body > div.role.attacker > table > tbody > tr > th {
+  color: var(--nm-white) !important;
+  background-color: var(--nm-base) !important;
+}
+
+#reportWrapper > div.body > div.combatStatistics > table > thead > tr > th,
+#reportWrapper > div.body > div.combatStatistics > table > tbody > tr > th,
+#reportWrapper > div.body > div.combatStatistics > table,
+#reportWrapper > div.body > div.combatStatistics > table > tbody > tr > td {
+  color: var(--nm-white) !important;
+  background-color: var(--nm-base) !important;
+}
+
+div#build table#build_value td, div#build table#build_value th {
+  background-color: transparent !important;
+}
+
+div table#warehouse thead td,
+#warehouse > tbody > tr > td,
+#production > thead > tr > td,
+#production > tbody > tr.hl > td,
+#production > tbody > tr.sum > td,
+#capacity > thead > tr > td,
+#capacity > tbody > tr.hl > td,
+#capacity > tbody > tr.sum > td {
+  color: var(--nm-white) !important;
+  background-color: var(--nm-elevated) !important;
+}
+
+#overview > tbody > tr > td.sub.newMessage,
+#overview > tbody > tr > td.sub {
+  background-color: var(--nm-base) !important;
+}
+
+
+
+
+/* report unread icon*/
+div.reports table#overview td.sub .messageStatusUnread {
+  filter: contrast(1.27) brightness(0.83) saturate(1.85);
+}
+/* report read icon*/
+div.reports table#overview td.sub .messageStatusRead {
+  hue-rotate(157deg) contrast(1.1) brightness(0.87) saturate(1.2)
+}
+
+
+
+
+.tlw-oasis-sum {
+  color: var(--nm-white) !important;
+}
+
+#overview > tbody > tr > td.tra.lc > a { 
+  color: var(--nm-gray) !important; 
+}
+
+#overview > tbody > tr: > td.vil.fc > a { 
+  color: var(--nm-link) !important; 
+}
+
+#_o-troop-hero {
+  background-color: var(--nm-white) !important;
+}
+  
+#inbox-size-table {
+  background-color: var(--nm-border) !important;
+}
+
+#reportWrapper > div.header,
+#reportWrapper > div.body > div > table > tbody.infos > tr > th,
+#reportWrapper > div.body > div > table > tbody.goods > tr > th {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#reportWrapper > div.body > div.role {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#reportWrapper > div.body > div.role > div.troopHeadline {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#reportWrapper > div.body > div.role > table {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#reportWrapper > div.body > div > div > div.participants {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#reportWrapper > div.body > div > table.supportTroops,
+#reportWrapper > div.body > div > table.additionalInformation {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+
+
+
+/* === MISC === */
+.progressBar .bar {
+  background-color: var(--nm-border) !important;
+}
+
+#content > h4 {
+  color: var(--nm-white) !important;
+}
+
+#build .upgradeBuilding {
+  border: solid 1px var(--nm-white) !important;
+}
+
+#expansionSettlements > div,
+h4.round {
+  background-color: var(--nm-elevated) !important;
+  border-color: var(--nm-white) !important;
+  color: var(--nm-white) !important;
+}
+
+#build .buildingDescription .headline {
+  filter: grayscale(1) brightness(0.86);
+}
+
+td.vil.fc {
+  color: var(--nm-link) !important;
+}
+
+.dialogContents:before {
+  filter: grayscale(0.7) brightness(1.2) !important;
+}
+
+/* Precise Global Selector for common game frames */
+.dialogContents::after,
+.content::before,
+.boxTitle::after,
+.expansionSlotInfo::after,
+#contentOuterContainer::before,
+#contentOuterContainer::after {
+  filter: grayscale(0.7) brightness(1.2);
+}
+
+/* 1. THE MAIN BOX FILL */
+.quests .dailyQuest,
+.quests .dailyQuest::before {
+  background-color: var(--nm-base) !important;
+  background-image: none !important;
+}
+
+/* 2. THE DECORATIVE ORNAMENTS (near the title) */
+.quests .dailyQuest .titleDecoration,
+.quests .dailyQuest .titleDecoration::before,
+.quests .dailyQuest .titleDecoration::after,
+.quests .dailyQuest .tasks > div {
+  background-color: var(--nm-elevated) !important; /* Change this color */
+  background-image: none !important;
+}
+
+#dailyQuestsRewardScreen > div.rewardWrapper > div.titleDecoration::before,
+#dailyQuestsRewardScreen > div.rewardWrapper > div.titleDecoration::after {
+  background-color: var(--nm-elevated) !important; /* Change this color */
+  background-image: none !important;
+}
+
+#dailyQuests #dailyQuestsRewardScreen .rewardWrapper:before{
+  background-color: var(--nm-base) !important;
+}
+
+.rewardWrapper::before {
+    background-color: var(--nm-base) !important;
+    background-image: none !important;
+}
+
+/* 3. THE POINTS BOX (the counter part) */
+.quests .dailyQuest .questAchievedPoints,
+.quests .dailyQuest .questAchievedPoints .points,
+.quests .dailyQuest .questAchievedPoints::before,
+.quests .dailyQuest .questAchievedPoints::after {
+  background-color: transparent !important; /* Change this color */
+  background-image: none !important;
+}
+
+#dailyQuests .dailyQuest .tasks>div.completed,
+#dailyQuests .dailyQuest .tasks>div.completed:before {
+  border-color: var(--nm-gold) !important;
+  background-color: var(--tw-c-purple) !important;
+}
+
+#dailyQuests .dailyQuest .tasks>div .laurelIcon use,
+#dailyQuests .dailyQuest .tasks>div span {
+  fill: var(--nm-white) !important;
+  color : var(--nm-white) !important;
+}
+
+#dailyQuestsRewardScreen > div.rewardWrapper > div.iconValueBoxWrapper > div > span > span {
+  color: var(--nm-base) !important;
+
+}
+`,
+
+	// ────────────────────────────────────────────────────────────
+	// THIRD-PARTY EXTENSIONS (Highest specificity)
+	// ────────────────────────────────────────────────────────────
+	extensions: `
+/* === RALLY HELPER / AUTOMERCHANT === */
+._r-panel {
+  background-color: var(--nm-base) !important;
+}
+
+#_rh-summary > div:nth-child(1) {
+  color: var(--nm-link) !important;
+}
+
+#_rh-summary > div:nth-child(2) {
+  color: var(--nm-white) !important;
+}
+
+#_rh-summary > div._r-resource.partial > span._r-resource-name {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+#_rh-summary > div._r-resource.partial {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+#_rh-ui {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#_r-tribe-select,
+#_r-server-type,
+#_r-troop-body {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#_r-troop-body > div {
+  color: var(--nm-white) !important;
+}
+
+#_rh-ui > div > div._r-tabs > button {
+  background-color: var(--nm-card) !important;
+  color: var(--nm-gold) !important;
+  box-shadow: 0 -10px 2px -5px rgba(0,0,0,.45) inset, 0 20px 10px -5px rgba(0,0,0,.2) inset !important;
+  border-top: solid 1px #2d1408 !important;
+  border-bottom: solid 1px #d7b672 !important;
+}
+
+#_rh-ui > div > div._r-tabs > button._r-tab.active {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-gold) !important;
+}
+
+._r-info-block.warn {
+  background-color: var(--nm-base) !important;
+}
+
+._ov-t {
+  color: var(--nm-white) !important;
+}
+
+#overview > tbody > tr > td.vil.fc > span {
+  color: var(--nm-base) !important;
+}
+
+#productionOverview > div > div > div > div.productionPerHour > h4 {
+  color: var(--nm-white) !important;
+}
+
+#productionOverview > div > div > div.total.productionContainer > div.productionPerHourTotal > h4 {
+  color: var(--nm-white) !important;
+}
+
+div.cropBalanceContainer .balanceTroops {
+  background-color: var(--nm-base) !important;
+}
+
+._r-unit-item.active {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+#_r-unit-list > div {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+#_r-troop-cost > div._r-cost-grid > div {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+#_r-can-build > div {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+`,
+};
+
+// ════════════════════════════════════════════════════════════════
+// UTILITY FUNCTIONS
+// ════════════════════════════════════════════════════════════════
+
+/**
+ * Combines all theme CSS sections into a single stylesheet
+ * @returns {string} Combined CSS text
+ */
+function combineCSS() {
+	return Object.values(THEME).join("\n\n");
+}
+
+/**
+ * Injects or updates the night mode stylesheet
+ * @param {string} cssText - CSS content to inject
+ */
+function injectCSS(cssText) {
+	const existingStyle = document.getElementById(NIGHT_MODE_CONFIG.styleId);
+
+	if (existingStyle) {
+		existingStyle.textContent = cssText;
+	} else {
+		const style = document.createElement("style");
+		style.id = NIGHT_MODE_CONFIG.styleId;
+		style.textContent = cssText;
+		(document.head || document.documentElement).appendChild(style);
+	}
+}
+
+/**
+ * Removes the night mode stylesheet
+ */
+function removeCSS() {
+	const style = document.getElementById(NIGHT_MODE_CONFIG.styleId);
+	if (style) {
+		style.remove();
+	}
+}
+
+/**
+ * Sets the game's native theme attribute
+ * @param {string} theme - Theme value ('night' or 'default')
+ */
+function setGameTheme(theme) {
+	if (document.body) {
+		document.body.setAttribute(NIGHT_MODE_CONFIG.themeAttribute, theme);
+	}
+}
+
+/**
+ * Observes and enforces the night theme on the game's body element
+ * @returns {MutationObserver} The observer instance
+ */
+function observeThemeChanges() {
+	const observer = new MutationObserver(() => {
+		const currentTheme = document.body?.getAttribute(
+			NIGHT_MODE_CONFIG.themeAttribute,
+		);
+		if (currentTheme !== NIGHT_MODE_CONFIG.themeValues.dark) {
+			setGameTheme(NIGHT_MODE_CONFIG.themeValues.dark);
+		}
+	});
+
+	observer.observe(document.documentElement, {
+		childList: true,
+		subtree: true,
+		attributes: true,
+		attributeFilter: [NIGHT_MODE_CONFIG.themeAttribute],
+	});
+
+	return observer;
+}
+
+/**
+ * Activates night mode
+ */
+function activateNightMode() {
+	// Set game's native theme
+	setGameTheme(NIGHT_MODE_CONFIG.themeValues.dark);
+
+	// Inject custom CSS
+	injectCSS(combineCSS());
+
+	// Watch for changes
+	observeThemeChanges();
+}
+
+/**
+ * Deactivates night mode
+ */
+function deactivateNightMode() {
+	// Revert game theme
+	setGameTheme(NIGHT_MODE_CONFIG.themeValues.light);
+
+	// Remove custom CSS
+	removeCSS();
+
+	// Reload to clear observer
+	window.location.reload();
+}
+
+// ════════════════════════════════════════════════════════════════
+// INITIALIZATION
+// ════════════════════════════════════════════════════════════════
+
+// Initialize based on stored preference
+chrome.storage.local
+	.get({ [NIGHT_MODE_CONFIG.storageKey]: NIGHT_MODE_CONFIG.defaultEnabled })
+	.then((result) => {
+		if (result[NIGHT_MODE_CONFIG.storageKey]) {
+			activateNightMode();
+		} else {
+			deactivateNightMode();
+		}
+	})
+	.catch((error) => {
+		console.error("[Night Mode] Failed to load settings:", error);
+	});
+
+// Listen for toggle messages from popup
+chrome.runtime.onMessage.addListener((request) => {
+	if (request.nightMode !== undefined) {
+		if (request.nightMode) {
+			activateNightMode();
+		} else {
+			deactivateNightMode();
+		}
+	}
+});

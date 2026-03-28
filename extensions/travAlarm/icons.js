@@ -134,9 +134,9 @@ const BUILDING_ICON_MAP = {
 	hospital: "Hospital",
 	academy: "Academy",
 	trapper: "Trapper",
-	warehouse: "_r1",
+	warehouse: "_r0",
 	granary: "_r4",
-	"great warehouse": "_r1",
+	"great warehouse": "_r0",
 	"great granary": "_r4",
 	// Resource fields
 	woodcutter: "_r1",
@@ -234,7 +234,9 @@ function getAlarmSvgIcon(name) {
 
 	// 7. Storage alarms (📦) - warehouse/granary fill with resource icons
 	if (name.includes("📦")) {
-		if (lower.includes("granary") || lower.includes("crop")) return makeNativeIcon("r4");
+		if (lower.includes("granary") || lower.includes("crop"))
+			return makeNativeIcon("r4");
+		if (lower.includes("warehouse")) return makeNativeIcon("r0");
 		if (lower.includes("wood")) return makeNativeIcon("r1");
 		if (lower.includes("clay")) return makeNativeIcon("r2");
 		if (lower.includes("iron")) return makeNativeIcon("r3");

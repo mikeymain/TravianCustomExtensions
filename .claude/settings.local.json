@@ -1,10 +1,31 @@
 {
   "permissions": {
     "allow": [
-      "Bash(node -c automerchant/content-enhanced.js)",
-      "Bash(node -e \":*)",
-      "Bash(git add oasiscalc/oasis_finder.css)",
-      "Bash(git commit:*)"
+      "Bash(*)",
+      "Read(*)",
+      "Write(*)",
+      "Edit(*)",
+      "Glob(*)",
+      "Grep(*)",
+      "WebFetch(*)",
+      "WebSearch(*)",
+      "mcp__chrome-devtools__*",
+      "mcp__context7__*",
+      "mcp__firecrawl__*"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"g:/coding/TravianCustomExtensions/.claude/prettier-hook.js\"",
+            "statusMessage": "Formatting with prettier..."
+          }
+        ]
+      }
     ]
   }
 }

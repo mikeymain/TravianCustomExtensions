@@ -1,0 +1,102 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<link rel="stylesheet" href="style.css" />
+		<script src="chart.js"></script>
+		<script src="utils.js"></script>
+	</head>
+	<body>
+		<div class="header">
+			<h2>🏆 Travian Tracker</h2>
+			<div class="header-actions">
+				<div id="last-update"></div>
+				<button id="btn-backup" class="icon-btn" title="Export All Data">
+					💾
+				</button>
+				<button id="btn-restore" class="icon-btn" title="Import Data">
+					📂
+				</button>
+				<input
+					type="file"
+					id="file-input"
+					class="hidden"
+					accept=".json"
+				/>
+			</div>
+		</div>
+
+		<div class="tabs">
+			<button class="tab-btn active" id="tab-curr">Current</button>
+			<button class="tab-btn" id="tab-hist">History</button>
+		</div>
+
+		<div id="view-curr">
+			<div class="section-title">Weekly Top 10</div>
+			<div class="stat-box" id="top10-list">
+				<div class="loading">Checking...</div>
+			</div>
+
+			<div class="section-title">General Rankings</div>
+			<div class="stat-box" id="stats-list">
+				<div class="loading">Loading...</div>
+			</div>
+		</div>
+
+		<div id="view-hist" class="hidden">
+			<div class="chart-controls">
+				<button class="c-btn active" data-f="all">Raw Data</button>
+				<button class="c-btn" data-f="daily">Daily Peaks</button>
+				<button class="c-btn hidden" id="btn-zoom-reset">Reset Zoom</button>
+				<div class="chart-controls-spacer"></div>
+				<button class="c-btn" id="btn-velocity">Absolute</button>
+			</div>
+
+			<div class="group-controls">
+				<div class="group-controls-label">Groups:</div>
+				<button id="btn-group-none" class="c-btn c-btn--sm c-btn--danger">
+					None
+				</button>
+
+				<div id="custom-groups-list"></div>
+				<button
+					id="btn-add-group"
+					class="icon-btn"
+					title="Create Custom Group"
+				>
+					+
+				</button>
+			</div>
+
+			<div id="group-modal" class="hidden">
+				<div class="modal-title">Create Custom Group</div>
+				<input
+					type="text"
+					id="group-name-input"
+					placeholder="e.g., All Ranks"
+				/>
+				<div id="group-items-list"></div>
+				<div class="modal-actions">
+					<button id="btn-cancel-group" class="c-btn c-btn--modal">
+						Cancel
+					</button>
+					<button
+						id="btn-save-group"
+						class="c-btn c-btn--modal c-btn--primary"
+					>
+						Save
+					</button>
+				</div>
+			</div>
+
+			<div id="chart-legend" class="chart-legend"></div>
+
+			<div class="chart-container">
+				<canvas id="rankChart"></canvas>
+				<div id="compare-box"></div>
+			</div>
+		</div>
+
+		<script src="popup.js"></script>
+	</body>
+</html>

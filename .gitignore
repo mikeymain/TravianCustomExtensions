@@ -1,0 +1,6 @@
+.mcp.json
+.chrome_debug_profile/
+.chrome_test_profile/
+.chrome_todolist_profile/
+.chrome_travalarm_profile/
+node_modules/

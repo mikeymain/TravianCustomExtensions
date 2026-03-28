@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "Travian Best Oasis Finder",
+  "version": "68.0",
+  "description": "Oasis scanner for Travian.",
+  "permissions": ["storage"],
+  "host_permissions": ["*://*.travian.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["*://*.travian.com/karte.php*"],
+      "js": ["page-bridge.js"],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://*.travian.com/karte.php*"],
+      "js": [
+        "constants.js",
+        "utils.js",
+        "bridge.js",
+        "coverage.js",
+        "storage.js",
+        "hero-sync.js",
+        "ui.js",
+        "scanner.js",
+        "analyzer.js",
+        "main.js"
+      ],
+      "css": ["oasis_finder.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://*.travian.com/build.php*",
+        "*://*.travian.ae/build.php*"
+      ],
+      "js": ["rally-prefill.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

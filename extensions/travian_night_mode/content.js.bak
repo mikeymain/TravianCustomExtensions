@@ -1,0 +1,733 @@
+// Travian Night Mode v2.0 — Comprehensive Dark Theme
+// Each section is a separate string so you can easily comment out
+// any section to disable it, or tweak individual rules.
+//
+// All colors use CSS custom properties (variables) defined in
+// section 0 below. To change a color globally, edit the variable
+// once in the :root block — every rule that uses it updates.
+
+const sections = [
+	// ══════════════════════════════════════════════════════════
+	// ── 0. CSS VARIABLES ─────────────────────────────────────
+	// Central color palette. Change any value here and it
+	// propagates everywhere. No need to hunt through rules.
+	// ══════════════════════════════════════════════════════════
+	`
+:root {
+  --nm-base:       #1e2028;   /* main dark background                    */
+  --nm-card:       #262a33;   /* slightly lighter panels / cards          */
+  --nm-elevated:   #2d3240;   /* headers, elevated surfaces              */
+  --nm-input:      #1a1d24;   /* input fields, deepest dark              */
+  --nm-white:       #e0e2e8;   /* primary text                            */
+  --nm-muted:      #a5a5a5;   /* secondary / less-important text         */
+  --nm-dim:        #6b7080;   /* disabled / faded text                   */
+  --nm-border:     #3a3f4d;   /* borders, separators                     */
+  --nm-stripe:     #232730;   /* alternating table rows                  */
+  --nm-hover:      #2a3040;   /* hover states                            */
+  --nm-link:       #6fa037;   /* green links, Travian accent             */
+  --nm-green-hdr:  #313d1e;   /* dark green for section headers          */
+  --nm-green-txt:  #c0d8a0;   /* light green text on dark headers        */
+  --nm-red:        #e05555;   /* warnings, not-enough, attack indicators */
+  --nm-cyan:       #75cbdf;   /* adventure link accent                   */
+  --nm-overlay:    rgba(30, 32, 40, 0.95); /* semi-transparent dark bg   */
+  --nm-gold:	   #ffdda8;   /* gold color for buttons and accents      */
+}
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 1. MAIN CONTENT AREAS ────────────────────────────────
+	// The pure-white panels that hold all page content.
+	// Visible on every page (dorf1, dorf2, build, reports, etc.)
+	// NOTE: .contentTitle (beige title bar) left as vanilla.
+	// ══════════════════════════════════════════════════════════
+	`
+/* Main white content div — match game's full specificity to override #fff */
+#center #contentOuterContainer .contentContainer #content,
+#content { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Outer wrapper — make transparent so #content bg shows through */
+#contentOuterContainer.contentPage { background-color: transparent !important; }
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 2. TAB NAVIGATION ────────────────────────────────────
+	// The brown tab bar on build pages (Infrastructure / Military
+	// / Resources), reports, messages, and statistics.
+	// ══════════════════════════════════════════════════════════
+	`
+/* The brown tab bar container itself */
+.contentNavi.subNavi { background-color: var(--nm-input) !important; border-color: var(--nm-border) !important; }
+
+/* Main white content div — match game's full specificity to override #fff */
+#center #contentOuterContainer .contentContainer #content, #content { background-color: var(--nm-base) !important; }
+
+/* Adventure link in movements table */
+#movements span.adventure { color: var(--nm-cyan) !important; }
+
+/* Content container background */
+#center #contentOuterContainer .contentContainer { background-color: var(--nm-base) !important; }
+
+/* Tab switcher toggle (e.g. "Show my bids only" on auction page) */
+.formV2 .switch { background-color: var(--nm-base) !important; color: var(--nm-white) !important; border-color: var(--nm-border) !important; }
+
+/* Currently selected tab (e.g. the active "Infrastructure" tab) */
+.tabItem.active { background-color: var(--nm-elevated) !important; color: var(--nm-white) !important; }
+
+/* Unselected/inactive tabs */
+.tabItem.normal { background-color: var(--nm-base) !important; color: var(--nm-gold) !important; }
+
+/* Tab hover highlight */
+.tabItem:hover { background-color: var(--nm-hover) !important; color: var(--nm-white) !important; }
+
+/* Tab with no modifier class */
+.tabItem { color: #000000 !important; }
+
+/* Sticky wrapper */
+#stickyWrapper { background-color: var(--nm-base) !important; background-image: none !important; border-top: none !important; border-bottom: none !important; }
+
+.buttonFramed.rectangle.withText.grey>div {color: #393939 !important; }
+div.a2b table#short_info { background-color: var(--nm-dim) !important; }
+
+/* Map coordinate rulers */
+#mapContainer .ruler.x { background-color: var(--nm-base) !important; }
+#mapContainer .ruler.y { background-color: var(--nm-base) !important; }
+#mapContainer:before { background-color: var(--nm-base) !important; }
+
+/* Combat simulator attacker role */
+#combatSimulatorForm > div.role.attacker,
+#combatSimulatorForm > div.role.attacker > div.content { background-color: var(--nm-base) !important; }
+#combatSimulatorForm > div.role.defender,
+#combatSimulatorForm > div.role.defender > div.content { background-color: var(--nm-base) !important; }
+#combatSimulator .tribeSelection.reinforcement { background-color: var(--nm-base) !important; border-color: var(--nm-border) !important; }
+#combatSimulator .results .result { background-color: var(--nm-base) !important; }
+
+#consumableHeroItem > label > div { background-color: #323739 !important; }
+
+/*warehouse
+a[href="/village/statistics/resources/resources"] { color : #000000 !important; }
+#content > div.contentNavi.tabNavi { colour: var(--nm-green-hdr) !important; }
+
+/* Rally point section headings and coordinate links */
+#build > div > h4,
+#build > div > p > a { color: var(--nm-white) !important; }
+
+/* Rally point destination table cells */
+#build > div > form > div.destination > table:nth-child(2) > tbody > tr > td { background-color: var(--nm-card) !important; }
+#build > div > form > div.destination > table:nth-child(1) > tbody > tr > td:nth-child(1),
+#build > div > form > div.destination > table:nth-child(1) > tbody > tr > td.compactInput { background-color: var(--nm-card) !important; }
+
+/* Oasis sum text */
+.tlw-oasis-sum { color: var(--nm-white) !important; }
+
+/* Feature description text (e.g. adventure video promo) */
+.featureDescription { color: var(--nm-base) !important; }
+
+/* Hero attributes box pseudo-element */
+#content.heroV2Attributes .attributeBox::before { background-color: var(--nm-base) !important; }
+
+/* Hero production change resource values */
+#heroV2 > div:nth-child(4) > div > div.changeProduction > div.resource > span { background-color: var(--nm-elevated) !important; color: var(--nm-white) !important; }
+
+/* bars */
+[id^="contract_building"] > .contentV2 .progressBar .bar { --backgroundColorStart: var(--nm-dim); --backgroundColorEnd: var(--nm-dim); }
+
+/* Hero hide switch label */
+#heroV2 > div:nth-child(7) > div.formV2.heroHideSwitch > label > div.label { color: var(--nm-white) !important; }
+
+/* Hero menu tabs — inactive: dark base bg, gold text */
+#heroV2 > div:nth-child(2) > div.contentNavi.subNavi.tabFavorWrapper > div > div > a {
+  background-color: var(--nm-base) !important;
+  background-image: none !important;
+  color: var(--nm-gold) !important;
+  width: 100% !important;
+  height: 42px !important;
+  line-height: 42px !important;
+  display: inline-block !important;
+  text-align: center !important;
+  padding: 0 10px !important;
+  box-sizing: border-box !important;
+  box-shadow: 0 -10px 2px -5px rgba(0,0,0,.45) inset, 0 20px 10px -5px rgba(0,0,0,.2) inset !important;
+  border-top: solid 1px #2d1408 !important;
+  border-bottom: solid 1px #d7b672 !important;
+  border-left: none !important;
+  border-right: none !important;
+  text-shadow: none !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
+  overflow: hidden !important;
+  transition-duration: 150ms !important;
+}
+
+#heroV2 > div:nth-child(2) > div.contentNavi.subNavi.tabFavorWrapper > div > div > a.active {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+#heroV2 > div:nth-child(2) > div.contentNavi.subNavi.tabFavorWrapper > div > div > a:hover {
+  background-color: var(--nm-hover) !important;
+  background-image: none !important;
+}
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 3. DORF1 INFO BOXES ──────────────────────────────────
+	// The white overlay boxes on dorf1.php: production rates,
+	// troop counts, incoming/outgoing movements, and the
+	// building queue list at the bottom.
+	// ══════════════════════════════════════════════════════════
+	`
+/* Production/troops/movements info box backgrounds (white overlay → dark) */
+.villageInfobox, .buildingList { background-color: var(--nm-overlay) !important; }
+
+/* Production table header row (dorf1 — "Lumber / Clay / Iron / Crop" labels) */
+#production > thead th { background-color: var(--nm-stripe) !important; }
+
+/* Units, production, and movements info boxes — all same overlay bg */
+#contentOuterContainer > div > div.villageInfoWrapper > div.villageInfobox.units,
+#contentOuterContainer > div > div.villageInfoWrapper > div.villageInfobox.production,
+#contentOuterContainer > div > div.villageInfoWrapper > div.villageInfobox.movements { background-color: var(--nm-overlay) !important; }
+
+.sidebar #sidebarBoxActiveVillage .content #villageName .villageInput { background-color: transparent !important; color: var(--nm-base) !important; border-color: var(--nm-muted) !important; }
+
+
+/* Hero adventure icon — invert so it's visible on dark bg */
+img.hero_on_adventure { filter: invert(1) hue-rotate(0deg) !important; }
+
+/* Dorf1 info box table body cells — transparent so box bg shows through */
+div.village1 .villageInfoWrapper .villageInfobox table tbody td { background-color: transparent !important; }
+
+/* Production table header th — transparent */
+#production > thead th, #production > thead > tr > th { background-color: transparent !important; }
+
+/* All text inside the dorf1 info wrapper (production, troops, movements, queue) */
+#contentOuterContainer > div > div.villageInfoWrapper { color: var(--nm-white) !important; }
+
+/* Troops and production table header cells (override generic table th rule) */
+#troops > thead > tr > th, #production > thead > tr > th { color: var(--nm-white) !important; }
+
+/* Movement arrival/return countdown timers */
+#movements > tbody > tr:nth-child(2) > td:nth-child(2) > div.dur_r { color: var(--nm-muted) !important; }
+
+/* Building queue duration countdown timers (dorf1 sidebar + standalone list) */
+.buildingList > ul > li > div.buildDuration { color: var(--nm-muted) !important; }
+
+/* Building queue text — name, level, links (dorf1 sidebar + standalone list) */
+.buildingList ul li { color: var(--nm-white) !important; }
+
+/* Building queue section heading (e.g. "Under construction") */
+.buildingList > h5 { color: var(--nm-white) !important; }
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 4. BUILDING PAGES ────────────────────────────────────
+	// Individual building upgrade views (build.php): the white
+	// upgrade card, green section headers ("Requirements",
+	// "Cost"), resource cost list, building description text,
+	// and upgrade buttons.
+	// ══════════════════════════════════════════════════════════
+	`
+/* All text on build pages */
+#build { color: var(--nm-white) !important; }
+
+/* Building contract headings (all buildings) */
+[id^="contract_building"] > div.build_desc > h2 { color: var(--nm-white) !important; }
+
+/* Build action container (e.g. rally point, barracks) */
+div#build div.action { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Troop wrapper inside build actions */
+div#build div.action .innerTroopWrapper { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Troop count input fields in rally point / barracks */
+#nonFavouriteTroops > div.action.troop > div > div.details > div.cta > input { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* The near-white upgrade card background (e.g. "Granary Level 8 → 9") */
+.upgradeBuilding { background-color: var(--nm-stripe) !important; }
+
+/* Completed building message span */
+#build .upgradeBuilding.completed .completedMessage span { color: var(--nm-white) !important; }
+
+/* Green section headers like "Requirements", "Output", "Benefits" */
+h4.round, div.round { background-color: var(--nm-green-hdr) !important; color: var(--nm-white) !important; }
+
+/* Individual building entry wrapper (with bottom border separator) */
+.buildingWrapper { border-bottom-color: var(--nm-border) !important; }
+
+/* Resource cost list text (wood/clay/iron/crop amounts) */
+#contract > div.inlineIconList.resourceWrapper { color: var(--nm-white) !important; }
+
+/* Building description text below the header image */
+#build > div.buildingDescription > div.description { color: var(--nm-white) !important; }
+
+/* Upgrade button section 1 (duration, culture points, master builder info) */
+#build > div.upgradeBuilding > div.upgradeButtonsContainer.section2Enabled > div.section1 > div { color: var(--nm-white) !important; }
+
+/* Upgrade button section 2 (25% faster / NPC options) */
+#build > div.upgradeBuilding > div.upgradeButtonsContainer.section2Enabled > div.section1 > span { color: var(--nm-muted) !important; }
+#build > div.upgradeBuilding > div.upgradeButtonsContainer.section2Enabled > div.section2 > span { color: var(--nm-muted) !important; }
+
+/* "Upgrade blocked" reason text (missing prerequisites, etc.) */
+#contract > div.upgradeBlocked > div { color: var(--nm-muted) !important; }
+
+/* NPC extension span inside upgrade blocked — force override */
+#contract > div.upgradeBlocked > div > span._w-nm { color: var(--nm-muted) !important; }
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 5. TABLES ────────────────────────────────────────────
+	// Data tables across: reports (berichte.php), messages
+	// (/messages), statistics, and village lists. Covers header
+	// cells, body cells, alternating row stripes, and links.
+	// ══════════════════════════════════════════════════════════
+	`
+/* Table-level bg: report tables, index tables, village lists, bordered gap tables */
+table.row_table_data, table.index, table.villages, table.borderGap { background-color: var(--nm-border) !important; color: var(--nm-white) !important; border-color: var(--nm-border) !important; }
+
+/* Table header cells — elevated dark bg */
+table th, table.row_table_data th, table.index th { background-color: var(--nm-base) !important; color: var(--nm-white) !important; border-color: var(--nm-border) !important; }
+
+/* Table thead td and th — force white text */
+table thead td, table thead th { color: var(--nm-white) !important; }
+
+/* "Mark all" checkbox label in reports/messages */
+#markAll > span > label { color: var(--nm-white) !important; }
+
+/* Sub-links in overview table — lighter green accent */
+#overview > tbody > tr > td.sub > div > a { color: var(--nm-link) !important; }
+
+/* Table body cells — main dark bg */
+table td, table.row_table_data td, table.index td { background-color: var(--nm-base) !important; color: var(--nm-white) !important; border-color: var(--nm-border) !important; }
+
+/* Alternating row stripes (e.g. in reports tables) */
+div.a2b table#troops { background-color: var(--nm-base) !important; }
+
+/* Message inbox columns: checkbox (sel), subject line, sender name, date */
+td.sel, td.subject, td.send, td.dat { background-color: var(--nm-base) !important; }
+
+/* Inbox storage usage indicator table */
+#inbox-size-table { background-color: var(--nm-border) !important; }
+
+/* Report detail header bar (subject, timestamp, toolbar) */
+#reportWrapper > div.header { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Report body role sections (attacker, defender) */
+#reportWrapper > div.body > div.role { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Report body troop headline (attacker/defender sections) */
+#reportWrapper > div.body > div.role > div.troopHeadline { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Report body troop tables (attacker/defender) */
+#reportWrapper > div.body > div.role > table { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Report participants section */
+#reportWrapper > div.body > div > div > div.participants { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Report support troops and additional information tables */
+#reportWrapper > div.body > div > table.supportTroops,
+#reportWrapper > div.body > div > table.additionalInformation { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Paper top and bottom — hide parchment scroll background images */
+.paperTop, .paperBottom { background-image: none !important; background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Paper separator divider line */
+#content > div.paper > div > div.paperTop > div > div.separator { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Building production stats table cells */
+#build_value th, #build_value td { background: transparent !important; }
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 6. PAGINATION ────────────────────────────────────────
+	// Page number buttons on reports, messages, and auction
+	// item listings.
+	// ══════════════════════════════════════════════════════════
+	`
+/* Pagination — text-only rules removed (vanilla colors) */
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 7. MARKETPLACE ───────────────────────────────────────
+	// build.php?id=28 — Send resources form, delivery overview,
+	// resource type selector, and trade offer lists.
+	// NOTE: .merchantsInformation (cream) and .listHeader
+	// (cream) are beige — left as vanilla.
+	// ══════════════════════════════════════════════════════════
+	`
+/* All text on marketplace page */
+.buildMarketplace, #marketplaceSendResources { color: var(--nm-white) !important; }
+
+/* Group header title in marketplace trade list */
+#marketplaceSendResources > div > div > div.groupHeader > div.title { color: var(--nm-muted) !important; }
+
+/* Group header decorative pseudo-element line */
+#content.buildMarketSendResources .groupHeader::before { background-color: var(--nm-base) !important; }
+
+/* Trade list header row */
+#marketplaceSendResources > div > div > div.listHeader { background-color: var(--nm-base) !important; }
+
+/* List header resource labels in marketplace */
+#marketplaceSendResources > div > div > div.listHeader > div.resources { color: var(--nm-muted) !important; }
+
+/* Send resources form heading */
+#marketplaceSendResources > div > form > div > h3 { color: var(--nm-white) !important; }
+
+/* Merchants information panel */
+#marketplaceSendResources > div > div.merchantsInformation { background-color: var(--nm-base) !important; color: var(--nm-muted) !important; }
+
+/* Marketplace offer merchants information panel */
+#marketplaceOffer > div.merchantsInformation { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Marketplace offer available merchants span */
+#marketplaceOffer > div.merchantsInformation > div.available > span { background-color: var(--nm-base) !important; color: var(--nm-muted) !important; }
+
+/* Marketplace offer page heading */
+#marketplaceOffer > div.headerWrapper > h3 { color: var(--nm-white) !important; }
+
+/* Marketplace buy page heading */
+#marketplaceBuy > h3 { color: var(--nm-white) !important; }
+
+/* Marketplace buy merchants information panel */
+#marketplaceBuy > div.merchantsInformation { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Available merchants count text */
+#marketplaceSendResources > div > div.merchantsInformation > div.available { color: var(--nm-muted) !important; }
+
+/* Marketplace section heading */
+#marketplaceSendResources > div > h3 { color: var(--nm-white) !important; }
+
+/* Marketplace list footer */
+#marketplaceSendResources > div > div:nth-child(4) > div.listFooter { background-color: var(--nm-base) !important; }
+
+/* Target village search input and results dropdown */
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.search > input[type=text],
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.search > div.results { background-color: var(--nm-base) !important; color: var(--nm-white) !important; border-color: var(--nm-muted) !important; }
+
+/* Target village search placeholder label */
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.search > div.label { color: var(--nm-dim) !important; }
+
+/* Deliveries selector option labels */
+#marketplaceSendResources > div > form > div > div > div.deliveriesSelector > label > div > span { color: var(--nm-dim) !important; }
+
+/* X and Y coordinate inputs in marketplace send form */
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.coordinateX > input[type=text],
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.coordinateY > input[type=text] { background-color: var(--nm-base) !important; color: var(--nm-dim) !important; border-color: var(--nm-muted) !important; }
+
+/* X and Y coordinate field placeholder labels */
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.coordinateX > div.label,
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.coordinateY > div.label { color: var(--nm-dim) !important; }
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 8. AUCTION HOUSE ─────────────────────────────────────
+	// hero/auction — Buy/sell tabs, item listing table, slot
+	// filter buttons, silver/gold exchange, and layout toggles.
+	// ══════════════════════════════════════════════════════════
+	`
+/* All text on auction page */
+.auctionsBuy, .auctionsSell { color: var(--nm-white) !important; }
+
+/* Auction table header row (columns: Item, Time Left, Current Bid, etc.) */
+table.itemType th { background-color: var(--nm-elevated) !important; }
+
+/* Auction table body cells (individual item rows) */
+table.itemType td { background-color: var(--nm-base) !important; }
+
+/* Item thumbnail/image cell background */
+table.itemType td.heroItemImage { background-color: var(--nm-card) !important; }
+
+/* Toggle switch (e.g. "Show my bids only") */
+.formV2 .switch { background-color: var(--nm-base) !important; }
+
+/* Grid/list layout toggle button (active state) */
+button.active[class*="listLayout"] { background-color: var(--nm-elevated) !important; }
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 9. STATISTICS ────────────────────────────────────────
+	// statistiken.php — Chart legend box, statistic type toggle
+	// buttons (population/attackers/defenders), and green
+	// section header bars.
+	// ══════════════════════════════════════════════════════════
+	`
+/* Chart legend box (near-white → dark card bg) */
+.simpleLegend { background-color: var(--nm-card) !important; }
+
+/* Statistic type icon buttons (pop, attack, defense toggles) */
+a.iconButton { background-color: var(--nm-card) !important; border-color: var(--nm-border) !important; }
+
+/* Currently active/selected statistic type button */
+a.iconButton.active { background-color: var(--nm-link) !important; }
+
+/* Green section header bars (e.g. "Top 10", "Overview") */
+.statisticsGeneral h4, .statistics h4 { background-color: var(--nm-green-hdr) !important; }
+
+/* All text inside the statistics page */
+#statisticsV2 { color: var(--nm-white) !important; }
+
+/* Server progression section heading */
+#serverProgression > h4 { color: var(--nm-white) !important; }
+
+/* Tribe distribution legend table header cell */
+#serverProgressionTribeDistribution > div > div.legendContainer > div > table > thead > tr > td:nth-child(2) { color: var(--nm-white) !important; }
+
+/* All h4 headings on the statistics page */
+#statisticsV2 h4 { color: var(--nm-white) !important; }
+
+/* Military strength rank legend — player name links */
+#statisticsV2 #militaryStrengthRank td.rank > a { color: var(--nm-white) !important; }
+
+/* Military strength rank legend — player name span text */
+#militaryStrengthRank > div:nth-child(3) > div > div.legendContainer > div.simpleLegend > table > tbody > tr > td.rank > a > span { color: var(--nm-base) !important; }
+
+/* Military strength rank legend — player name links */
+#militaryStrengthRank td.rank > a { color: var(--nm-white) !important; }
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 10. PROFILE ──────────────────────────────────────────
+	// Player profile page — bio/description text, profile
+	// overview wrapper, and the village list table.
+	// ══════════════════════════════════════════════════════════
+	`
+/* All text on profile page */
+.playerProfileOverview { color: var(--nm-white) !important; }
+
+/* Village table header row (Village Name, Population, etc.) */
+table.villages th { background-color: var(--nm-elevated) !important; }
+
+/* Village table body cells */
+table.villages td { background-color: var(--nm-base) !important; }
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 11. MAP ──────────────────────────────────────────────
+	// karte.php — The X/Y coordinate input fields and the map
+	// filter dropdown panel.
+	// ══════════════════════════════════════════════════════════
+	`
+/* Map filter panel/dropdown — bg and text */
+.mapFilter { background-color: var(--nm-card) !important; color: var(--nm-white) !important; }
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 12. FORM ELEMENTS ────────────────────────────────────
+	// Global styling for all text inputs, number inputs,
+	// password fields, textareas, dropdown selects, form labels,
+	// and checkboxes. Applies across every page.
+	// ══════════════════════════════════════════════════════════
+	`
+/* Form elements — reverted to vanilla (inputs, labels, checkboxes) */
+`,
+
+	// ══════════════════════════════════════════════════════════
+	// ── 13. MISC ─────────────────────────────────────────────
+	// Catch-all for smaller one-off elements: alliance bonus
+	// table, page title, expand/collapse toggles, progress
+	// bars, and favor display.
+	// NOTE: Beige elements (.contentTitle, .stockBarButton,
+	// #servertime, #logo, gold buttons) left as vanilla.
+	// ══════════════════════════════════════════════════════════
+	`
+/* Generic progress bar fill (e.g. resource production bar, XP bar) */
+.progressBar .bar { background-color: var(--nm-border) !important; }
+
+/* Rally helper tab buttons — inactive */
+#_rh-ui > div > div._r-tabs > button {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-gold) !important;
+  box-shadow: 0 -10px 2px -5px rgba(0,0,0,.45) inset, 0 20px 10px -5px rgba(0,0,0,.2) inset !important;
+  border-top: solid 1px #2d1408 !important;
+  border-bottom: solid 1px #d7b672 !important;
+}
+
+/* Rally helper tab buttons — active */
+#_rh-ui > div > div._r-tabs > button._r-tab.active {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+
+/* Resource summary partial resource rows */
+#_rh-summary > div._r-resource.partial { background-color: var(--nm-elevated) !important; color: var(--nm-white) !important; }
+
+/* Rally point helper UI */
+#_rh-ui { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+#_r-tribe-select, #_r-server-type, #_r-troop-body { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Troop body div */
+#_r-troop-body > div { color: var(--nm-white) !important; }
+
+/* Warn info block */
+._r-info-block.warn { background-color: var(--nm-base) !important; }
+
+/* Auction layout toggle buttons and reload control */
+#auctions > div.groupAndControls > div.listControl > div.controlSection.listLayout > button,
+#auctions > div.groupAndControls > div.listControl > div.controlSection.reload,
+#auctions > div.groupAndControls > div.listControl > div.controlSection.reload > button { color: var(--nm-white) !important; }
+#auctions button.textButtonV2.brown { color: var(--nm-white) !important; }
+.buttonSecondary.toggle.brown.active,
+.textButtonV2.buttonSecondary.rectangle.withIcon.toggle.brown { --fontColor: var(--nm-white); color: var(--nm-white) !important; }
+
+/* Auction list headings */
+#auctions > div:nth-child(4) > div.listHeadline > h4,
+#auctions > div:nth-child(5) > h4 { color: var(--nm-white) !important; }
+
+/* Auction sell section headings */
+#auctions > div.heroV2.sell > div.sellItems > div.description > h3,
+#auctions > div.heroV2.sell > h3 { color: var(--nm-white) !important; }
+
+/* Auction buy/sell toggle label */
+#auctions > div.groupAndControls > div.formV2.buyViewSwitch > label > div.label { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* Dialog heading */
+#dialogContent > h3,
+#dialogContent > div > h3 { color: var(--nm-white) !important; }
+
+/* Resource input label divs in dialogs (all resource rows) */
+#dialogContent > div > div.resourceRowBody > div.resourceInput.formV2 > label > div { background-color: var(--nm-elevated) !important; color: var(--nm-white) !important; }
+
+/* Dialog/modal — outer container and content wrapper */
+.dialogContainer { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+.dialogContainer .dialogContents { background-color: var(--nm-card) !important; color: var(--nm-white) !important; }
+
+/* All divs inside dialog content */
+body > div.dialogOverlay.enabled.dialogVisible > div > div > div > div { background-color: var(--nm-base) !important; color: var(--nm-white) !important; }
+
+/* NPC/other extension panel override */
+._r-panel { background-color: var(--nm-base) !important; }
+
+/* Resource summary partial resource name labels */
+#_rh-summary > div._r-resource.partial > span._r-resource-name { background-color: var(--nm-elevated) !important; color: var(--nm-white) !important; }
+
+/* Dialog table and cells */
+.dialogContainer table { background-color: var(--nm-elevated) !important; border-color: var(--nm-dim) !important; }
+
+/* NPC dialog */
+#npc { margin-bottom: 8px !important; }
+
+/* Form elements — text inputs, number inputs, password fields, textareas, dropdown selects */
+#content input[type=date], #content input[type=datetime-local], #content input[type=datetime], #content input[type=email], #content input[type=month], #content input[type=number], #content input[type=password], #content input[type=search], #content input[type=tel], #content input[type=text], #content input[type=time], #content input[type=url], #content input[type=week], #content select, #content textarea { background-color: var(--nm-elevated) !important; color: var(--nm-white) !important; border-color: var(--nm-dim) !important; }
+
+/* NPC dialog destination input field */
+div.a2b .destination { background-color: var(--nm-card) !important; }
+
+/* NPC dialog table */
+#npc table { background-color: var(--nm-elevated) !important; border-color: var(--nm-dim) !important; }
+#npc table td, #npc table th { background-color: var(--nm-card) !important; color: var(--nm-white) !important; border-color: var(--nm-dim) !important; }
+.dialogContainer table td, .dialogContainer table th { background-color: var(--nm-base) !important; color: var(--nm-white) !important; border-color: var(--nm-dim) !important; }
+.dialogContainer table { background-color: var(--nm-dim) !important; color: var(--nm-white) !important; border-color: var(--nm-dim) !important; }
+.dialogContainer input { background-color: var(--nm-base) !important; color: var(--nm-white) !important; border-color: var(--nm-dim) !important; }
+.dialogContainer p, .dialogContainer span, .dialogContainer div { color: var(--nm-white) !important; }
+#_ra8kwe, #_ra8kwe * { color: var(--nm-base) !important; }
+
+/* Exclude build_value from all table bg overrides — keep transparent */
+#build_value th, #build_value td { background: transparent !important; }
+
+/* NPC dialog borders */
+#npc, #npc * { border-color: var(--nm-dim) !important; }
+
+/automerchant troop tab
+._r-unit-item.active { background-color: var(--nm-elevated) !important; color: var(--nm-white) !important; }
+#_r-unit-list > div { background-color: var(--nm-elevated) !important; color: var(--nm-white) !important; }
+#_r-troop-cost > div._r-cost-grid > div { background-color: var(--nm-elevated) !important; color: var(--nm-white) !important; }
+#_r-can-build > div { background-color: var(--nm-elevated) !important; color: var(--nm-white) !important; }
+
+/* h4 headings directly inside #content (e.g. section titles) */
+#content > h4 { color: var(--nm-white) !important; }
+
+/* Heroes page — all text */
+#heroes { color: var(--nm-white) !important; }
+
+/* Rally point page — all text */
+div#build.gid16 table.troop_details thead a { color: var(--nm-white) !important; }
+
+/* Expansion/settlements section header div */
+#expansionSettlements > div { background-color: var(--nm-green-hdr) !important; color: var(--nm-green-txt) !important; }
+
+/* Resources section — all text white, green accents use link color */
+#ressources { color: var(--nm-white) !important; }
+#ressources a { color: var(--nm-link) !important; }
+
+/* Village name cell in resources table — link color */
+td.vil.fc { color: var(--nm-link) !important; }
+
+/* Village name span and trade links in resources table — all rows */
+#ressources > tbody > tr > td.vil.fc > span,
+#ressources > tbody > tr > td.tra.lc > a { color: var(--nm-white) !important; }
+
+/* Village statistics overview table body — all text link green */
+#overview > tbody, #overview > tbody * { color: var(--nm-link) !important; }
+
+/* "Sum:" label span in resources table footer row */
+#ressources > tbody > tr.sum > td.vil > span { color: var(--nm-white) !important; }
+`,
+]; // end sections
+
+// ── Combine all sections into one stylesheet ───────────
+// To disable a section, just comment out its entry above
+const cssRules = sections.join("\n");
+
+const styleId = "travian-night-mode-boxes";
+
+function setNight() {
+	// 1. Force the Game's Native Night Mode (For the Sky/Map)
+	if (document.body && document.body.getAttribute("data-theme") !== "night") {
+		document.body.setAttribute("data-theme", "night");
+	}
+
+	// 2. Inject our Custom CSS
+	if (!document.getElementById(styleId)) {
+		const style = document.createElement("style");
+		style.id = styleId;
+		style.textContent = cssRules;
+		(document.head || document.documentElement).appendChild(style);
+	}
+}
+
+function setDay() {
+	// Revert Game Theme
+	if (document.body) {
+		document.body.setAttribute("data-theme", "default");
+	}
+	// Remove Custom CSS
+	const style = document.getElementById(styleId);
+	if (style) style.remove();
+}
+
+// --- MAIN EXECUTION ---
+
+chrome.storage.local.get({ nightMode: true }).then((res) => {
+	if (res.nightMode) {
+		// Apply immediately
+		setNight();
+
+		// Watch for the body to ensure we catch the theme attribute
+		const observer = new MutationObserver(() => {
+			if (document.body) {
+				// Keep the native theme set to night
+				if (document.body.getAttribute("data-theme") !== "night") {
+					document.body.setAttribute("data-theme", "night");
+				}
+			}
+		});
+
+		// Start observing
+		observer.observe(document.documentElement, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: ["data-theme"],
+		});
+	} else {
+		setDay();
+	}
+});
+
+// Listen for toggle
+chrome.runtime.onMessage.addListener((request) => {
+	if (request.nightMode) {
+		setNight();
+	} else {
+		setDay();
+		window.location.reload();
+	}
+});

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<link rel="stylesheet" href="style.css" />
+	</head>
+	<body>
+		<header>
+			<div class="logo">Convoy Planner</div>
+			<div id="sync-status" class="badge sync-wait">Waiting...</div>
+		</header>
+
+		<div class="grid-layout">
+			<div class="col-left">
+				<div class="card">
+					<div class="card-title">Environment</div>
+					<div class="row row-flush">
+						<select id="server-speed" title="Server Speed" class="flex-fill">
+							<option value="1">1x Speed</option>
+							<option value="2">2x Speed</option>
+							<option value="3">3x Speed</option>
+							<option value="5">5x Speed</option>
+							<option value="10">10x Speed</option>
+						</select>
+						<input
+							type="number"
+							id="ts-level"
+							placeholder="TS Lvl (0-20)"
+							min="0"
+							max="20"
+							class="flex-fill"
+						/>
+					</div>
+				</div>
+
+				<div class="card">
+					<div class="card-title">Given Timer &#10142; Find Troops</div>
+					<div class="row time-inputs">
+						<input type="number" id="i-mins" placeholder="Min" min="0" />
+						<span class="colon">:</span>
+						<input
+							type="number"
+							id="i-secs"
+							placeholder="Sec"
+							min="0"
+							max="59"
+						/>
+					</div>
+					<button id="calc-troops-btn" class="btn btn-green">
+						Calculate Troops
+					</button>
+				</div>
+
+				<div class="card">
+					<div class="card-title">Given Troops &#10142; Find Timer</div>
+					<input
+						type="number"
+						id="avail-troops"
+						placeholder="Fallback Pool (If sync fails)"
+						min="1"
+						class="full-input"
+					/>
+					<button id="calc-interval-btn" class="btn btn-alt">
+						Calculate Timer
+					</button>
+				</div>
+			</div>
+
+			<div class="col-right">
+				<div class="card flex-card">
+					<div class="card-title">Troop Overview</div>
+					<div id="scanned-troops-display" class="scanned-content">
+						<span class="muted">Loading cached data...</span>
+					</div>
+				</div>
+
+				<div class="card flex-card results-card" id="results-card">
+					<div class="card-title">Results</div>
+					<div id="village-results-container" class="results-content">
+						<span class="muted">Run a calculation to view data.</span>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<script src="popup.js"></script>
+	</body>
+</html>

@@ -170,6 +170,7 @@
 	width: 100%;
 	border-collapse: collapse;
 	margin-top: 5px;
+	background: var(--tlw-bg-surface);
 }
 .tlw-table th {
 	text-align: left;
@@ -179,11 +180,13 @@
 	color: var(--tlw-text-tertiary);
 	text-transform: uppercase;
 	letter-spacing: 0.05em;
+	background: var(--tlw-bg-surface);
 }
 .tlw-table td {
 	border-bottom: 1px solid var(--tlw-border);
 	padding: 6px 5px;
 	color: var(--tlw-text-primary);
+	background: var(--tlw-bg-surface);
 }
 
 .tlw-table .tlw-result-count {
@@ -191,7 +194,7 @@
 	color: var(--tlw-emerald);
 }
 
-.tlw-table .tlw-mixed-row {
+.tlw-table .tlw-mixed-row td {
 	background: rgba(248, 113, 113, 0.06);
 	border-top: 1px solid var(--tlw-border-vis);
 }
@@ -340,8 +343,6 @@
    so CSS vars don't resolve here; values are intentionally hardcoded */
 .tlw-tip-line {
 	display: inline;
-	font-size: 12px;
-	font-weight: 600;
-	color: #f5a623;
-	margin-left: 4px;
+	font-size: 11px;
+	color: #cecece;
 }
