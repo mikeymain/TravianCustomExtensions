@@ -72,19 +72,44 @@ function getVillages() {
 }
 
 function updateCoverageDisplay() {
-  const el = document.getElementById("_vpcoverage");
-  if (!el) return;
+  const fill = document.getElementById("_vpcov-fill");
+  const label = document.getElementById("_vpcov-label");
+  const meter = document.getElementById("_vpcov-meter");
+  if (!fill || !label) return;
   const centerVal = document
     .getElementById("_vpcoords")
     ?.value.split("|")
     .map(Number);
-  if (!centerVal || centerVal.length < 2) return;
+  if (!centerVal || centerVal.length < 2) {
+    fill.style.width = "0%";
+    label.textContent = "Set coords first";
+    return;
+  }
   const cX = centerVal[0] || 0;
   const cY = centerVal[1] || 0;
   const radius = parseInt(document.getElementById("_vpradius")?.value) || 20;
   const pct = _getCoveragePct(cX, cY, radius);
-  const uncovered = _getUncovered(cX, cY, radius).length;
-  el.textContent = `Coverage: ${pct}% (${uncovered} blocks remaining)`;
+  let found = 0;
+  resultsMap.forEach((o) => {
+    let dx = Math.abs(o.x - cX);
+    let dy = Math.abs(o.y - cY);
+    if (dx > MAP_SIZE / 2) dx = MAP_SIZE - dx;
+    if (dy > MAP_SIZE / 2) dy = MAP_SIZE - dy;
+    if (Math.sqrt(dx * dx + dy * dy) <= radius) found++;
+  });
+
+  fill.style.width = pct + "%";
+
+  if (pct >= 100) {
+    label.textContent = found + " oases found";
+    if (meter) meter.title = "Fully scanned within radius";
+  } else if (pct > 0) {
+    label.textContent = pct + "% — " + found + " oases";
+    if (meter) meter.title = "Pan the map to discover more oases";
+  } else {
+    label.textContent = "Pan map to scan";
+    if (meter) meter.title = "Pan the map to scan oases";
+  }
 }
 
 function updateVillageDropdown() {
@@ -361,8 +386,10 @@ function createUI() {
             </div>
 
             <div class="_vpactions">
-                <button id="_vpstart-btn" class="_vpbtn _vpbtn-primary">Fill Gaps</button>
-                <button id="_vpstop-btn" class="_vpbtn _vpbtn-danger">Stop</button>
+                <div class="_vpcov-meter" id="_vpcov-meter" title="Pan the map to scan oases">
+                    <div class="_vpcov-fill" id="_vpcov-fill"></div>
+                    <span class="_vpcov-label" id="_vpcov-label">Pan map to scan</span>
+                </div>
                 <div class="_vpaction-row">
                     <button id="_vpclear-db" class="_vpbtn _vpbtn-sm">Clear</button>
                     <button id="_vperrors-btn" class="_vpbtn _vpbtn-sm _vpbtn-warn">Errors</button>
@@ -370,9 +397,6 @@ function createUI() {
                     <span id="_vpdb-count" class="_vpdb-count">0</span>
                 </div>
             </div>
-
-            <div id="_vpstatus" class="_vpstatus">Waiting for map...</div>
-            <div id="_vpcoverage" class="_vpstatus" style="font-size:10px;opacity:0.7;">Coverage: –</div>
             <div id="_vpresults-container" class="_vpresults"></div>
 
             <div class="_vpdebug-toggle">
@@ -443,6 +467,7 @@ function createUI() {
       coordsInput.value = escapeHTML(vSelect.value);
       saveSettings();
       renderResults();
+      updateCoverageDisplay();
     }
   });
 
@@ -484,10 +509,12 @@ function createUI() {
       el.addEventListener("input", () => {
         saveSettings();
         renderResults();
+        if (id === "_vpradius" || id === "_vpcoords") updateCoverageDisplay();
       });
       el.addEventListener("change", () => {
         saveSettings();
         renderResults();
+        if (id === "_vpradius" || id === "_vpcoords") updateCoverageDisplay();
       });
     }
   });
@@ -502,19 +529,14 @@ function createUI() {
     area.style.display = area.style.display === "none" ? "" : "none";
   });
 
-  document.getElementById("_vpstart-btn").onclick = _runQuery;
-  document.getElementById("_vpstop-btn").onclick = _endQuery;
   document.getElementById("_vpclear-db").onclick = clearDatabase;
   document.getElementById("_vperrors-btn").onclick = showErrors;
   document.getElementById("_vpview-db").onclick = viewDatabase;
   document.getElementById("_vpdb-close").onclick = closeDatabaseView;
 
-  // Fetch hero stats on UI creation
   document.getElementById("_vpsync-hero").onclick = syncHeroStats;
-  syncHeroStats();
 
   loadSettings();
   loadDatabase();
-  loadScanData();
   updateCoverageDisplay();
 }
