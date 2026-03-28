@@ -1,5 +1,5 @@
 /**
- * hero-sync.js — Hero attribute retrieval
+ * hero-sync.js — Hero attribute retrieval via JSON API
  */
 
 async function syncHeroStats() {
@@ -10,93 +10,54 @@ async function syncHeroStats() {
   }
 
   try {
-    // Fetch hero page as document (same-origin, with credentials)
-    // Uses referrer matching current page to look like navigation
     await sleep(800 + Math.random() * 1500);
-    const res = await fetch("/hero/attributes", {
+    const res = await fetch("/api/v1/hero/v2/screen/attributes", {
       credentials: "include",
-      referrer: window.location.href,
+      referrer: location.origin + "/hero",
       headers: {
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        Accept: "application/json",
         "Accept-Language": navigator.language || "en-US,en;q=0.9",
       },
     });
-    const html = await res.text();
-    const doc = new DOMParser().parseFromString(html, "text/html");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    debug("HERO", "API response keys: " + Object.keys(data).join(", "));
+    const hero = data.hero;
+    if (!hero) throw new Error("No hero data in API response");
 
     let dataFound = false;
 
-    // 1. Extract Health
-    const healthIcon = doc.querySelector(".attributeHealth_medium");
-    if (healthIcon) {
-      let el = healthIcon.parentElement.nextElementSibling;
-      while (el) {
-        if (el.classList.contains("value")) {
-          const hp = parseInt(el.innerText.replace(/\D/g, ""));
-          if (!isNaN(hp)) {
-            document.getElementById("_vpmax-hp").value = Math.max(1, hp - 8);
-            dataFound = true;
-          }
-          break;
-        }
-        el = el.nextElementSibling;
-      }
+    // Health (percentage 0–100)
+    if (typeof hero.health === "number") {
+      document.getElementById("_vpmax-hp").value = Math.max(
+        1,
+        Math.ceil(hero.health - 8),
+      );
+      dataFound = true;
     }
 
-    // 2. Extract Speed
-    const speedIcon = doc.querySelector(".attributeSpeed_medium");
-    if (speedIcon) {
-      let el = speedIcon.parentElement.nextElementSibling;
-      if (el && el.classList.contains("speedValue")) {
-        const spd = parseInt(el.innerText.replace(/\D/g, ""));
-        if (!isNaN(spd)) {
-          document.getElementById("_vpspeed").value = spd;
-          dataFound = true;
-        }
-      }
+    // Speed (fields/hour)
+    if (typeof hero.speed === "number") {
+      document.getElementById("_vpspeed").value = hero.speed;
+      dataFound = true;
     }
 
-    // 3. Extract Fighting Strength (Hero Offense)
-    const strIcon = doc.querySelector(".attributeStrength_medium");
-    if (strIcon) {
-      let el = strIcon.parentElement.nextElementSibling;
-      while (el) {
-        if (el.classList.contains("inputRatio")) {
-          const denom = el.querySelector(".denominator .value");
-          if (denom) {
-            const off = parseInt(denom.innerText.replace(/\D/g, ""));
-            if (!isNaN(off)) {
-              document.getElementById("_vphero-off").value = off;
-              dataFound = true;
-            }
-          }
-          break;
-        }
-        el = el.nextElementSibling;
-      }
+    // Fighting strength (offense power)
+    const attrs = hero.attributes;
+    if (attrs && attrs.power && typeof attrs.power.value === "number") {
+      document.getElementById("_vphero-off").value = attrs.power.value;
+      dataFound = true;
     }
 
-    // 4. Extract Damage Reduction
-    const benefits = doc.querySelectorAll(".heroEquipmentBenefits .benefit");
-    let foundDmgRed = false;
-    benefits.forEach((b) => {
-      const text = b.innerText.toLowerCase();
-      if (text.includes("damage reduction")) {
-        const dmg = parseInt(text.replace(/\D/g, ""));
-        if (!isNaN(dmg)) {
-          document.getElementById("_vpdmg-red").value = dmg;
-          foundDmgRed = true;
-          dataFound = true;
-        }
-      }
-    });
-    if (!foundDmgRed) document.getElementById("_vpdmg-red").value = 0;
+    // Def bonus (damage reduction)
+    if (attrs && attrs.defBonus && typeof attrs.defBonus.value === "number") {
+      document.getElementById("_vpdmg-red").value = attrs.defBonus.value;
+    } else {
+      document.getElementById("_vpdmg-red").value = 0;
+    }
 
     if (!dataFound) {
-      throw new Error(
-        "Stats not found. Page might still be loading or DOM layout changed.",
-      );
+      throw new Error("Hero stats not found in API response.");
     }
 
     saveSettings();

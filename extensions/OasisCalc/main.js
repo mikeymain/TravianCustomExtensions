@@ -5,7 +5,6 @@ if (location.pathname.includes("karte.php")) {
   setTimeout(
     () => {
       applyServerTroopData();
-      injectBridge();
       _loadCoverage();
       createUI();
     },

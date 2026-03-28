@@ -62,13 +62,6 @@ function showErrors() {
   list.innerHTML = "";
   let html = "";
 
-  if (failedBlocks.length > 0) {
-    html += `<div style="padding:5px; background:#450a0a; color:#fca5a5; font-weight:bold;">🚫 FAILED (${failedBlocks.length})</div>`;
-    failedBlocks.forEach((b) => {
-      html += `<div class="_vpmodal-item" style="color:#fca5a5;">Block at X:${escapeHTML(b.x)} Y:${escapeHTML(b.y)} failed to load</div>`;
-    });
-  }
-
   if (skippedOases.length > 0) {
     html += `<div style="padding:5px; background:#422006; color:#fdba74; font-weight:bold; margin-top:5px;">⚠️ FILTERED OUT (${skippedOases.length})</div>`;
     skippedOases.forEach((o) => {
@@ -133,11 +126,15 @@ function closeDatabaseView() {
 async function fetchVillageTroops(did) {
   const base = "/build.php?gid=16&tt=1&filter=3";
   const url = did ? `${base}&newdid=${did}` : base;
+  // Use the village's own overview page as referrer — looks like in-village navigation
+  const ref = did
+    ? `${location.origin}/dorf1.php?newdid=${did}`
+    : location.origin + "/dorf1.php";
   // Pre-request delay
   await sleep(400 + Math.random() * 800);
   const res = await fetch(url, {
     credentials: "include",
-    referrer: window.location.href,
+    referrer: ref,
     headers: {
       Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       "Accept-Language": navigator.language || "en-US,en;q=0.9",

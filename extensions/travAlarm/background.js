@@ -283,9 +283,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           if (ignoredAttacks.has(getSirenKey(newB.name))) return;
           const existingAttack = alarms.find((a) => a.name === newB.name);
           if (existingAttack) {
+            const timeDelta = Math.abs(
+              existingAttack.scheduledTime - newScheduledTime,
+            );
             existingAttack.scheduledTime = newScheduledTime;
-            // Don't un-silence if user already acknowledged this alarm
-            if (!existingAttack.silenced) existingAttack.notified = false;
+            // Only re-arm if the time changed meaningfully (e.g. a real tracker update),
+            // not just the siren's 100ms polling delay being refreshed every scan cycle.
+            if (!existingAttack.silenced && timeDelta > 2000)
+              existingAttack.notified = false;
             return;
           }
         }

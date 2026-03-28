@@ -431,11 +431,12 @@ function rebuildUI() {
           )
         : alarms.reduce((a, b) => (a.scheduledTime < b.scheduledTime ? a : b));
 
-    // Show village name of next-to-finish alarm in the header
+    // Show village name of next-to-finish alarm in the header (not for daily — it's global)
     const villageSpan = section.querySelector(".tw-section-next-village");
     if (villageSpan) {
       const structured = getStructuredName(soonestAlarm.name, false);
-      villageSpan.textContent = structured.village || "";
+      villageSpan.textContent =
+        type === "daily" ? "" : structured.village || "";
     }
 
     // Done badge: show count of done alarms in collapsed header
@@ -712,7 +713,10 @@ function createAlarmNode(a, uniqueId) {
   const typeClass = getTypeColorClass(a);
   const structured = getStructuredName(a.name, a.recurring > 0);
   const nameHtml = getNameOnlyDisplay(a.name, a.recurring > 0);
-  const isCustom = a.name.startsWith("⭐");
+  const isCustom =
+    a.name.startsWith("⭐") ||
+    a.customType === "daily" ||
+    a.customType === "farmlist";
   const pinnedClass = a.isPinned ? "is-pinned" : "";
 
   const div = document.createElement("div");
@@ -796,9 +800,11 @@ function setupAlarmListeners(node, a, uniqueId) {
       const tagMatch = a.name.match(/\[[^\]]+\]/);
       if (tagMatch) currentTag = tagMatch[0];
 
+      const prefixMatch = a.name.match(/^(⭐|📅|🚜)\s*/u);
+      const namePrefix = prefixMatch ? prefixMatch[1] : "⭐";
       let middleContent = a.name
         .replace(currentTag, "")
-        .replace(/^⭐\s*/, "")
+        .replace(/^(?:⭐|📅|🚜)\s*/u, "")
         .trim();
       let villageContext = "";
       let nameToEdit = middleContent;
@@ -831,7 +837,7 @@ function setupAlarmListeners(node, a, uniqueId) {
       if (villageContext)
         finalBaseName = `${finalBaseName} | ${villageContext}`;
 
-      const finalName = `⭐ ${finalBaseName} ${currentTag}`;
+      const finalName = `${namePrefix} ${finalBaseName} ${currentTag}`;
       const newDelay = parseSmartDuration(newTimeStr);
 
       if (newNameVal !== nameToEdit || newDelay !== null) {
@@ -1066,12 +1072,32 @@ function tick() {
 // SHORTCUTS
 // ==========================================
 
+/** Backfills a uid onto any shortcut that lacks one (migration for existing data). */
+function _ensureShortcutUids(list) {
+  let changed = false;
+  const result = list.map((s) => {
+    if (s.uid) return s;
+    changed = true;
+    return {
+      ...s,
+      uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+    };
+  });
+  return { result, changed };
+}
+
 function loadShortcuts() {
   api.storage.local.get({ _w4sc: [], _w4hi: false }).then(async (res) => {
     let list = res._w4sc;
     if (!res._w4hi || (list && list.length === 0 && !res._w4hi)) {
       await api.storage.local.set({ _w4sc: DEFAULT_SHORTCUTS, _w4hi: true });
       list = DEFAULT_SHORTCUTS;
+    }
+    // Backfill uids for shortcuts created before this version
+    const { result: migratedList, changed } = _ensureShortcutUids(list);
+    if (changed) {
+      await api.storage.local.set({ _w4sc: migratedList });
+      list = migratedList;
     }
     const anchor = document.getElementById("_tw-da");
     if (!anchor) return;
@@ -1109,23 +1135,23 @@ function loadShortcuts() {
       const recBtn = opt.querySelector(".recurring-toggle");
       recBtn.onclick = (e) => {
         e.stopPropagation();
-        cycleShortcutMode(s.label);
+        cycleShortcutMode(s.uid);
       };
       const editBtnEl = opt.querySelector(".edit-shortcut");
       editBtnEl.onclick = (e) => {
         e.stopPropagation();
-        editShortcut(s.label, durationMs);
+        editShortcut(s.uid, durationMs, s.label);
       };
       opt.querySelector(".remove-shortcut").onclick = (e) => {
         e.stopPropagation();
-        deleteShortcut(s.label);
+        deleteShortcut(s.uid);
       };
       anchor.appendChild(opt);
     });
   });
 }
 
-async function editShortcut(oldLabel, oldMs) {
+async function editShortcut(uid, oldMs, oldLabel) {
   const currentDurationStr = formatDurationForPrompt(oldMs);
   const newDurationStr = prompt(
     "Edit duration (e.g. 15, 13:30, 13.30):",
@@ -1137,18 +1163,17 @@ async function editShortcut(oldLabel, oldMs) {
   if (!newLabel) return;
   const res = await api.storage.local.get({ _w4sc: [] });
   const newList = res._w4sc.map((s) => {
-    if (s.label === oldLabel)
-      return { ...s, label: newLabel, ms: newMs, minutes: undefined };
-    return s;
+    if (s.uid !== uid) return s;
+    return { ...s, label: newLabel, ms: newMs, minutes: undefined };
   });
   await api.storage.local.set({ _w4sc: newList });
   loadShortcuts();
 }
 
-async function cycleShortcutMode(label) {
+async function cycleShortcutMode(uid) {
   const res = await api.storage.local.get({ _w4sc: [] });
   const newList = res._w4sc.map((s) => {
-    if (s.label !== label) return s;
+    if (s.uid !== uid) return s;
     // Cycle: off → farmlist → daily → off
     if (!s.isFarmList && !s.isDaily)
       return { ...s, isRecurring: false, isFarmList: true, isDaily: false };
@@ -1171,7 +1196,13 @@ async function handleDropdownAction(val, label, isFarmList, isDaily) {
         const res = await api.storage.local.get({ _w4sc: DEFAULT_SHORTCUTS });
         const newList = [
           ...res._w4sc,
-          { label: labelStr, ms: ms, isRecurring: false },
+          {
+            uid:
+              Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+            label: labelStr,
+            ms: ms,
+            isRecurring: false,
+          },
         ];
         await api.storage.local.set({ _w4sc: newList, _w4hi: true });
         loadShortcuts();
@@ -1198,9 +1229,9 @@ async function handleDropdownAction(val, label, isFarmList, isDaily) {
     .then(() => syncState());
 }
 
-async function deleteShortcut(label) {
+async function deleteShortcut(uid) {
   const res = await api.storage.local.get({ _w4sc: [] });
-  const newList = res._w4sc.filter((s) => s.label !== label);
+  const newList = res._w4sc.filter((s) => s.uid !== uid);
   await api.storage.local.set({ _w4sc: newList, _w4hi: true });
   loadShortcuts();
 }
