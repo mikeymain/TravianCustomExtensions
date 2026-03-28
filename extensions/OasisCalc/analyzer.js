@@ -333,6 +333,20 @@ function getSelectedVillageDid() {
   return (opt && opt.dataset.did) || "";
 }
 
+function countKnownOasesInRadius(cx, cy, radius) {
+  const half = MAP_SIZE / 2;
+  let count = 0;
+  knownOases.forEach((key) => {
+    const [ox, oy] = key.split("|").map(Number);
+    let dx = Math.abs(ox - cx);
+    let dy = Math.abs(oy - cy);
+    if (dx > half) dx = MAP_SIZE - dx;
+    if (dy > half) dy = MAP_SIZE - dy;
+    if (Math.sqrt(dx * dx + dy * dy) <= radius) count++;
+  });
+  return count;
+}
+
 function renderHeroTab() {
   const centerVal = document
     .getElementById("_vpcoords")
