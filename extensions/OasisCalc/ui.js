@@ -539,4 +539,5 @@ function createUI() {
   loadSettings();
   loadDatabase();
   updateCoverageDisplay();
+  renderResults();
 }
