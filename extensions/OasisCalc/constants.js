@@ -405,24 +405,9 @@ function getRiskThresholds(level) {
   return levels[level] || levels[3];
 }
 
-// Global State isolated within IIFE
-let _active = false;
-let mapEndpoint = null; // captured from first map XHR, or defaults to origin + path
-let apiVersion = ""; // X-Version header value captured from game XHR
+// Global State
 let resultsMap = new Map();
 let knownOases = new Set();
 let scannedKeys = new Set();
+let sessionOases = new Set(); // oasis keys confirmed this browser session
 let skippedOases = [];
-let failedBlocks = [];
-
-let stats = {
-  tilesChecked: 0,
-  skippedBlocks: 0,
-  ghostBlocks: 0,
-  totalExpected: 0,
-  validScanned: 0,
-};
-
-let tickerWorker = null;
-let screenLock = null;
-let mapState = "IDLE";
