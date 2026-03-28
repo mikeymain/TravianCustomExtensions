@@ -96,6 +96,17 @@ function analyzeTiles(tiles) {
   if (resultsMap.size % 20 === 0) saveScanData();
 }
 
+function getAgeIndicator(key, scannedAt) {
+  if (sessionOases.has(key)) return { label: "Now", color: "#4ade80" };
+  if (!scannedAt) return { label: "?", color: "#f87171" };
+  const mins = Math.round((Date.now() - scannedAt) / 60000);
+  if (mins < 60) return { label: `${mins}m`, color: "#facc15" };
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return { label: `${hrs}h`, color: "#facc15" };
+  const days = Math.round(hrs / 24);
+  return { label: `${days}d`, color: "#f87171" };
+}
+
 function calculateMetrics(oasis, s) {
   let dx = Math.abs(oasis.x - s.cx);
   let dy = Math.abs(oasis.y - s.cy);
