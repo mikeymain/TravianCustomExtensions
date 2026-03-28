@@ -417,6 +417,8 @@ function renderHeroTab() {
     const scoreClass = getScoreClass(o.rawScore);
     const targetMapId = (-o.y + halfMap) * MAP_SIZE + (o.x + halfMap) + 1;
     const didParam = villageDid ? `&newdid=${villageDid}` : "";
+    const oKey = `${o.x}|${o.y}`;
+    const age = getAgeIndicator(oKey, o.scannedAt);
     html += `
             <div class="_vpresult-row">
                 <div class="_vprank">#${i + 1}</div>
@@ -432,6 +434,7 @@ function renderHeroTab() {
                         <span>💔${escapeHTML(String(o.resPerHp))}/hp</span>
                         <span class="_vpresult-xp">⭐${escapeHTML(String(o.xp))}xp</span>
                         <span class="${scoreClass}">🏆${escapeHTML(String(o.rawScore.toFixed(0)))}</span>
+                        <span style="color:${age.color}">🕐${escapeHTML(age.label)}</span>
                     </div>
                 </div>
                 <a href="/build.php?gid=16&tt=2&eventType=4&targetMapId=${targetMapId}${didParam}" class="_vpresult-link _vprally-go" target="_blank">Go</a>
