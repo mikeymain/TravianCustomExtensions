@@ -44,11 +44,8 @@
             } catch (_) {}
             return _origSuccess.apply(this, arguments);
           };
-          argsList = [endpoint, wrapped];
-          if (arguments.length > 2) {
-            argsList = Array.prototype.slice.call(arguments, 0);
-            argsList[1] = wrapped;
-          }
+          argsList = argsList.slice();
+          argsList[1] = wrapped;
         }
         return target.apply(thisArg, argsList);
       },

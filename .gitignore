@@ -4,3 +4,6 @@
 .chrome_todolist_profile/
 .chrome_travalarm_profile/
 node_modules/
+**/dev.html
+.chrome_*_profile/
+.screenshots/

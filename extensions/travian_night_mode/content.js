@@ -148,6 +148,11 @@ div#build div.bigUnitSection .unitZoom:hover {
   background-color: var(--nm-base) !important;
 }
 
+.dialogV2.dialogWrapper .oneTimeOfferAnnouncement .dialogContents .subtitle,
+.dialogV2.dialogWrapper .oneTimeOfferAnnouncement .dialogContents .title {
+  color: var(--nm-white) !important;
+}
+
 .contentNavi.subNavi .scrollingContainer .content a {
     background-color: var(--nm-base) !important;
     background-image: none !important;
@@ -646,19 +651,17 @@ body > div.dialogOverlay.enabled.dialogVisible > div > div > div > div {
   border-color: var(--nm-dim) !important;
 }
 
+#paymentWizardContent > div.purchaseStepWrapper * {
+  color: var(--nm-white) !important;
+}
 
-/* Payment wizard / gold shop */
-.dialogContainer #paymentWizardContent,
-.dialogContainer #paymentWizardContent h3,
-.dialogContainer #paymentWizardContent div:not(.purple),
-.dialogContainer #paymentWizardContent span,
-.dialogContainer #paymentWizardContent p {
+.dialog.paymentShopV4 #paymentWizard.prosV2 .contentWrapper * {
   color: var(--nm-base) !important;
 }
-.dialogContainer #paymentWizardContent button.purple,
-.dialogContainer #paymentWizardContent button.purple div,
-.dialogContainer #paymentWizardContent button.purple span {
-  color: var(--nm-white) !important;
+
+#paymentWizardContent > div.purchaseStepWrapper > div:nth-child(1) > label:nth-child(8) > div.best.bestSeller > div,
+#paymentWizardContent > div.purchaseStepWrapper > div:nth-child(1) > label:nth-child(12) > div.best.bestValue > div {
+  color: var(--nm-gold) !important;
 }
 
 .dialogContainer #paymentWizard .tabItem {
@@ -1111,6 +1114,28 @@ img.hero_on_adventure {
 /* === AUCTION HOUSE === */
 .auctionsBuy,
 .auctionsSell {
+  color: var(--nm-white) !important;
+}
+
+/* Force all text elements within the wrapper to use the white color variable */
+.itemTypeListWrapper,
+.itemTypeListWrapper th,
+.itemTypeListWrapper td,
+.itemTypeListWrapper span,
+.itemTypeListWrapper div,
+.itemTypeListWrapper strong {
+  color: var(--nm-white) !important;
+}
+
+.videoFeature * {
+    color: var(--nm-white) !important;
+}
+
+.ongoingSellListWrapper * {
+    color: var(--nm-white) !important;
+}
+
+.description * {
   color: var(--nm-white) !important;
 }
 

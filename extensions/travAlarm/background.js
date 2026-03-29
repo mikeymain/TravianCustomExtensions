@@ -22,7 +22,11 @@ function getSirenKey(alarmName) {
 // Tracks whether we most recently told tabs to play sound (prevents redundant broadcasts)
 let soundBroadcastState = "stopped"; // "stopped" | "normal" | "attack"
 
-const STORAGE_KEYS = { ALARMS: "_w4a", SOUND_MODE: "_w4sm" };
+const STORAGE_KEYS = {
+  ALARMS: "_w4a",
+  SOUND_MODE: "_w4sm",
+  IGNORED_ATTACKS: "_w4ia",
+};
 const ALARM_TICK = "_w4tick";
 
 const DUPLICATE_THRESHOLD_MS = 5000; // two alarms with the same name within 5s = duplicate
@@ -119,7 +123,11 @@ const stateReady = new Promise((resolve) => {
 
 // Load State — runAlarmTick() deferred until storage is restored
 chrome.storage.local
-  .get([STORAGE_KEYS.ALARMS, STORAGE_KEYS.SOUND_MODE])
+  .get([
+    STORAGE_KEYS.ALARMS,
+    STORAGE_KEYS.SOUND_MODE,
+    STORAGE_KEYS.IGNORED_ATTACKS,
+  ])
   .then((res) => {
     const savedAlarms = (res[STORAGE_KEYS.ALARMS] || []).map((a) => ({
       ...a,
@@ -140,6 +148,13 @@ chrome.storage.local
     alarms = Array.from(uniqueMap.values());
     if (res[STORAGE_KEYS.SOUND_MODE]) soundMode = res[STORAGE_KEYS.SOUND_MODE];
 
+    // Restore ignored attacks so dismissed sirens aren't recreated after SW restart
+    if (res[STORAGE_KEYS.IGNORED_ATTACKS]) {
+      res[STORAGE_KEYS.IGNORED_ATTACKS].forEach((key) =>
+        ignoredAttacks.add(key),
+      );
+    }
+
     // Signal that state is ready — deferred GET_ACTIVE_ALARMS can now respond
     _stateReadyResolve();
 
@@ -151,6 +166,7 @@ function saveState() {
   chrome.storage.local.set({
     [STORAGE_KEYS.ALARMS]: alarms,
     [STORAGE_KEYS.SOUND_MODE]: soundMode,
+    [STORAGE_KEYS.IGNORED_ATTACKS]: Array.from(ignoredAttacks),
   });
 }
 
@@ -190,6 +206,30 @@ function runAlarmTick() {
         (a) => !(a.customType === "attack" && a.name.includes("🚨")),
       );
       ignoredAttacks.clear(); // No active attacks → safe to reset
+    }
+  }
+
+  // Clean up orphaned 🚨 sirens: sirens that have been notified for over 60s
+  // with no corresponding ⚠️ tracker. This catches the case where the rally
+  // point fetch failed and no tracker was ever created — without this, the
+  // siren would persist in storage and re-trigger the attack sound indefinitely.
+  const hasAnyTrackers = alarms.some(
+    (a) => a.customType === "attack" && a.name.includes("⚠️"),
+  );
+  if (!hasAnyTrackers) {
+    const ORPHAN_THRESHOLD_MS = 60000; // 60s grace period for fetch to complete
+    const orphanedSirens = alarms.filter(
+      (a) =>
+        a.customType === "attack" &&
+        a.name.includes("🚨") &&
+        a.notified &&
+        now - a.scheduledTime > ORPHAN_THRESHOLD_MS,
+    );
+    if (orphanedSirens.length > 0) {
+      const orphanIds = new Set(orphanedSirens.map((a) => a.id));
+      alarms = alarms.filter((a) => !orphanIds.has(a.id));
+      ignoredAttacks.clear();
+      shouldSave = true;
     }
   }
 
@@ -393,7 +433,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
 
     case "ATTACK_CLEARED":
-      if (msg.name) ignoredAttacks.delete(getSirenKey(msg.name));
+      if (msg.name) {
+        ignoredAttacks.delete(getSirenKey(msg.name));
+        saveState();
+      }
       break;
 
     case "EDIT_ALARM": {
