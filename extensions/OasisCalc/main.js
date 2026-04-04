@@ -4,6 +4,7 @@
 if (location.pathname.includes("karte.php")) {
   setTimeout(
     () => {
+      resultsMap.clear();
       applyServerTroopData();
       _loadCoverage();
       createUI();

@@ -12,6 +12,7 @@ let getterTabId = null;
 let concurrencyLimit = 1;
 let currentRunId = 0;
 let ghostTabs = new Set(); // NEW: Track tabs that closed faster than they opened
+let justOpenMode = false;
 
 browser.storage.local.get(["queueState"]).then(restoreState);
 
@@ -56,13 +57,17 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 			ghostTabs.clear(); // NEW
 
 			concurrencyLimit = msg.concurrency || 1;
+			justOpenMode = msg.justOpen || false;
 
 			if (sender.tab && sender.tab.id) {
 				getterTabId = sender.tab.id;
 			}
 
 			browser.storage.local
-				.set({ targetFarmList: msg.listName })
+				.set({
+					targetFarmList: msg.listName,
+					settingJustOpen: msg.justOpen || false,
+				})
 				.catch(() => {});
 			saveState();
 
@@ -142,7 +147,7 @@ function spawnNextTab() {
 	browser.tabs
 		.create({
 			url: url,
-			active: true,
+			active: !justOpenMode,
 		})
 		.then((tab) => {
 			if (currentRunId !== capturedRunId) {
@@ -151,7 +156,11 @@ function spawnNextTab() {
 			}
 
 			activeTabs.delete(placeholderId);
-			if (tab && tab.id) {
+			if (justOpenMode) {
+				// Tab stays open — throttle before opening next one
+				const delay = 750;
+				setTimeout(streamQueue, delay);
+			} else if (tab && tab.id) {
 				// NEW: The ultimate race-condition interceptor
 				if (ghostTabs.has(tab.id)) {
 					ghostTabs.delete(tab.id); // Clean it up

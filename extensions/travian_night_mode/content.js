@@ -205,6 +205,14 @@ div.productionBoostSpeechBubble .speechArrowBack {
   background-color: transparent !important;
 }
 
+#auctions > div:nth-child(4) > div.bidListWrapper * {
+  color: var(--nm-white) !important;
+}
+
+#auctions > div:nth-child(5) > div.soldListWrapper * {
+  color: var(--nm-white) !important;
+}
+
 #auctions > div.auctionListWrapper > table * {
   color: var(--nm-white) !important;
 }

@@ -98,3 +98,11 @@ This file is automatically maintained by the extension-debugger agent. Each entr
 - **Prevention**: When a MutationObserver fires because of a DOM insertion, both the cause (the inserted node) and the scan run in the same tick. Guards that depend on async state (currentAlarms, storage) are always stale at that moment. Use the triggering DOM node itself as the guard — it's the only thing guaranteed to be present.
 - **Pattern tag**: `selector-breakage`, `timing-race`
 - **Update to 2026-03-30 entry**: Same symptom, different trigger path (hover vs departure). The `.hero-icon` DOM guard handles departure; the tooltip live DOM check handles hover. `currentAlarms` is NOT a reliable secondary guard here.
+
+## 2026-04-04 — OasisCalc — Stale oasis data persists across map sessions (two causes)
+- **Symptom**: Oasis results list retains old entries from previous scans; opening the map does not clear the list
+- **Misleading signals**: None — git history showed the `loadScanData()` regression clearly. The SPA navigation issue required tracing the `resultsMap` lifecycle.
+- **Actual root cause**: Two interacting issues: (1) Commit `300f534` ("newnew") re-added `loadScanData()` to `createUI()`, undoing the intentional removal from commit `535331c`. This restored all historical scan data from `chrome.storage.local` into `resultsMap` on every page load. (2) `resultsMap` was never `.clear()`-ed on map open. Because Travian is a SPA, navigating away from the map and back does not reload content scripts — `resultsMap` retains data from all previous map visits in the same tab session.
+- **Fix**: (1) `ui.js` — removed `loadScanData()` from `createUI()`. (2) `main.js` — added `resultsMap.clear()` before `createUI()` so each map visit starts with a fresh empty map.
+- **Prevention**: In SPA-injected extensions, any in-memory collection (Map, Array, Set) used for scan results must be explicitly cleared when the target page is entered, not just initialized at script load time. Script load happens once per tab; page entry can happen many times. Also: when a commit intentionally removes a function call, document why with a comment to prevent regression.
+- **Pattern tag**: `storage-corruption`

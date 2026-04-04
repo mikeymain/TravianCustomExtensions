@@ -552,7 +552,6 @@ function createUI() {
 
   loadSettings();
   loadDatabase();
-  loadScanData();
   updateCoverageDisplay();
   syncHeroStats();
 }

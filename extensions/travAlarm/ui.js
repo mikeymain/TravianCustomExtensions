@@ -291,8 +291,14 @@ async function syncState(force = false) {
     if (!activeUids.has(uid)) firstSeenTimes.delete(uid);
   }
 
-  // Update audio button state
+  // Update audio button & volume slider state
   updateAudioState(res.soundMode || "all");
+  const volSlider = document.getElementById("_tw-vol");
+  const volVal = document.getElementById("_tw-vol-val");
+  if (volSlider && res.volume != null) {
+    volSlider.value = res.volume;
+    volVal.textContent = res.volume + "%";
+  }
 
   // Sort: pinned first, then done, then time
   currentAlarms.sort((a, b) => {
@@ -1305,6 +1311,11 @@ const WIDGET_HTML = `
         <div class="audio-option" data-mode="no_buildings">${makeSvgIcon("Building")} No Building</div>
         <div class="audio-option" data-mode="attacks">${makeSvgIcon("Swords")} Attacks Only</div>
         <div class="audio-option" data-mode="none">${makeUiIcon("speakerOff")} Mute All</div>
+        <div class="audio-volume-row">
+            <label class="audio-volume-label">Vol</label>
+            <input type="range" id="_tw-vol" class="audio-volume-slider" min="0" max="100" value="80">
+            <span id="_tw-vol-val" class="audio-volume-val">80%</span>
+        </div>
     </div>
 `;
 
@@ -1365,6 +1376,17 @@ function createWidget() {
       closePanels();
     };
   });
+
+  // Volume slider
+  const volSlider = div.querySelector("#_tw-vol");
+  const volVal = div.querySelector("#_tw-vol-val");
+  volSlider.addEventListener("input", () => {
+    volVal.textContent = volSlider.value + "%";
+    api.runtime
+      .sendMessage({ type: "SET_VOLUME", volume: parseInt(volSlider.value) })
+      .catch(() => {});
+  });
+  volSlider.addEventListener("click", (e) => e.stopPropagation());
 
   // Close panels on outside click
   document.addEventListener("click", () => closePanels());

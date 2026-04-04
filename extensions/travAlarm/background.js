@@ -1,16 +1,16 @@
 /**
  * TRAVIAN WATCHMAN PRO - BACKGROUND SCRIPT
- * Version: 5.8 (MV3 Service Worker — audio delegated to content script)
+ * Version: 6.0 (MV3 Service Worker — audio via Offscreen API)
  *
- * Audio playback is handled by the content script (content.js) which receives
- * PLAY_SOUND / STOP_SOUND messages. This is required because MV3 service
- * workers have no access to the Web Audio / HTMLAudioElement APIs.
+ * Audio playback is handled by offscreen.js via the Chrome Offscreen API.
+ * The offscreen document receives PLAY_SOUND / STOP_SOUND / SET_VOLUME messages.
  */
 
 /* global chrome */
 
 let alarms = [];
 let soundMode = "all";
+let volume = 80;
 const ignoredAttacks = new Set();
 let _stateLoaded = false;
 
@@ -20,15 +20,14 @@ function getSirenKey(alarmName) {
   return match ? `SIREN_${match[1].trim()}` : alarmName;
 }
 
-// Tracks whether we most recently told tabs to play sound (prevents redundant broadcasts)
 let soundBroadcastState = "stopped"; // "stopped" | "normal" | "attack"
-let soundTabId = null; // ID of the tab currently handling audio
-let _recheckPending = false; // set when content script requests a sound recheck after cooldown
+let _recheckPending = false;
 
 const STORAGE_KEYS = {
   ALARMS: "_w4a",
   SOUND_MODE: "_w4sm",
   IGNORED_ATTACKS: "_w4ia",
+  VOLUME: "_w4vol",
 };
 const ALARM_TICK = "_w4tick";
 
@@ -48,10 +47,6 @@ chrome.runtime.onInstalled.addListener(() => {
 
 chrome.runtime.onStartup.addListener(() => {
   ensureTickAlarm();
-});
-
-chrome.tabs.onRemoved.addListener((tabId) => {
-  if (soundTabId === tabId) soundTabId = null;
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -78,55 +73,37 @@ function ensureTickAlarm() {
 }
 
 // ==========================================
-// AUDIO DELEGATION (to content script)
+// AUDIO DELEGATION (via Offscreen API)
 // ==========================================
 
 const generateId = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-function broadcastToTravianTabs(msg) {
-  chrome.tabs.query({ url: "*://*.travian.com/*" }, (tabs) => {
-    for (const tab of tabs) {
-      chrome.tabs.sendMessage(tab.id, msg).catch(() => {});
-    }
-  });
+async function ensureOffscreen() {
+  try {
+    await chrome.offscreen.createDocument({
+      url: "offscreen.html",
+      reasons: ["AUDIO_PLAYBACK"],
+      justification: "Play alarm sounds for expired timers",
+    });
+  } catch {
+    // Already exists — fine
+  }
 }
 
-function pickFallbackTab(tabs, msg) {
-  const tab = tabs.find((t) => t.active) || tabs[0];
-  soundTabId = tab.id;
-  chrome.tabs.sendMessage(tab.id, msg).catch(() => {
-    soundTabId = null;
-  });
-}
-
-// Send PLAY_SOUND to only one tab — prefers the previously used tab for consistency
-function sendSoundToOneTab(msg) {
-  chrome.tabs.query({ url: "*://*.travian.com/*" }, (tabs) => {
-    if (!tabs || tabs.length === 0) return;
-    if (soundTabId && tabs.some((t) => t.id === soundTabId)) {
-      chrome.tabs.sendMessage(soundTabId, msg).catch(() => {
-        soundTabId = null;
-        pickFallbackTab(tabs, msg);
-      });
-    } else {
-      pickFallbackTab(tabs, msg);
-    }
-  });
-}
-
-function startAlarmSound(type) {
+async function startAlarmSound(type) {
   _recheckPending = false;
   soundBroadcastState = type;
-  sendSoundToOneTab({ type: "PLAY_SOUND", soundType: type });
+  await ensureOffscreen();
+  chrome.runtime.sendMessage({ type: "SET_VOLUME", volume });
+  chrome.runtime.sendMessage({ type: "PLAY_SOUND", soundType: type });
 }
 
-function stopAlarmSound() {
+async function stopAlarmSound() {
   if (soundBroadcastState === "stopped") return;
   soundBroadcastState = "stopped";
-  soundTabId = null;
-  // Stop sound on ALL tabs to ensure no orphaned audio
-  broadcastToTravianTabs({ type: "STOP_SOUND" });
+  await ensureOffscreen();
+  chrome.runtime.sendMessage({ type: "STOP_SOUND" });
 }
 
 // ==========================================
@@ -147,6 +124,7 @@ chrome.storage.local
     STORAGE_KEYS.ALARMS,
     STORAGE_KEYS.SOUND_MODE,
     STORAGE_KEYS.IGNORED_ATTACKS,
+    STORAGE_KEYS.VOLUME,
   ])
   .then((res) => {
     const savedAlarms = (res[STORAGE_KEYS.ALARMS] || []).map((a) => ({
@@ -167,6 +145,7 @@ chrome.storage.local
 
     alarms = Array.from(uniqueMap.values());
     if (res[STORAGE_KEYS.SOUND_MODE]) soundMode = res[STORAGE_KEYS.SOUND_MODE];
+    if (res[STORAGE_KEYS.VOLUME] != null) volume = res[STORAGE_KEYS.VOLUME];
 
     // Restore ignored attacks so dismissed sirens aren't recreated after SW restart
     if (res[STORAGE_KEYS.IGNORED_ATTACKS]) {
@@ -192,6 +171,7 @@ function saveState() {
     [STORAGE_KEYS.ALARMS]: alarms,
     [STORAGE_KEYS.SOUND_MODE]: soundMode,
     [STORAGE_KEYS.IGNORED_ATTACKS]: Array.from(ignoredAttacks),
+    [STORAGE_KEYS.VOLUME]: volume,
   });
 }
 
@@ -457,7 +437,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       break;
 
     case "GET_ACTIVE_ALARMS":
-      stateReady.then(() => sendResponse({ alarms, soundMode }));
+      stateReady.then(() => sendResponse({ alarms, soundMode, volume }));
       return true;
 
     case "STOP_SOUND_ONLY":
@@ -557,7 +537,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
 
     case "SOUND_RECHECK":
-      // Content script finished playing a sound and cooldown expired —
+      // Offscreen document finished playing a sound and cooldown expired —
       // re-evaluate alarms to see if sound should repeat.
       _recheckPending = true;
       runAlarmTick();
@@ -569,5 +549,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       saveState();
       sendResponse({ soundMode });
       return true;
+
+    case "SET_VOLUME":
+      volume = msg.volume;
+      saveState();
+      ensureOffscreen().then(() => {
+        chrome.runtime.sendMessage({ type: "SET_VOLUME", volume });
+      });
+      break;
   }
 });

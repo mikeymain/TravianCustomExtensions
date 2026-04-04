@@ -2,7 +2,13 @@
 	"manifest_version": 3,
 	"name": "TravAlarm",
 	"version": "3.24",
-	"permissions": ["notifications", "alarms", "storage", "contextMenus"],
+	"permissions": [
+		"notifications",
+		"alarms",
+		"storage",
+		"contextMenus",
+		"offscreen"
+	],
 	"host_permissions": ["*://*.travian.com/*"],
 	"background": {
 		"service_worker": "background.js"
@@ -19,6 +25,7 @@
 			"matches": ["*://*.travian.com/*"],
 			"exclude_matches": [
 				"*://*.travian.com/international*",
+				"*://*.travian.com/uk/calendar*",
 				"*://*.travian.com/account*"
 			],
 			"js": [
