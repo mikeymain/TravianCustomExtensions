@@ -110,9 +110,9 @@ function extractReactData(html) {
 			if (p)
 				res.pointsProd = (p.r1 || 0) + (p.r2 || 0) + (p.r3 || 0) + (p.r4 || 0);
 			const sf = rr.production?.soFar;
-			if (sf)
-				res.valProdSoFar =
-					(sf.r1 || 0) + (sf.r2 || 0) + (sf.r3 || 0) + (sf.r4 || 0);
+			if (rr.positive?.sum !== undefined) {
+				res.valProdSoFar = rr.positive.sum;
+			}
 		}
 
 		// Culture points

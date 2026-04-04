@@ -19,84 +19,71 @@ style.textContent = `
 
 // --- 2. CALCULATION LOGIC ---
 function calculateVillageSums() {
-	const url = window.location.href;
+  const url = window.location.href;
 
-	// --- SAFETY GUARD ---
-	// 1. Must be a statistics page.
-	// 2. Must NOT be Warehouse, Capacity, Culture Points, or Troops.
-	// 3. Must be either the standard Resources view or Production view.
+  // --- SAFETY GUARD ---
+  // Only run on resources or production tabs — allowlist approach prevents
+  // summing wrong columns on Overview, Attacks, Troops, Merchants, etc.
+  const isProduction = url.includes("production");
+  if (!url.includes("resources") && !isProduction) return;
 
-	// Explicitly block known "wrong" tabs to prevent summing random numbers
-	if (
-		url.includes("warehouse") ||
-		url.includes("capacity") ||
-		url.includes("culture") ||
-		url.includes("troops")
-	) {
-		return;
-	}
+  // Select all rows
+  const rows = document.querySelectorAll("tr");
 
-	// Double check: Only run if we see 'resources' or 'production' in the URL
-	// (Note: The default 'statistics' page is usually resources, so we allow that too if it's not one of the blocked ones above)
-	const isProduction = url.includes("production");
+  rows.forEach((row) => {
+    const isSumRow = row.innerText.trim().startsWith("Sum");
 
-	// Select all rows
-	const rows = document.querySelectorAll("tr");
+    // Logic: Skip "Sum" row ONLY if we are on the Production page
+    if (isProduction && isSumRow) return;
 
-	rows.forEach((row) => {
-		const isSumRow = row.innerText.trim().startsWith("Sum");
+    const cells = row.querySelectorAll("td");
 
-		// Logic: Skip "Sum" row ONLY if we are on the Production page
-		if (isProduction && isSumRow) return;
+    // Safety: Ensure table has enough columns (Name + 4 Resources + others)
+    if (cells.length >= 5) {
+      let rowSum = 0;
+      let isReady = true;
 
-		const cells = row.querySelectorAll("td");
+      // Loop through columns 1-4 (Wood, Clay, Iron, Crop)
+      for (let i = 1; i <= 4; i++) {
+        const text = cells[i].innerText.trim();
 
-		// Safety: Ensure table has enough columns (Name + 4 Resources + others)
-		if (cells.length >= 5) {
-			let rowSum = 0;
-			let isReady = true;
+        // If data is loading, stop.
+        if (text.includes("...")) {
+          isReady = false;
+          break;
+        }
 
-			// Loop through columns 1-4 (Wood, Clay, Iron, Crop)
-			for (let i = 1; i <= 4; i++) {
-				const text = cells[i].innerText.trim();
+        const numericText = text.replace(/[^\d]/g, "");
 
-				// If data is loading, stop.
-				if (text.includes("...")) {
-					isReady = false;
-					break;
-				}
+        // If a cell has text but no numbers (like a header), this isn't a resource row. Skip it.
+        if (text.length > 0 && numericText.length === 0) {
+          isReady = false;
+          break;
+        }
 
-				const numericText = text.replace(/[^\d]/g, "");
+        const value = parseInt(numericText) || 0;
+        rowSum += value;
+      }
 
-				// If a cell has text but no numbers (like a header), this isn't a resource row. Skip it.
-				if (text.length > 0 && numericText.length === 0) {
-					isReady = false;
-					break;
-				}
+      // Only display if we successfully calculated a sum
+      if (isReady && rowSum > 0) {
+        const nameCell = cells[0];
+        let display = nameCell.querySelector("._ov-t");
 
-				const value = parseInt(numericText) || 0;
-				rowSum += value;
-			}
+        if (!display) {
+          display = document.createElement("span");
+          display.className = "_ov-t";
+          nameCell.appendChild(display);
+        }
 
-			// Only display if we successfully calculated a sum
-			if (isReady && rowSum > 0) {
-				const nameCell = cells[0];
-				let display = nameCell.querySelector("._ov-t");
+        const totalString = rowSum.toLocaleString();
 
-				if (!display) {
-					display = document.createElement("span");
-					display.className = "_ov-t";
-					nameCell.appendChild(display);
-				}
-
-				const totalString = rowSum.toLocaleString();
-
-				if (display.innerText !== totalString) {
-					display.innerText = totalString;
-				}
-			}
-		}
-	});
+        if (display.innerText !== totalString) {
+          display.innerText = totalString;
+        }
+      }
+    }
+  });
 }
 
 // --- 3. INSTANT DETECTION ---
@@ -105,32 +92,32 @@ calculateVillageSums();
 
 let _debounceTimer = null;
 const _observer = new MutationObserver(() => {
-	clearTimeout(_debounceTimer);
-	_debounceTimer = setTimeout(calculateVillageSums, 150);
+  clearTimeout(_debounceTimer);
+  _debounceTimer = setTimeout(calculateVillageSums, 150);
 });
 
 try {
-	_observer.observe(document.body, {
-		childList: true,
-		subtree: true,
-	});
+  _observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+  });
 } catch (e) {
-	window.addEventListener("DOMContentLoaded", () => {
-		_observer.observe(document.body, {
-			childList: true,
-			subtree: true,
-		});
-	});
+  window.addEventListener("DOMContentLoaded", () => {
+    _observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+  });
 }
 
 // Fallback periodic check (less aggressive than 500ms)
 const _ovInterval = setInterval(
-	calculateVillageSums,
-	Math.round(5000 * (0.7 + Math.random() * 0.8)),
+  calculateVillageSums,
+  Math.round(5000 * (0.7 + Math.random() * 0.8)),
 );
 
 window.addEventListener("pagehide", () => {
-	_observer.disconnect();
-	clearInterval(_ovInterval);
-	clearTimeout(_debounceTimer);
+  _observer.disconnect();
+  clearInterval(_ovInterval);
+  clearTimeout(_debounceTimer);
 });

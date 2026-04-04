@@ -397,6 +397,11 @@
   border-color: #5a9e2f;
   color: #3d6b1c;
 }
+._r-btn._r-send-ok {
+  background: linear-gradient(to bottom, #5cb85c, #3d8b3d);
+  border-color: #2e6b2e;
+  cursor: default;
+}
 
 /* ---- Unit list (troop selector) ---- */
 ._r-unit-section-header {

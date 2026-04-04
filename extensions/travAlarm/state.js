@@ -5,7 +5,7 @@
 /* global browser, chrome */
 
 // Universal API shim (browser for Firefox, chrome for Chrome/MV3)
-const api = (typeof browser !== "undefined") ? browser : chrome;
+const api = typeof browser !== "undefined" ? browser : chrome;
 
 // ==========================================
 // CONFIGURATION & STATE
@@ -36,11 +36,11 @@ let globalVillageMap = {};
 
 // Fetch throttle state — isFetching + lastTime per data source
 const fetchState = {
-	prod:          { isFetching: false, lastTime: 0 },
-	training:      { isFetching: false, lastTime: 0 },
-	warehouse:     { isFetching: false, lastTime: 0 },
-	celebrations:  { isFetching: false, lastTime: 0 },
-	attackCheck:   { isFetching: false, lastTime: 0 },
+	prod: { isFetching: false, lastTime: 0 },
+	training: { isFetching: false, lastTime: 0 },
+	warehouse: { isFetching: false, lastTime: 0 },
+	celebrations: { isFetching: false, lastTime: 0 },
+	attackCheck: { isFetching: false, lastTime: 0 },
 };
 
 let _firedResourceAlarms = new Set();
@@ -76,8 +76,10 @@ const generateServerTag = () => {
 const serverTag = generateServerTag();
 
 const DEFAULT_SHORTCUTS = [
-	{ label: "15m", minutes: 15, isRecurring: false },
-	{ label: "30m", minutes: 30, isRecurring: false },
+	{ label: "10m", minutes: 10, isRecurring: true },
+	{ label: "15m", minutes: 15, isRecurring: true },
+	{ label: "20m", minutes: 20, isRecurring: true },
+	{ label: "30m", minutes: 30, isRecurring: true },
 ];
 
 const cleanText = (str) => str.replace(/\s+/g, " ").trim();

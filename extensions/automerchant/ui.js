@@ -416,6 +416,7 @@ NPC.UIManager = {
             `;
     }
     html += `</div>`;
+    html += `<button type="button" id="_r-send-indicator" class="_r-btn _r-btn-primary _r-btn-full" style="margin-top:8px;">&#x2192; Send to Indicator</button>`;
 
     if (!canAfford) {
       html += `<div class="_r-preview-warn">\u26a0 Not enough total resources for ${NPC.Utils.formatNumber(count)} troops</div>`;
@@ -436,6 +437,33 @@ NPC.UIManager = {
         });
       });
     });
+
+    const sendBtn = previewEl.querySelector("#_r-send-indicator");
+    if (sendBtn) {
+      sendBtn.addEventListener("click", () => {
+        const troop = NPC.TroopCalculator.selectedTroop;
+        if (!troop) return;
+        const buildCount =
+          parseInt(document.querySelector("#_r-build-count").value) || 0;
+        if (buildCount <= 0) return;
+        const cost = NPC.TroopCalculator.resourcesForTroops(troop, buildCount);
+        const npcData = NPC.ResourceParser.parseNPCDialog();
+        const amounts = cost.map((c, i) =>
+          Math.max(0, c - (npcData.current[i] || 0)),
+        );
+        const village = NPC.PullDialogObserver._getCurrentVillageInfo();
+        NPC.PullDialogObserver.saveNeededAmounts(amounts, village);
+        const origHTML = sendBtn.innerHTML;
+        sendBtn.textContent = "\u2713 Saved";
+        sendBtn.classList.add("_r-send-ok");
+        sendBtn.disabled = true;
+        setTimeout(() => {
+          sendBtn.innerHTML = origHTML;
+          sendBtn.classList.remove("_r-send-ok");
+          sendBtn.disabled = false;
+        }, 1500);
+      });
+    }
   },
 
   hide() {

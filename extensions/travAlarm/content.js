@@ -73,8 +73,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // ==========================================
 
 const _audioCache = new Map(); // filename → Audio instance
-let _isPlaying = false;
-let _pauseActive = false;
+let _playState = "idle"; // "idle" | "playing" | "cooldown"
 let _audioUnlocked = false; // true once a user gesture has unlocked autoplay
 
 function _requestSoundRecheck() {
@@ -91,10 +90,10 @@ function _getAudio(file, cooldownMs) {
     audio.onended = () => {
       if (_unlocking) return; // silent unlock play — ignore
       clearTimeout(_playingSafetyTimer);
-      _isPlaying = false;
-      _pauseActive = true;
+      if (_playState !== "playing") return; // safety timer already reset state — ignore late onended
+      _playState = "cooldown";
       setTimeout(() => {
-        _pauseActive = false;
+        _playState = "idle";
         _requestSoundRecheck();
       }, cooldownMs);
     };
@@ -152,8 +151,8 @@ let _playingSafetyTimer = null;
 let _unlocking = false; // true while silent unlock play+pause is in progress
 
 function _playSound(type) {
-  if (_isPlaying || _pauseActive) return;
-  _isPlaying = true;
+  if (_playState !== "idle") return;
+  _playState = "playing";
   const isAttack = type === "attack";
   const audio = isAttack
     ? _getAudio("attack.mp3", 1000)
@@ -170,19 +169,18 @@ function _playSound(type) {
   audio.currentTime = 0;
 
   // Safety: if onended never fires (e.g. tab backgrounded, audio suspended),
-  // reset _isPlaying after 15s so future sounds aren't blocked permanently.
+  // reset state after 15s so future sounds aren't blocked permanently.
   clearTimeout(_playingSafetyTimer);
   _playingSafetyTimer = setTimeout(() => {
-    if (_isPlaying) {
-      _isPlaying = false;
-      _pauseActive = false;
+    if (_playState === "playing") {
+      _playState = "idle";
       _requestSoundRecheck();
     }
   }, 15000);
 
   audio.play().catch(() => {
     clearTimeout(_playingSafetyTimer);
-    _isPlaying = false;
+    _playState = "idle";
   });
 }
 
@@ -192,8 +190,7 @@ function _stopSound() {
     audio.pause();
     audio.currentTime = 0;
   }
-  _isPlaying = false;
-  _pauseActive = false;
+  _playState = "idle";
 }
 
 api.runtime.onMessage.addListener((msg) => {

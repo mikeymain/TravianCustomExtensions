@@ -38,16 +38,16 @@ const SECTION_META = {
     cls: "tw-type-gold",
     order: 1,
   },
-  training: {
-    label: "Training",
-    color: "var(--tw-c-blue)",
-    cls: "tw-type-blue",
-    order: 2,
-  },
   building: {
     label: "Buildings",
     color: "var(--tw-c-orange)",
     cls: "tw-type-orange",
+    order: 2,
+  },
+  farmlist: {
+    label: "Farm List",
+    color: "var(--tw-c-purple)",
+    cls: "tw-type-purple",
     order: 3,
   },
   storage: {
@@ -56,47 +56,35 @@ const SECTION_META = {
     cls: "tw-type-amber",
     order: 4,
   },
-  resource: {
-    label: "Resources",
-    color: "var(--tw-c-cyan)",
-    cls: "tw-type-cyan",
+  training: {
+    label: "Training",
+    color: "var(--tw-c-blue)",
+    cls: "tw-type-blue",
     order: 5,
-  },
-  grain: {
-    label: "Crop",
-    color: "var(--tw-c-green)",
-    cls: "tw-type-green",
-    order: 6,
   },
   culture: {
     label: "Parties",
     color: "var(--tw-c-emerald)",
     cls: "tw-type-emerald",
-    order: 7,
-  },
-  farmlist: {
-    label: "Farm List",
-    color: "var(--tw-c-purple)",
-    cls: "tw-type-purple",
-    order: 8,
-  },
-  daily: {
-    label: "Daily",
-    color: "var(--tw-c-lime)",
-    cls: "tw-type-lime",
-    order: 10,
+    order: 6,
   },
   custom: {
     label: "Custom",
     color: "var(--tw-c-pink)",
     cls: "tw-type-pink",
-    order: 11,
+    order: 7,
+  },
+  daily: {
+    label: "Daily",
+    color: "var(--tw-c-lime)",
+    cls: "tw-type-lime",
+    order: 8,
   },
   auto: {
     label: "Preset",
     color: "var(--tw-c-purple)",
     cls: "tw-type-purple",
-    order: 12,
+    order: 9,
   },
 };
 
@@ -174,6 +162,12 @@ function updateSectionHeights(container) {
     if (el) chromeH += el.getBoundingClientRect().height;
   }
 
+  // Clear all maxHeight constraints first so card measurements are unclipped
+  sections.forEach((s) => {
+    const body = s.querySelector(".tw-section-body");
+    if (body) body.style.maxHeight = "";
+  });
+
   // Measure each section
   let headersH = 0;
   sections.forEach((s) => {
@@ -181,9 +175,7 @@ function updateSectionHeights(container) {
     const body = s.querySelector(".tw-section-body");
     if (header) headersH += header.getBoundingClientRect().height;
     if (!body) return;
-    if (s.classList.contains("is-collapsed")) {
-      body.style.maxHeight = "";
-    } else {
+    if (!s.classList.contains("is-collapsed")) {
       const cards = body.querySelectorAll(".tw-alarm");
       const cardCount = cards.length || 1;
       const cardH =
@@ -204,12 +196,25 @@ function updateSectionHeights(container) {
   if (totalNatural <= available) {
     expanded.forEach((s) => (s.body.style.maxHeight = ""));
   } else {
-    const totalCards = expanded.reduce((sum, s) => sum + s.cardCount, 0);
-    expanded.forEach((s) => {
-      const share = available * (s.cardCount / totalCards);
-      const minCards = 1;
-      const wholeCards = Math.max(Math.floor(share / s.cardH), minCards);
-      s.body.style.maxHeight = wholeCards * s.cardH + "px";
+    // Pass 1: guarantee every section 1 card
+    const slots = expanded.map((s) => ({ ...s, shown: 1 }));
+    let remaining = available - slots.reduce((sum, s) => sum + s.cardH, 0);
+
+    // Pass 2: round-robin one card at a time so every section grows evenly
+    let changed = true;
+    while (changed && remaining > 0) {
+      changed = false;
+      for (const s of slots) {
+        if (s.shown < s.cardCount && remaining >= s.cardH) {
+          s.shown += 1;
+          remaining -= s.cardH;
+          changed = true;
+        }
+      }
+    }
+
+    slots.forEach((s) => {
+      s.body.style.maxHeight = s.shown * s.cardH + "px";
     });
   }
 }
@@ -289,7 +294,7 @@ async function syncState(force = false) {
   // Update audio button state
   updateAudioState(res.soundMode || "all");
 
-  // Sort: pinned first, then done first, then by time
+  // Sort: pinned first, then done, then time
   currentAlarms.sort((a, b) => {
     if (!!a.isPinned !== !!b.isPinned) return a.isPinned ? -1 : 1;
     const aDone = a.scheduledTime - now <= 0;

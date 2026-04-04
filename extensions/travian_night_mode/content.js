@@ -205,6 +205,10 @@ div.productionBoostSpeechBubble .speechArrowBack {
   background-color: transparent !important;
 }
 
+#auctions > div.auctionListWrapper > table * {
+  color: var(--nm-white) !important;
+}
+
 #content > table > tbody > tr,
 #content > table > tbody > tr.hover:hover > td,
 #player > tbody > tr.hover:hover > td,
@@ -265,10 +269,6 @@ tr.hover:hover td{
   background-color: #7e31e4;
   border: 2px solid transparent;
   border-color: #ecc7508a #ffffff96 #ecc7509a;
-}
-
-#sidebarBoxVillageList > div.content > div.villageList {
-  filter: saturate(0.17) brightness(0.95);
 }
 
 /* Village groups */
@@ -605,6 +605,30 @@ div.village3 table#overview td.vil.fc {
   color: var(--nm-white) !important;
 }
 
+#playerProfile > div > table > thead > tr * {
+  color: var(--nm-white) !important;
+}
+
+#playerProfile > div > table > tbody * {
+  background-color: var(--nm-base) !important;
+}
+
+#build > div > div.filterWrapper > div {
+  background-color: var(--nm-base) !important;
+}
+
+#playerProfile > div > table > tbody > tr > td.inhabitants {
+  color: var(--nm-white) !important;
+}
+
+abort > button {
+  filter: grayscale(1) brightness(0.7) !important;
+}
+
+#playerProfile > div > table > tbody > tr > td.name > span {
+  color: var(--nm-dim) !important;
+}
+
 div.linklist div.recommendedLinks {
   background-color: var(--nm-card) !important;
 }
@@ -710,6 +734,92 @@ body > div.dialogOverlay.enabled.dialogVisible > div > div > div > div {
   background-color: var(--nm-card) !important;
   color: var(--nm-white) !important;
   border-color: var(--nm-dim) !important;
+}
+
+
+/* Header and Footer cells */
+thead.includedHeader th, 
+tfoot td, 
+tfoot th {
+  position: relative;
+  isolation: isolate;
+}
+
+thead.includedHeader th::before,
+tfoot td::before, 
+tfoot th::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  backdrop-filter: brightness(0.145) hue-rotate(195deg) saturate(2.29);
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Color all text and icons in header/footer to white */
+table.slots.borderGap thead.includedHeader th,
+table.slots.borderGap thead.includedHeader th *,
+table.slots.borderGap tfoot td,
+table.slots.borderGap tfoot td *,
+table.slots.borderGap tfoot th,
+table.slots.borderGap tfoot th * {
+  color: var(--nm-white) !important;
+  fill: var(--nm-white) !important;
+  stroke: var(--nm-white) !important;
+}
+
+.buttonSecondary.toggle.brown.active {
+  background-color: var(--nm-elevated) !important;
+}
+
+
+div#build table.under_progress tr.next td {
+  background-color: var(--nm-base) !important;
+}
+
+#auctions > div.itemTypeDetailContainer > div.itemTypeDetailedInformation > div.priceTable > table > tbody * {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#auctions > div.itemTypeDetailContainer > div.auctionListWrapper * {
+  color: var(--nm-white) !important;
+}
+
+tr.slot * {
+  color: var(--nm-white) !important;
+}
+
+#rallyPointFarmList > div.villageWrapper > div.dropContainer > div > div.farmListHeader > div.dragAndDrop.preventMobileSwipeNavigation {
+  stroke: var(--nm-dim) !important; 
+}
+
+#rallyPointFarmList > div.villageWrapper > div.dropContainer > div > div.slotsWrapper.formV2 > table > tbody > tr > td {
+  color: var(--nm-white) !important;
+}
+
+#rallyPointFarmList > div.villageWrapper > div.dropContainer > div > div.slotsWrapper.formV2 > table > tbody > tr {
+  background-color: var(--nm-base) !important;
+}
+
+openContextMenu * {
+  background-color: transparent !important;
+}
+
+farmListWrapper.expanded * {
+  background-color: var(--nm-base) !important;
+}
+
+targetSelection * {
+  color : var(--nm-white) !important; 
+}
+
+table#croplist > thead * {
+  color : var(--nm-white) !important; 
+}
+
+table.troop_details.settle * {
+  background-color: var(--nm-base) !important;
 }
 
 #npc * {
@@ -1168,6 +1278,33 @@ button.active[class*="listLayout"] {
   color: var(--nm-white) !important;
 }
 
+button.icon {
+  position: relative;
+  /* We set background-image to none on the button itself 
+     so we can move it to the pseudo-element */
+  background-image: none; 
+  isolation: isolate;
+  background-color: transparent;
+  display: inline-grid;
+  place-items: center;
+}
+
+button.icon::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1; /* Place it behind the image */
+  
+  /* Apply the background image here */
+  background-image: url("https://cdn.legends.travian.com/gpack/389.1/img_ltr/legacy/components/button/buttonSmall.png");
+  background-size: cover;
+  
+  /* Apply your filter here */
+  filter: grayscale(1) brightness(0.5) opacity(0.5);
+  
+  pointer-events: none; /* Make sure it doesn't block clicks */
+}
+
 #auctions > div.groupAndControls > div.formV2.buyViewSwitch > label > div.label {
   background-color: var(--nm-base) !important;
   color: var(--nm-white) !important;
@@ -1376,9 +1513,17 @@ color: var(--nm-white) !important;
   color: var(--nm-white) !important;
 }
 
+div.reports #reportWrapper .tradeReport #trade {
+  background-color: var(--nm-base) !important;
+}
+
 #marketplaceBuy > div.merchantsInformation {
   background-color: var(--nm-base) !important;
   color: var(--nm-white) !important;
+}
+  
+div.cropfinder div.inputWrapper {
+  background-color: var(--nm-base) !important;
 }
 
 #marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.search > input[type=text],

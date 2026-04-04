@@ -126,7 +126,7 @@ function closeDatabaseView() {
 async function fetchVillageTroops(did) {
   const dorfUrl = did ? `/dorf1.php?newdid=${did}` : "/dorf1.php";
   // Navigate to village overview first — creates a real referrer chain
-  await sleep(400 + Math.random() * 800);
+  await sleep(200 + Math.random() * 400);
   await fetch(dorfUrl, {
     credentials: "include",
     referrer: location.href,
@@ -136,7 +136,7 @@ async function fetchVillageTroops(did) {
     },
   });
 
-  await sleep(800 + Math.random() * 2000);
+  await sleep(500 + Math.random() * 700);
   const base = "/build.php?gid=16&tt=1&filter=3";
   const url = did ? `${base}&newdid=${did}` : base;
   const res = await fetch(url, {
@@ -188,47 +188,26 @@ async function fetchVillageTroops(did) {
 
 async function fetchAndStoreTroops() {
   try {
+    const coords = document.getElementById("_vpcoords")?.value || "";
+    const [cx, cy] = coords.split("|").map((n) => parseInt(n) || 0);
     const villages = getVillages();
-    if (villages.length === 0) {
-      debug("UI", "No villages found, skipping troop fetch");
+    const village = villages.find((v) => v.x === cx && v.y === cy);
+    if (!village) {
+      debug("UI", "Active village not found, skipping troop fetch");
       return;
     }
 
-    const troopsMap = {};
-    let _vc = 0;
-    let _nextBreak = 2 + Math.floor(Math.random() * 4); // first break after 2-5
+    const troops = await fetchVillageTroops(village.did);
 
-    for (const v of villages) {
-      try {
-        troopsMap[v.name] = await fetchVillageTroops(v.did);
-      } catch (e) {
-        debug("UI", `Failed to fetch troops for ${v.name}: ${e.message}`);
-        troopsMap[v.name] = {};
-      }
-      _vc++;
-      if (_vc >= _nextBreak && _vc < villages.length) {
-        // Longer pause — varies each time to avoid periodic pattern
-        await sleep(20000 + Math.random() * 80000);
-        _nextBreak = _vc + 2 + Math.floor(Math.random() * 5);
-      } else {
-        // Variable delay using exponential distribution
-        const _d = Math.max(
-          1200,
-          Math.round(-3000 * Math.log(1 - Math.random())),
-        );
-        await sleep(_d);
-      }
-    }
-
+    // Merge into existing map so other villages' stored data is preserved
+    const data = await browser.storage.local.get(TROOPS_KEY);
+    const troopsMap = data[TROOPS_KEY] || {};
+    troopsMap[village.name] = troops;
     const obj = {};
     obj[TROOPS_KEY] = troopsMap;
     browser.storage.local.set(obj);
 
-    // Re-prefill with fresh data for the selected village
-    const coords = document.getElementById("_vpcoords")?.value || "";
-    const [cx, cy] = coords.split("|").map((n) => parseInt(n) || 0);
-    const matched = villages.find((v) => v.x === cx && v.y === cy);
-    if (matched) prefillTroopsFromStorage(matched.name);
+    prefillTroopsFromStorage(village.name);
   } catch (e) {
     debug("UI", "Failed to fetch troops: " + e.message);
   }

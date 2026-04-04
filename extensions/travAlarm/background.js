@@ -12,6 +12,7 @@
 let alarms = [];
 let soundMode = "all";
 const ignoredAttacks = new Set();
+let _stateLoaded = false;
 
 /** Extracts a stable village key from a siren alarm name (🚨 Attack on VillageName ...) */
 function getSirenKey(alarmName) {
@@ -21,6 +22,8 @@ function getSirenKey(alarmName) {
 
 // Tracks whether we most recently told tabs to play sound (prevents redundant broadcasts)
 let soundBroadcastState = "stopped"; // "stopped" | "normal" | "attack"
+let soundTabId = null; // ID of the tab currently handling audio
+let _recheckPending = false; // set when content script requests a sound recheck after cooldown
 
 const STORAGE_KEYS = {
   ALARMS: "_w4a",
@@ -45,6 +48,10 @@ chrome.runtime.onInstalled.addListener(() => {
 
 chrome.runtime.onStartup.addListener(() => {
   ensureTickAlarm();
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (soundTabId === tabId) soundTabId = null;
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -85,19 +92,31 @@ function broadcastToTravianTabs(msg) {
   });
 }
 
-// Send PLAY_SOUND to only one tab (the active tab, or first available)
+function pickFallbackTab(tabs, msg) {
+  const tab = tabs.find((t) => t.active) || tabs[0];
+  soundTabId = tab.id;
+  chrome.tabs.sendMessage(tab.id, msg).catch(() => {
+    soundTabId = null;
+  });
+}
+
+// Send PLAY_SOUND to only one tab — prefers the previously used tab for consistency
 function sendSoundToOneTab(msg) {
   chrome.tabs.query({ url: "*://*.travian.com/*" }, (tabs) => {
     if (!tabs || tabs.length === 0) return;
-    // Prefer the active tab in the focused window
-    const active = tabs.find((t) => t.active) || tabs[0];
-    chrome.tabs.sendMessage(active.id, msg).catch(() => {});
+    if (soundTabId && tabs.some((t) => t.id === soundTabId)) {
+      chrome.tabs.sendMessage(soundTabId, msg).catch(() => {
+        soundTabId = null;
+        pickFallbackTab(tabs, msg);
+      });
+    } else {
+      pickFallbackTab(tabs, msg);
+    }
   });
 }
 
 function startAlarmSound(type) {
-  // Always re-broadcast on every tick so the content script replays after
-  // the previous sound ended and its cooldown expired.
+  _recheckPending = false;
   soundBroadcastState = type;
   sendSoundToOneTab({ type: "PLAY_SOUND", soundType: type });
 }
@@ -105,6 +124,7 @@ function startAlarmSound(type) {
 function stopAlarmSound() {
   if (soundBroadcastState === "stopped") return;
   soundBroadcastState = "stopped";
+  soundTabId = null;
   // Stop sound on ALL tabs to ensure no orphaned audio
   broadcastToTravianTabs({ type: "STOP_SOUND" });
 }
@@ -156,6 +176,7 @@ chrome.storage.local
     }
 
     // Signal that state is ready — deferred GET_ACTIVE_ALARMS can now respond
+    _stateLoaded = true;
     _stateReadyResolve();
 
     // Now safe to run the tick — alarms array is populated from storage
@@ -163,6 +184,10 @@ chrome.storage.local
   });
 
 function saveState() {
+  // Guard: don't overwrite persisted data before storage has loaded into memory.
+  // A cold SW wake receives messages before the storage .then() resolves —
+  // calling saveState() then would persist empty defaults, wiping all alarms.
+  if (!_stateLoaded) return;
   chrome.storage.local.set({
     [STORAGE_KEYS.ALARMS]: alarms,
     [STORAGE_KEYS.SOUND_MODE]: soundMode,
@@ -234,10 +259,7 @@ function runAlarmTick() {
   }
 
   alarms.forEach((a) => {
-    if (
-      (now >= a.scheduledTime && !a.notified && !a.silenced) ||
-      (a.notified && !a.silenced)
-    ) {
+    if (now >= a.scheduledTime && !a.silenced) {
       shouldSave = true;
       a.notified = true;
 
@@ -293,15 +315,22 @@ ensureTickAlarm();
  * @param {string} type - customType to filter (e.g. "resource", "storage", "culture")
  * @param {string[]} activeNames - names still valid on the page
  * @param {string} serverTag - server identifier to scope the cleanup
- * @param {boolean} [keepExpired=true] - if true, keep alarms that have already fired
+ * @param {boolean} [keepExpired=false] - if true, keep alarms that have already fired
+ * @param {boolean} [ignoreSilenced=false] - if true, silenced alarms are still removed when not in activeNames
  */
-function filterStaleAlarms(type, activeNames, serverTag, keepExpired = false) {
+function filterStaleAlarms(
+  type,
+  activeNames,
+  serverTag,
+  keepExpired = false,
+  ignoreSilenced = false,
+) {
   const activeSet = new Set(activeNames || []);
   alarms = alarms.filter((a) => {
     if (a.customType !== type) return true;
     if (!a.name.includes(serverTag)) return true;
     if (keepExpired && a.scheduledTime <= Date.now()) return true;
-    if (a.silenced) return true;
+    if (!ignoreSilenced && a.silenced) return true;
     return activeSet.has(a.name);
   });
 }
@@ -314,7 +343,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     case "REFRESH_ALARMS":
       msg.buildings.forEach((newB) => {
         const delay = parseInt(newB.delay, 10);
-        if (isNaN(delay) || delay <= 0) return;
+        if (isNaN(delay) || delay < 0) return;
 
         const now = Date.now();
         const newScheduledTime = now + delay;
@@ -389,6 +418,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 a.scheduledTime <= now,
             );
             if (idx !== -1) alarms.splice(idx, 1);
+          } else if (newB.customType == null) {
+            const buildingTagMatch = newB.name.match(
+              /\((.+)\)\s*(\[[^\]]+\])$/,
+            );
+            if (buildingTagMatch) {
+              const villagePart = buildingTagMatch[1];
+              const serverTagPart = buildingTagMatch[2];
+              const idx = alarms.findIndex(
+                (a) =>
+                  a.customType == null &&
+                  !a.name.includes("⚔️") &&
+                  !a.isPinned &&
+                  !a.silenced &&
+                  a.name.includes(`(${villagePart})`) &&
+                  a.name.includes(serverTagPart) &&
+                  a.scheduledTime <= now,
+              );
+              if (idx !== -1) alarms.splice(idx, 1);
+            }
           }
           alarms.push({
             id: generateId(),
@@ -489,7 +537,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       break;
 
     case "CLEAR_STALE_STORAGE":
-      filterStaleAlarms("storage", msg.activeNames, msg.serverTag);
+      filterStaleAlarms("storage", msg.activeNames, msg.serverTag, false, true);
       saveState();
       break;
 
@@ -511,6 +559,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     case "SOUND_RECHECK":
       // Content script finished playing a sound and cooldown expired —
       // re-evaluate alarms to see if sound should repeat.
+      _recheckPending = true;
       runAlarmTick();
       break;
 

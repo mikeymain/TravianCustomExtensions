@@ -928,8 +928,10 @@ function renderTroopTab() {
   });
 
   list.sort((a, b) => {
-    if (a.netRes < 0 && b.netRes >= 0) return 1;
-    if (b.netRes < 0 && a.netRes >= 0) return -1;
+    if (sortMode !== "dist") {
+      if (a.netRes < 0 && b.netRes >= 0) return 1;
+      if (b.netRes < 0 && a.netRes >= 0) return -1;
+    }
     switch (sortMode) {
       case "dist":
         return parseFloat(a.dist) - parseFloat(b.dist);
