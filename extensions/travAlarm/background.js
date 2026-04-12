@@ -72,6 +72,47 @@ function ensureTickAlarm() {
   });
 }
 
+// Precision tick: schedule a one-shot wake-up at the earliest upcoming alarm's
+// scheduledTime so we don't wait up to 60s for the periodic tick.
+const PRECISION_TICK = "_w4pt";
+let _precisionTimeout = null;
+
+function schedulePreciseTick() {
+  // Find the earliest unsilenced, un-notified alarm in the future
+  const now = Date.now();
+  let earliest = Infinity;
+  for (const a of alarms) {
+    if (a.silenced || a.notified) continue;
+    if (a.scheduledTime > now && a.scheduledTime < earliest) {
+      earliest = a.scheduledTime;
+    }
+  }
+  if (earliest === Infinity) return;
+
+  const delayMs = earliest - now;
+
+  // For short delays (< 62s), use setTimeout as a reliable backup.
+  // Service workers stay alive while there are pending events/promises,
+  // and setTimeout within active execution keeps the SW alive for short
+  // durations. chrome.alarms has a ~30s minimum in MV3 and may be
+  // clamped, so setTimeout is more precise for short waits.
+  clearTimeout(_precisionTimeout);
+  if (delayMs < 62000) {
+    _precisionTimeout = setTimeout(
+      () => {
+        _precisionTimeout = null;
+        runAlarmTick();
+      },
+      Math.max(delayMs, 100),
+    ); // At least 100ms to avoid tight loops
+  }
+
+  // Also schedule a chrome.alarms one-shot as a durable fallback.
+  // chrome.alarms persists across SW restarts. The min delay may be
+  // clamped to ~30s, but it still reduces worst-case from 60s to ~30s.
+  chrome.alarms.create(PRECISION_TICK, { when: earliest });
+}
+
 // ==========================================
 // AUDIO DELEGATION (via Offscreen API)
 // ==========================================
@@ -274,11 +315,15 @@ function runAlarmTick() {
   } else {
     stopAlarmSound();
   }
+
+  // Schedule a precise wake-up for the next upcoming alarm so we don't
+  // wait up to 60s for the periodic tick to detect it.
+  schedulePreciseTick();
 }
 
 // Run tick on every chrome.alarms fire — wait for storage to load first
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === ALARM_TICK) {
+  if (alarm.name === ALARM_TICK || alarm.name === PRECISION_TICK) {
     stateReady.then(() => runAlarmTick());
   }
 });
@@ -354,6 +399,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           "culture",
           "farmlist",
           "daily",
+          "hero",
         ];
         if (refreshTypes.includes(newB.customType)) {
           const existing = alarms.find((a) => a.name === newB.name);
@@ -410,7 +456,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                   a.customType == null &&
                   !a.name.includes("⚔️") &&
                   !a.isPinned &&
-                  !a.silenced &&
                   a.name.includes(`(${villagePart})`) &&
                   a.name.includes(serverTagPart) &&
                   a.scheduledTime <= now,
@@ -478,6 +523,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           alarmToEdit.silenced = false;
         }
         saveState();
+        schedulePreciseTick();
       }
       break;
     }
@@ -527,6 +573,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       saveState();
       break;
 
+    case "CLEAR_STALE_HERO":
+      // keepExpired=true: fired hero alarms stay until user dismisses them
+      filterStaleAlarms("hero", msg.activeNames, msg.serverTag, true);
+      saveState();
+      break;
+
     case "SILENCE_ALARM": {
       const silenceTarget = alarms.find((a) => a.id === msg.id);
       if (silenceTarget) {
@@ -551,6 +603,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return true;
 
     case "SET_VOLUME":
+      // Only process SET_VOLUME from content scripts (sender.tab exists).
+      // The background itself forwards SET_VOLUME via chrome.runtime.sendMessage,
+      // which is also received by the background's own onMessage listener —
+      // without this guard, it creates an infinite recursion loop.
+      if (!sender.tab) break;
       volume = msg.volume;
       saveState();
       ensureOffscreen().then(() => {
