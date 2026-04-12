@@ -704,33 +704,28 @@ async function fetchHeroData() {
       return;
     }
 
+    // Only alarm on return movements — outbound hero doesn't need an alarm
+    const isReturning =
+      status.status === HERO_STATUS.RETURN_ADVENTURE ||
+      status.status === HERO_STATUS.RETURN_OTHER;
+
+    if (!isReturning) {
+      api.runtime.sendMessage({
+        type: "CLEAR_STALE_HERO",
+        activeNames: [],
+        serverTag,
+      });
+      return;
+    }
+
     const arrivalIn = status.arrivalIn; // seconds
     if (!arrivalIn || arrivalIn <= 0) return;
     const delayMs = arrivalIn * 1000 + 2000;
 
-    // Target village: where the hero is going/returning to
+    // Village the hero is returning to
     const targetVillage =
       status.onWayTo?.village?.name || heroData.homeVillage?.name || "";
-
-    let actionLabel;
-    switch (status.status) {
-      case HERO_STATUS.TRAVEL_ADVENTURE:
-      case HERO_STATUS.RETURN_ADVENTURE:
-        actionLabel = "Going to Adventure";
-        break;
-      case HERO_STATUS.TRAVEL_OASIS:
-        actionLabel = "Going to Oasis";
-        break;
-      case HERO_STATUS.TRAVEL_REINFORCE:
-        actionLabel = "Reinforcing";
-        break;
-      case HERO_STATUS.TRAVEL_RAID:
-      case HERO_STATUS.TRAVEL_ATTACK:
-        actionLabel = "Attacking";
-        break;
-      default:
-        actionLabel = "Returning";
-    }
+    const actionLabel = "Hero Home";
 
     const villagePart = targetVillage ? ` | ${targetVillage}` : "";
     const alarmName = `⚔️ ${actionLabel}${villagePart} ${serverTag}`;
