@@ -620,22 +620,55 @@ async function fetchAndParseRallyPoint(vid) {
 }
 
 // ==========================================
-// HERO FETCHER
+// HERO AUTO-SCAN (live DOM — runs on interval)
 // ==========================================
-async function fetchHeroData() {
-  if (!canFetch("hero", 60000)) return;
+
+/**
+ * Reads the hero status from the live sidebar DOM and upserts a hero alarm.
+ * The hero timer is React-rendered so it's only available in the live page DOM,
+ * not in raw server HTML — this runs as a periodic interval in the content script.
+ */
+function fetchHeroData() {
+  if (!canFetch("hero", 30000)) return;
 
   try {
-    const res = await fetch(window.location.origin + "/hero/adventures");
-    const text = await res.text();
-    const doc = new DOMParser().parseFromString(text, "text/html");
+    // Hero timer lives in the sidebar box or the topBarHero
+    const heroBox =
+      document.querySelector("#sidebarBoxHero") ||
+      document.querySelector(".heroStatus") ||
+      document.querySelector("#topBarHero");
+    if (!heroBox) return;
 
-    const heroStateEl = doc.querySelector(".heroState");
-    const heroText = heroStateEl ? heroStateEl.textContent : "";
-    const arrivalMatch = heroText.match(/Arrival in (\d+:\d+:\d+)/);
+    // Timer value: classic .timer[value] or React timerReact text
+    let delayMs = 0;
+    const timerEl = heroBox.querySelector(".timer");
+    if (timerEl) {
+      delayMs =
+        (parseInt(timerEl.getAttribute("value"), 10) || 0) * 1000 + 2000;
+    } else {
+      const timerReact = heroBox.querySelector(".timerReact");
+      if (timerReact) {
+        const parsed = parseSmartDuration(timerReact.textContent.trim());
+        if (parsed) delayMs = parsed + 2000;
+      }
+    }
 
-    if (!arrivalMatch) {
-      // Hero is home — clear any stale hero alarms
+    // Also check heroState on adventure page (React-rendered, in live DOM)
+    if (!delayMs) {
+      const heroStateEl = document.querySelector(".heroState");
+      if (heroStateEl) {
+        const arrivalMatch = heroStateEl.textContent.match(
+          /Arrival in (\d+:\d+:\d+)/,
+        );
+        if (arrivalMatch) {
+          const parsed = parseSmartDuration(arrivalMatch[1]);
+          if (parsed) delayMs = parsed + 2000;
+        }
+      }
+    }
+
+    if (!delayMs || delayMs <= 0 || delayMs > 360000000) {
+      // Hero is home — clear stale hero alarms
       api.runtime.sendMessage({
         type: "CLEAR_STALE_HERO",
         activeNames: [],
@@ -644,38 +677,40 @@ async function fetchHeroData() {
       return;
     }
 
-    const delay = parseSmartDuration(arrivalMatch[1]);
-    if (!delay || delay <= 0) return;
+    // Determine action label from status text
+    const statusText =
+      heroBox.querySelector(".text")?.textContent ||
+      document.querySelector(".heroState")?.textContent ||
+      "";
+    const statusLower = statusText.toLowerCase();
 
-    const heroTextLower = heroText.toLowerCase();
     let actionLabel;
-    if (heroTextLower.includes("oasis")) {
+    if (statusLower.includes("oasis")) {
       actionLabel = "Going to Oasis";
-    } else if (heroTextLower.includes("adventure")) {
+    } else if (statusLower.includes("adventure")) {
       actionLabel = "Going to Adventure";
-    } else if (heroTextLower.includes("reinforce")) {
+    } else if (statusLower.includes("reinforce")) {
       actionLabel = "Reinforcing";
-    } else if (heroTextLower.includes("attack")) {
+    } else if (statusLower.includes("attack")) {
       actionLabel = "Attacking";
     } else {
       actionLabel = "Returning";
     }
 
     const alarmName = `⚔️ ${actionLabel} ${serverTag}`;
-    const activeNames = [alarmName];
 
-    await api.runtime.sendMessage({
+    api.runtime.sendMessage({
       type: "REFRESH_ALARMS",
-      buildings: [{ name: alarmName, delay, customType: "hero" }],
+      buildings: [{ name: alarmName, delay: delayMs, customType: "hero" }],
     });
 
     api.runtime.sendMessage({
       type: "CLEAR_STALE_HERO",
-      activeNames,
+      activeNames: [alarmName],
       serverTag,
     });
   } catch {
-    // Fetch errors are non-critical
+    // Non-critical
   } finally {
     fetchState.hero.isFetching = false;
   }
