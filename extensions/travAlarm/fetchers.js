@@ -618,3 +618,65 @@ async function fetchAndParseRallyPoint(vid) {
     isFetchingRally = false;
   }
 }
+
+// ==========================================
+// HERO FETCHER
+// ==========================================
+async function fetchHeroData() {
+  if (!canFetch("hero", 60000)) return;
+
+  try {
+    const res = await fetch(window.location.origin + "/hero/adventures");
+    const text = await res.text();
+    const doc = new DOMParser().parseFromString(text, "text/html");
+
+    const heroStateEl = doc.querySelector(".heroState");
+    const heroText = heroStateEl ? heroStateEl.textContent : "";
+    const arrivalMatch = heroText.match(/Arrival in (\d+:\d+:\d+)/);
+
+    if (!arrivalMatch) {
+      // Hero is home — clear any stale hero alarms
+      api.runtime.sendMessage({
+        type: "CLEAR_STALE_HERO",
+        activeNames: [],
+        serverTag,
+      });
+      return;
+    }
+
+    const delay = parseSmartDuration(arrivalMatch[1]);
+    if (!delay || delay <= 0) return;
+
+    const heroTextLower = heroText.toLowerCase();
+    let actionLabel;
+    if (heroTextLower.includes("oasis")) {
+      actionLabel = "Going to Oasis";
+    } else if (heroTextLower.includes("adventure")) {
+      actionLabel = "Going to Adventure";
+    } else if (heroTextLower.includes("reinforce")) {
+      actionLabel = "Reinforcing";
+    } else if (heroTextLower.includes("attack")) {
+      actionLabel = "Attacking";
+    } else {
+      actionLabel = "Returning";
+    }
+
+    const alarmName = `⚔️ ${actionLabel} ${serverTag}`;
+    const activeNames = [alarmName];
+
+    await api.runtime.sendMessage({
+      type: "REFRESH_ALARMS",
+      buildings: [{ name: alarmName, delay, customType: "hero" }],
+    });
+
+    api.runtime.sendMessage({
+      type: "CLEAR_STALE_HERO",
+      activeNames,
+      serverTag,
+    });
+  } catch {
+    // Fetch errors are non-critical
+  } finally {
+    fetchState.hero.isFetching = false;
+  }
+}
