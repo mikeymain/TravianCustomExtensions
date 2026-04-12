@@ -620,55 +620,82 @@ async function fetchAndParseRallyPoint(vid) {
 }
 
 // ==========================================
-// HERO AUTO-SCAN (live DOM — runs on interval)
+// HERO FETCHER
 // ==========================================
 
+// Hero status codes from Travian GQL schema
+const HERO_STATUS = {
+  IDLE: 1,
+  REVIVING: 2,
+  TRAVEL_ADVENTURE: 3,
+  TRAVEL_OASIS: 4,
+  TRAVEL_REINFORCE: 5,
+  TRAVEL_RAID: 6,
+  TRAVEL_ATTACK: 7,
+  RETURN_ADVENTURE: 8,
+  RETURN_OTHER: 9,
+};
+
 /**
- * Reads the hero status from the live sidebar DOM and upserts a hero alarm.
- * The hero timer is React-rendered so it's only available in the live page DOM,
- * not in raw server HTML — this runs as a periodic interval in the content script.
+ * Fetches /hero/adventures, extracts the pre-rendered viewData JSON, and
+ * upserts a hero alarm. Works from any page — no live DOM dependency.
  */
-function fetchHeroData() {
-  if (!canFetch("hero", 30000)) return;
+async function fetchHeroData() {
+  if (!canFetch("hero", 60000)) return;
 
   try {
-    // Hero timer lives in the sidebar box or the topBarHero
-    const heroBox =
-      document.querySelector("#sidebarBoxHero") ||
-      document.querySelector(".heroStatus") ||
-      document.querySelector("#topBarHero");
-    if (!heroBox) return;
+    const res = await fetch(window.location.origin + "/hero/adventures");
+    const html = await res.text();
 
-    // Timer value: classic .timer[value] or React timerReact text
-    let delayMs = 0;
-    const timerEl = heroBox.querySelector(".timer");
-    if (timerEl) {
-      delayMs =
-        (parseInt(timerEl.getAttribute("value"), 10) || 0) * 1000 + 2000;
-    } else {
-      const timerReact = heroBox.querySelector(".timerReact");
-      if (timerReact) {
-        const parsed = parseSmartDuration(timerReact.textContent.trim());
-        if (parsed) delayMs = parsed + 2000;
+    // Extract the viewData JSON using brace-depth counting
+    const viewDataIdx = html.indexOf("viewData: ");
+    if (viewDataIdx === -1) return;
+    const jsonStart = viewDataIdx + "viewData: ".length;
+
+    let depth = 0,
+      i = jsonStart,
+      inStr = false,
+      escape = false;
+    for (; i < html.length && i < jsonStart + 100000; i++) {
+      const c = html[i];
+      if (escape) {
+        escape = false;
+        continue;
+      }
+      if (c === "\\" && inStr) {
+        escape = true;
+        continue;
+      }
+      if (c === '"') {
+        inStr = !inStr;
+        continue;
+      }
+      if (inStr) continue;
+      if (c === "{") depth++;
+      else if (c === "}") {
+        depth--;
+        if (depth === 0) break;
       }
     }
 
-    // Also check heroState on adventure page (React-rendered, in live DOM)
-    if (!delayMs) {
-      const heroStateEl = document.querySelector(".heroState");
-      if (heroStateEl) {
-        const arrivalMatch = heroStateEl.textContent.match(
-          /Arrival in (\d+:\d+:\d+)/,
-        );
-        if (arrivalMatch) {
-          const parsed = parseSmartDuration(arrivalMatch[1]);
-          if (parsed) delayMs = parsed + 2000;
-        }
-      }
+    let heroData;
+    try {
+      const parsed = JSON.parse(html.substring(jsonStart, i + 1));
+      heroData = parsed?.data?.ownPlayer?.hero;
+    } catch {
+      return;
     }
 
-    if (!delayMs || delayMs <= 0 || delayMs > 360000000) {
-      // Hero is home — clear stale hero alarms
+    if (!heroData) return;
+
+    const status = heroData.status;
+
+    // No status or hero is idle/reviving — clear stale alarms
+    if (
+      !status ||
+      status.status === HERO_STATUS.IDLE ||
+      status.status === HERO_STATUS.REVIVING
+    ) {
       api.runtime.sendMessage({
         type: "CLEAR_STALE_HERO",
         activeNames: [],
@@ -677,45 +704,38 @@ function fetchHeroData() {
       return;
     }
 
-    // Determine action label and target village from status text
-    const statusText =
-      document.querySelector(".heroState")?.textContent ||
-      heroBox.querySelector(".text")?.textContent ||
-      "";
-    const statusLower = statusText.toLowerCase();
+    const arrivalIn = status.arrivalIn; // seconds
+    if (!arrivalIn || arrivalIn <= 0) return;
+    const delayMs = arrivalIn * 1000 + 2000;
 
-    // Extract village name: "back to the village VillageName" or active village
-    let targetVillage = "";
-    const villageMatch = statusText.match(
-      /\bto the village\s+(.+?)(?:\s*\.|$|\s+Arrival)/i,
-    );
-    if (villageMatch) {
-      targetVillage = cleanText(villageMatch[1]);
-    } else {
-      // Fallback: active village from sidebar
-      const activeNode = document.querySelector(
-        ".villageList .active .name, #sidebarBoxVillagelist .active .name",
-      );
-      if (activeNode) targetVillage = cleanText(activeNode.innerText);
-    }
+    // Target village: where the hero is going/returning to
+    const targetVillage =
+      status.onWayTo?.village?.name || heroData.homeVillage?.name || "";
 
     let actionLabel;
-    if (statusLower.includes("oasis")) {
-      actionLabel = "Going to Oasis";
-    } else if (statusLower.includes("adventure")) {
-      actionLabel = "Going to Adventure";
-    } else if (statusLower.includes("reinforce")) {
-      actionLabel = "Reinforcing";
-    } else if (statusLower.includes("attack")) {
-      actionLabel = "Attacking";
-    } else {
-      actionLabel = "Returning";
+    switch (status.status) {
+      case HERO_STATUS.TRAVEL_ADVENTURE:
+      case HERO_STATUS.RETURN_ADVENTURE:
+        actionLabel = "Going to Adventure";
+        break;
+      case HERO_STATUS.TRAVEL_OASIS:
+        actionLabel = "Going to Oasis";
+        break;
+      case HERO_STATUS.TRAVEL_REINFORCE:
+        actionLabel = "Reinforcing";
+        break;
+      case HERO_STATUS.TRAVEL_RAID:
+      case HERO_STATUS.TRAVEL_ATTACK:
+        actionLabel = "Attacking";
+        break;
+      default:
+        actionLabel = "Returning";
     }
 
     const villagePart = targetVillage ? ` | ${targetVillage}` : "";
     const alarmName = `⚔️ ${actionLabel}${villagePart} ${serverTag}`;
 
-    api.runtime.sendMessage({
+    await api.runtime.sendMessage({
       type: "REFRESH_ALARMS",
       buildings: [{ name: alarmName, delay: delayMs, customType: "hero" }],
     });
@@ -726,7 +746,7 @@ function fetchHeroData() {
       serverTag,
     });
   } catch {
-    // Non-critical
+    // Fetch errors are non-critical
   } finally {
     fetchState.hero.isFetching = false;
   }
