@@ -290,12 +290,15 @@ function runAlarmTick() {
 
       let isAudible = false;
 
-      if (soundMode === "all") {
-        isAudible = true;
-      } else if (soundMode === "attacks") {
-        if (thisAlarmIsAttack) isAudible = true;
-      } else if (soundMode === "no_buildings") {
-        if (thisAlarmIsAttack || !thisAlarmIsStandardBuilding) isAudible = true;
+      if (!a.noSound) {
+        if (soundMode === "all") {
+          isAudible = true;
+        } else if (soundMode === "attacks") {
+          if (thisAlarmIsAttack) isAudible = true;
+        } else if (soundMode === "no_buildings") {
+          if (thisAlarmIsAttack || !thisAlarmIsStandardBuilding)
+            isAudible = true;
+        }
       }
 
       if (isAudible) {
@@ -411,15 +414,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               return;
             }
 
-            const isPastDueAndSilenced =
-              existing.silenced && existing.scheduledTime <= Date.now();
-            if (
-              (newB.customType === "resource" ||
-                newB.customType === "storage") &&
-              isPastDueAndSilenced
-            )
-              return;
-
             existing.scheduledTime = newScheduledTime;
             existing.notified = false;
             if (newB.customType !== "culture") existing.silenced = false;
@@ -473,6 +467,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             recurring: newB.recurring || 0,
             customType: newB.customType || null,
             isPinned: false,
+            noSound: newB.noSound || false,
           });
         }
       });

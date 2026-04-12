@@ -627,7 +627,7 @@ async function fetchAndParseRallyPoint(vid) {
 const HERO_STATUS = {
   IDLE: 1,
   REVIVING: 2,
-  TRAVEL_ADVENTURE: 3,
+  TRAVEL_ADVENTURE: 50,
   TRAVEL_OASIS: 4,
   TRAVEL_REINFORCE: 5,
   TRAVEL_RAID: 6,
@@ -689,6 +689,7 @@ async function fetchHeroData() {
     if (!heroData) return;
 
     const status = heroData.status;
+    const homeVillage = heroData.homeVillage?.name || "";
 
     // No status or hero is idle/reviving — clear stale alarms
     if (
@@ -704,35 +705,51 @@ async function fetchHeroData() {
       return;
     }
 
-    // Only alarm on return movements — outbound hero doesn't need an alarm
-    const isReturning =
-      status.status === HERO_STATUS.RETURN_ADVENTURE ||
-      status.status === HERO_STATUS.RETURN_OTHER;
-
-    if (!isReturning) {
-      api.runtime.sendMessage({
-        type: "CLEAR_STALE_HERO",
-        activeNames: [],
-        serverTag,
-      });
-      return;
-    }
-
     const arrivalIn = status.arrivalIn; // seconds
     if (!arrivalIn || arrivalIn <= 0) return;
     const delayMs = arrivalIn * 1000 + 2000;
 
-    // Village the hero is returning to
-    const targetVillage =
-      status.onWayTo?.village?.name || heroData.homeVillage?.name || "";
-    const actionLabel = "Hero Home";
+    const isReturning =
+      status.status === HERO_STATUS.RETURN_ADVENTURE ||
+      status.status === HERO_STATUS.RETURN_OTHER;
 
-    const villagePart = targetVillage ? ` | ${targetVillage}` : "";
+    // Hero always returns home — use homeVillage for all alarms
+    const villagePart = homeVillage ? ` | ${homeVillage}` : "";
+
+    let actionLabel;
+    switch (status.status) {
+      case HERO_STATUS.TRAVEL_ADVENTURE:
+        actionLabel = "Going to Adventure";
+        break;
+      case HERO_STATUS.RETURN_ADVENTURE:
+        actionLabel = "Hero Home";
+        break;
+      case HERO_STATUS.TRAVEL_OASIS:
+        actionLabel = "Going to Oasis";
+        break;
+      case HERO_STATUS.TRAVEL_REINFORCE:
+        actionLabel = "Reinforcing";
+        break;
+      case HERO_STATUS.TRAVEL_RAID:
+      case HERO_STATUS.TRAVEL_ATTACK:
+        actionLabel = "Attacking";
+        break;
+      default:
+        actionLabel = "Hero Home";
+    }
+
     const alarmName = `⚔️ ${actionLabel}${villagePart} ${serverTag}`;
 
     await api.runtime.sendMessage({
       type: "REFRESH_ALARMS",
-      buildings: [{ name: alarmName, delay: delayMs, customType: "hero" }],
+      buildings: [
+        {
+          name: alarmName,
+          delay: delayMs,
+          customType: "hero",
+          noSound: !isReturning,
+        },
+      ],
     });
 
     api.runtime.sendMessage({
