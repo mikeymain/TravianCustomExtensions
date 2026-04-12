@@ -83,7 +83,8 @@ const TIMING_INTERVALS = {
   STORAGE_REGEN: 90000, // 1.5 min
   ATTACK_CHECK_INITIAL: 10000,
   ATTACK_CHECK_REPEAT: 120000, // 2 min
-  HERO_SCAN_READY: 500,
+  HERO_INITIAL: 3000,
+  HERO_REPEAT: 60000,
 };
 
 const _activeIntervals = [];
@@ -164,6 +165,10 @@ function startLoops() {
       jitterMs(TIMING_INTERVALS.ATTACK_CHECK_REPEAT),
     ),
   );
+  setTimeout(fetchHeroData, jitterMs(TIMING_INTERVALS.HERO_INITIAL));
+  _activeIntervals.push(
+    setInterval(fetchHeroData, jitterMs(TIMING_INTERVALS.HERO_REPEAT)),
+  );
   const loop = () => {
     tick();
     _rafId = requestAnimationFrame(loop);
@@ -171,10 +176,6 @@ function startLoops() {
   _rafId = requestAnimationFrame(loop);
   _scanObserver = new MutationObserver(() => scan());
   _scanObserver.observe(document.body, { childList: true, subtree: true });
-
-  setTimeout(() => {
-    heroScanReady = true;
-  }, jitterMs(TIMING_INTERVALS.HERO_SCAN_READY));
 
   scan();
 }
