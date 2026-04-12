@@ -677,12 +677,27 @@ function fetchHeroData() {
       return;
     }
 
-    // Determine action label from status text
+    // Determine action label and target village from status text
     const statusText =
-      heroBox.querySelector(".text")?.textContent ||
       document.querySelector(".heroState")?.textContent ||
+      heroBox.querySelector(".text")?.textContent ||
       "";
     const statusLower = statusText.toLowerCase();
+
+    // Extract village name: "back to the village VillageName" or active village
+    let targetVillage = "";
+    const villageMatch = statusText.match(
+      /\bto the village\s+(.+?)(?:\s*\.|$|\s+Arrival)/i,
+    );
+    if (villageMatch) {
+      targetVillage = cleanText(villageMatch[1]);
+    } else {
+      // Fallback: active village from sidebar
+      const activeNode = document.querySelector(
+        ".villageList .active .name, #sidebarBoxVillagelist .active .name",
+      );
+      if (activeNode) targetVillage = cleanText(activeNode.innerText);
+    }
 
     let actionLabel;
     if (statusLower.includes("oasis")) {
@@ -697,7 +712,8 @@ function fetchHeroData() {
       actionLabel = "Returning";
     }
 
-    const alarmName = `⚔️ ${actionLabel} ${serverTag}`;
+    const villagePart = targetVillage ? ` | ${targetVillage}` : "";
+    const alarmName = `⚔️ ${actionLabel}${villagePart} ${serverTag}`;
 
     api.runtime.sendMessage({
       type: "REFRESH_ALARMS",
