@@ -57,17 +57,18 @@ function scan() {
       matchedBuildingIds = scanResult.matchedIds;
     }
 
-    const heroStatuses = tryScan(scanHero, activeVillage, villageMap);
-    if (heroStatuses && heroStatuses.length > 0) found.push(...heroStatuses);
-
     const resStatus = tryScan(scanResources);
     if (resStatus && resStatus.length > 0) found.push(...resStatus);
 
     // Deep Attack Scanner
     tryScan(scanForSidebarAttacksAndFetch);
 
-    const celebrations = tryScan(scanCulturePoints);
-    if (celebrations && celebrations.length > 0) found.push(...celebrations);
+    // Celebrations are handled exclusively by fetchCelebrationsData() which
+    // runs on a periodic interval and is also triggered on the CP page (below).
+    // A previous scanCulturePoints() DOM scanner was removed because it created
+    // a duplicate code path that raced with the fetcher, producing duplicate
+    // alarms when the two paths extracted slightly different village names
+    // (.innerText on live DOM vs .textContent on DOMParser document).
 
     // Training queue on-page trigger
     const isTrainingStatsPage = window.location.pathname.includes(
@@ -423,50 +424,8 @@ function performResourceCleanup(scannedVillages, newAlarms) {
   });
 }
 
-function scanCulturePoints() {
-  const isCpPage =
-    window.location.href.includes("/village/statistics/culturepoints") ||
-    (window.location.href.includes("dorf3.php") &&
-      window.location.search.includes("s=2"));
-  if (!isCpPage) return [];
-  const table = document.getElementById("culture_points");
-  if (!table) return [];
-  const newAlarms = [];
-  const rows = table.querySelectorAll("tbody tr");
-  rows.forEach((row) => {
-    const celNode = row.querySelector(".cel");
-    if (!celNode) return;
-    const vName = getVillageNameFromRow(row);
-    let delay = 0;
-    const timerSpan = celNode.querySelector(".timer");
-    if (timerSpan) {
-      delay = (timerSpan.getAttribute("value") | 0) * 1000;
-    } else {
-      const text = celNode.innerText.trim();
-      if (text && /\d/.test(text)) {
-        delay = parseSmartDuration(text);
-      }
-    }
-    if (delay > 0) {
-      const alarmName = `🎉 Celebrations Ends In | ${vName} ${serverTag}`;
-      const newScheduledTime = Date.now() + delay;
-      currentAlarms.forEach((a) => {
-        if (
-          a.name === alarmName &&
-          Math.abs(a.scheduledTime - newScheduledTime) > 10000
-        ) {
-          api.runtime.sendMessage({
-            type: "DELETE_ALARM",
-            id: a.id,
-            name: a.name,
-          });
-        }
-      });
-      newAlarms.push({ name: alarmName, delay: delay, customType: "culture" });
-    }
-  });
-  return newAlarms;
-}
+// scanCulturePoints() was removed — celebrations are now handled exclusively
+// by fetchCelebrationsData() in fetchers.js. See comment in scan() above.
 
 function scanVillages() {
   const map = {};
@@ -600,92 +559,4 @@ function handleQueueCleanup(matchedIds, activeVillage) {
       api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name });
     }
   });
-}
-
-function scanHero(activeVillage, villageMap) {
-  if (!heroScanReady) return [];
-  const heroTimers = document.querySelectorAll(
-    ".heroStatus .timer, #sidebarBoxHero .timer, .tippy-content .timer, #travian_tooltip .timer",
-  );
-  if (!heroTimers || heroTimers.length === 0) return [];
-  const foundHeroes = [];
-  const heroBox =
-    document.querySelector("#sidebarBoxHero") ||
-    document.querySelector(".heroStatus");
-  const heroTextNode = heroBox ? heroBox.querySelector(".text") : null;
-  const currentHeroText = heroTextNode ? heroTextNode.innerText.trim() : "";
-  if (currentHeroText && currentHeroText !== lastHeroStatusText) {
-    lastHeroStatusText = currentHeroText;
-  }
-  heroTimers.forEach((heroTimer) => {
-    const parent = heroTimer.closest(
-      ".heroStatus, #sidebarBoxHero, .tippy-content, #travian_tooltip",
-    );
-    if (!parent) return;
-    const rawStatus = parent.querySelector(".text")?.innerText || "";
-    const rawStatusLower = rawStatus.toLowerCase();
-    const isTooltip =
-      parent.classList.contains("tippy-content") ||
-      parent.id === "travian_tooltip";
-    if (isTooltip) {
-      const heroKeywords = [
-        "hero",
-        "adventure",
-        "oasis",
-        "reinforc",
-        "return",
-        "reviv",
-        "dead",
-        "status",
-      ];
-      const hasKeyword = heroKeywords.some((k) => rawStatusLower.includes(k));
-      const hasCoords = /\([−-]?\d+[|/][−-]?\d+\)/.test(rawStatus);
-      if (!hasKeyword && !hasCoords) return;
-    }
-    const delayValue = (heroTimer.getAttribute("value") | 0) * 1000 + 2000;
-    if (delayValue <= 0 || delayValue > 360000000) return;
-    const scheduledTime = Date.now() + delayValue;
-    const coordMatch = rawStatus.match(/\([−-]?\d+[|/][−-]?\d+\)/);
-    let matchedVillageName = "";
-    if (coordMatch) {
-      const key = cleanCoords(coordMatch[0]);
-      matchedVillageName = villageMap[key];
-    }
-    const homeLink = parent.querySelector('a[href*="id="]');
-    let originName = homeLink
-      ? cleanText(homeLink.innerText.split("\n")[0])
-      : activeVillage || "Home Village";
-    let actionLabel = "";
-    let targetName = "";
-    if (rawStatusLower.includes("oasis")) {
-      actionLabel = "Going to Oasis";
-      targetName = originName;
-    } else if (rawStatusLower.includes("adventure")) {
-      actionLabel = "Going to Adventure";
-      targetName = originName;
-    } else if (rawStatusLower.includes("reinforce")) {
-      actionLabel = "Reinforcing";
-      targetName =
-        matchedVillageName || (coordMatch ? coordMatch[0] : originName);
-    } else if (rawStatusLower.includes("attack")) {
-      actionLabel = "Attacking from";
-      targetName = originName;
-    } else {
-      actionLabel = "Returning to";
-      targetName =
-        matchedVillageName || (coordMatch ? coordMatch[0] : originName);
-    }
-    const heroName = `<span class="hero-icon">⚔️</span> ${cleanText(`${actionLabel} | ${targetName}`)} ${serverTag}`;
-    const serverHeroExists = currentAlarms.some(
-      (a) =>
-        a.name.includes(actionLabel) &&
-        a.name.includes(serverTag) &&
-        Math.abs(a.scheduledTime - scheduledTime) < 30000,
-    );
-    if (!serverHeroExists && !localTracked.has(heroName)) {
-      localTracked.add(heroName);
-      foundHeroes.push({ name: heroName, delay: delayValue });
-    }
-  });
-  return foundHeroes;
 }
