@@ -1,7 +1,7 @@
 import { mutate } from '../lib/storage.js';
 import { distance } from '../lib/distance.js';
 import { sendList } from './send-list.js';
-import { openEditTemplateModal } from './edit-template.js';
+import { openEditTemplateModal, openPerTargetTemplateModal } from './edit-template.js';
 
 export function renderPlaceholder(root, state) {
 	const vCount = Object.keys(state.villages).length;
@@ -115,6 +115,7 @@ export function renderList(root, app, { onChange }) {
 				<th>Type</th>
 				<th>Dist</th>
 				<th>Pop</th>
+				<th>Troops</th>
 				<th>Tags</th>
 				<th>Last raid</th>
 				<th>Loot</th>
@@ -135,12 +136,19 @@ export function renderList(root, app, { onChange }) {
 		const tagHtml = (t.tags || []).map(tag => `<span class="tag tag-${tag}">${tag}</span>`).join(' ');
 
 		const displayName = t.name ? escapeHtml(t.name) : `<span class="unknown-name">unknown</span>`;
+		const override = list.troopOverrides?.[t.id];
+		const tplDesc = describeTpl(override) || describeTpl(getListTemplate(village, list)) || '—';
+		const tplCell = override
+			? `<span class="tpl-override" title="per-target override">${escapeHtml(tplDesc)}</span>`
+			: `<span class="tpl-inherit" title="inherits list template">${escapeHtml(tplDesc)}</span>`;
+
 		tr.innerHTML = `
 			<td><a class="name-link" href="#" target="_blank">${displayName}</a></td>
 			<td><a class="coord-link" href="#" target="_blank">(${t.x}|${t.y})</a></td>
 			<td>${t.type}</td>
 			<td>${distCell}</td>
 			<td>${t.population ?? '—'}</td>
+			<td><button class="tpl-edit-btn" title="Edit troops for this target">${tplCell}</button></td>
 			<td>${tagHtml}</td>
 			<td>—</td>
 			<td>—</td>
@@ -151,6 +159,19 @@ export function renderList(root, app, { onChange }) {
 		const mapUrl = origin + `/karte.php?x=${t.x}&y=${t.y}`;
 		tr.querySelector('.name-link').href = mapUrl;
 		tr.querySelector('.coord-link').href = mapUrl;
+		tr.querySelector('.tpl-edit-btn').addEventListener('click', async () => {
+			const current = list.troopOverrides?.[t.id] || getListTemplate(village, list) || null;
+			const next = await openPerTargetTemplateModal(state, list, t, current);
+			if (next === undefined) return; // cancelled
+			await mutate(st => {
+				const l = st.lists[list.id];
+				if (!l.troopOverrides) l.troopOverrides = {};
+				if (next === null) delete l.troopOverrides[t.id];
+				else l.troopOverrides[t.id] = next;
+			});
+			onChange();
+		});
+
 		tr.querySelector('.remove-btn').addEventListener('click', async () => {
 			await mutate(st => {
 				const l = st.lists[list.id];
@@ -162,6 +183,19 @@ export function renderList(root, app, { onChange }) {
 	}
 
 	root.appendChild(table);
+}
+
+function getListTemplate(village, list) {
+	if (!village) return null;
+	const key = list.bucketId || list.kind;
+	return village.troopTemplates?.[key] || null;
+}
+
+function describeTpl(t) {
+	if (!t) return null;
+	if (Array.isArray(t.units)) return t.units.map(u => `${u.count} ${u.unitType}`).join(' + ');
+	if (t.unitType) return `${t.count} ${t.unitType}`;
+	return null;
 }
 
 function describeTemplate(village, list) {

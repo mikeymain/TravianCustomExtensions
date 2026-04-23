@@ -395,6 +395,23 @@ button.primary:hover {
 .targets-table .coord-link { color: var(--text-secondary); font-family: "SF Mono", Consolas, monospace; font-size: 11px; font-weight: 400; }
 .targets-table .unknown-name { color: var(--text-tertiary); font-weight: 400; font-style: italic; }
 
+.targets-table .tpl-edit-btn {
+	background: transparent;
+	border: 1px solid transparent;
+	color: var(--text-secondary);
+	padding: 2px 6px;
+	font-size: 11px;
+	font-family: inherit;
+	cursor: pointer;
+	border-radius: 4px;
+}
+.targets-table .tpl-edit-btn:hover {
+	background: var(--bg-hover);
+	border-color: var(--border-subtle);
+}
+.tpl-override { color: var(--accent-emerald); font-weight: 600; }
+.tpl-inherit { color: var(--text-tertiary); }
+
 .remove-btn {
 	padding: 2px 8px;
 	background: transparent;

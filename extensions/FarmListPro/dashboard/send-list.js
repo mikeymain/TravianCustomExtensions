@@ -39,15 +39,18 @@ export async function sendList(app, list) {
 		return { opened: 0, reason: troopsAvailable ? 'not enough troops' : 'no targets' };
 	}
 
-	// Stash instructions for each target
+	// Stash instructions for each target — honor per-target overrides
 	const stash = {};
 	const raidIds = {};
+	const perTargetTpl = {};
 	for (const t of toSend) {
 		const raidId = 'raid-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
 		raidIds[t.id] = raidId;
+		const effective = list.troopOverrides?.[t.id] || template;
+		perTargetTpl[t.id] = effective;
 		stash[`flp_pending_${t.id}`] = {
 			raidId,
-			units: normalizeTemplate(template),
+			units: normalizeTemplate(effective),
 			listId: list.id,
 			villageId: village.id,
 		};
@@ -91,7 +94,7 @@ export async function sendList(app, list) {
 				id: raidId, targetId: t.id, villageId: village.id, listId: list.id,
 				sentAt: Date.now(), hitAt, reportId: null,
 				outcome: 'pending',
-				troopsSent: template, troopsLost: null, loot: null, lootTotal: 0, profit: 0,
+				troopsSent: perTargetTpl[t.id], troopsLost: null, loot: null, lootTotal: 0, profit: 0,
 			};
 		}
 	});
