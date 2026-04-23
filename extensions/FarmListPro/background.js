@@ -132,7 +132,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 			const st = (await chrome.storage.local.get(ROOT))[ROOT];
 			if (st) {
 				for (const { x, y, info } of results) {
-					const t = st.targets[`${x}|${y}`];
+					const tid = `${x}|${y}`;
+					const t = st.targets[tid];
 					if (!t) continue;
 					if (info.name) t.name = info.name;
 					if (info.population != null) {
@@ -141,7 +142,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 					}
 					if (info.tribe) t.tribe = info.tribe;
 					if (info.wallLevel != null) t.wallLevel = info.wallLevel;
-					if (info.isOasis && t.type !== 'oasis') t.type = 'oasis';
+
+					// If we learn this is an oasis and the target wasn't tagged as one,
+					// reroute: remove from any distance-bucket list, add to per-village oasis lists.
+					if (info.isOasis && t.type !== 'oasis') {
+						t.type = 'oasis';
+						for (const list of Object.values(st.lists)) {
+							if (list.kind === 'distance' && list.targetIds.includes(tid)) {
+								list.targetIds = list.targetIds.filter(id => id !== tid);
+								const oasisList = Object.values(st.lists).find(
+									l => l.scope === 'village' && l.villageId === list.villageId && l.kind === 'oasis'
+								);
+								if (oasisList && !oasisList.targetIds.includes(tid)) {
+									oasisList.targetIds.push(tid);
+								}
+							}
+						}
+					}
+					// Inverse: if we learn this isn't an oasis but it's sitting in oasis lists,
+					// move it back to the correct distance bucket for each village.
+					if (!info.isOasis && t.type === 'oasis') {
+						t.type = 'village';
+					}
 				}
 				await chrome.storage.local.set({ [ROOT]: st });
 			}
