@@ -73,17 +73,19 @@ body {
 	align-items: center;
 	justify-content: space-between;
 	padding: 10px 16px;
-	background: var(--bg-surface);
-	border-bottom: 1px solid var(--border-subtle);
+	background: linear-gradient(180deg, #232328 0%, #1a1a1d 100%);
+	border-bottom: 1px solid var(--border-visible);
 	height: 48px;
+	box-shadow: 0 1px 0 rgba(245, 166, 35, 0.08) inset, 0 2px 8px rgba(0,0,0,0.4);
 }
 
 .brand {
-	font-weight: 600;
-	font-size: 13px;
-	color: var(--text-secondary);
-	letter-spacing: 0.01em;
+	font-weight: 700;
+	font-size: 14px;
+	color: var(--accent-amber);
+	letter-spacing: 0.02em;
 	text-transform: none;
+	text-shadow: 0 0 12px rgba(245, 166, 35, 0.25);
 }
 
 .topbar-actions {
@@ -199,16 +201,16 @@ button.primary:hover {
 .village-group { padding: 0; cursor: default; }
 .village-group:hover { background: transparent; }
 .village-header {
-	padding: 8px 16px 4px;
+	padding: 4px 0px 0px;
 	font-weight: 600;
 	color: var(--text-secondary);
-	font-size: 10px;
+	font-size: 12px;
 	text-transform: uppercase;
-	letter-spacing: 0.08em;
+	letter-spacing: 0.03em;
 	cursor: pointer;
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 3px;
 	user-select: none;
 	transition: color 0.15s;
 }
