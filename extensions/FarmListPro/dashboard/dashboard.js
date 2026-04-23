@@ -153,15 +153,15 @@ async function refreshNamesForCurrentList() {
 	if (!app.selectedListId) return;
 	const list = app.state.lists[app.selectedListId];
 	if (!list) return;
-	const missingName = list.targetIds
+	const missing = list.targetIds
 		.map(id => app.state.targets[id])
 		.filter(t => t && !t.name)
 		.map(t => ({ x: t.x, y: t.y }));
-	if (missingName.length === 0) {
-		alert('All targets already have names.');
-		return;
-	}
-	const res = await chrome.runtime.sendMessage({ type: 'flp:fetchTileDetails', coords: missingName });
+	const coords = missing.length > 0
+		? missing
+		: list.targetIds.map(id => app.state.targets[id]).filter(Boolean).map(t => ({ x: t.x, y: t.y }));
+	if (coords.length === 0) { alert('No targets in this list.'); return; }
+	const res = await chrome.runtime.sendMessage({ type: 'flp:fetchTileDetails', coords });
 	if (res?.ok) refresh();
 	else alert(res?.error || 'Fetch failed.');
 }

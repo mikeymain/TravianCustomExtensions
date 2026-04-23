@@ -60,11 +60,14 @@ export function renderList(root, app, { onChange }) {
 	});
 	metaBar.appendChild(tplBtn);
 
-	// Refresh names button
-	const missingNames = list.targetIds.filter(id => state.targets[id] && !state.targets[id].name).length;
-	if (missingNames > 0) {
+	// Fetch/refresh names button — always visible when the list has targets
+	if (list.targetIds.length > 0) {
+		const missingNames = list.targetIds.filter(id => state.targets[id] && !state.targets[id].name).length;
 		const refreshBtn = document.createElement('button');
-		refreshBtn.textContent = `Fetch names (${missingNames})`;
+		refreshBtn.textContent = missingNames > 0
+			? `Fetch names (${missingNames})`
+			: 'Refresh names';
+		refreshBtn.title = 'Fetch village names + tribe + population via tile-details';
 		refreshBtn.addEventListener('click', () => window.flpRefreshNames?.());
 		metaBar.appendChild(refreshBtn);
 	}
