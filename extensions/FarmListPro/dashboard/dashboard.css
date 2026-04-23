@@ -128,7 +128,7 @@ button.primary:hover { background: var(--accent-hover); }
 
 /* Compact rows inside village list groups (high specificity to win over #sidebar li) */
 #sidebar .village-lists li.list-row {
-	padding: 2px 1px 1px 21px !important;
+	padding: 2px 16px 1px 21px !important;
 	line-height: 1.4;
 	font-size: 13.5px;
 }
