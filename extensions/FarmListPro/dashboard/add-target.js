@@ -6,16 +6,22 @@ const BIDI_ENTITIES = /&#x(200e|200f|202a|202b|202c|202d|202e|2066|2067|2068|206
 
 function extractLinesFromPaste(text) {
 	const cleaned = text.replace(BIDI_ENTITIES, '').replace(BIDI, '');
+
+	// Pre-split on `https` so URLs concatenated without whitespace get separated.
+	// Inserts a newline before every `http://` or `https://` that isn't already
+	// at the start of the string / on its own line.
+	const normalized = cleaned.replace(/(?!^)(?<!\n)(\s*)(https?:\/\/)/g, '\n$2');
+
 	const lines = [];
-	// Preserve URLs intact on their own line — parser handles them
-	const urlRe = /https?:\/\/\S+|\/karte\.php\?[^\s]+|\/position_details\.php\?[^\s]+/g;
-	let rest = cleaned;
+	// URLs on their own line first (longest-match; stop at whitespace or another http)
+	const urlRe = /(?:https?:\/\/|\/karte\.php\?|\/position_details\.php\?)[^\s]+/g;
+	let rest = normalized;
 	let m;
-	while ((m = urlRe.exec(cleaned)) !== null) {
+	while ((m = urlRe.exec(normalized)) !== null) {
 		lines.push(m[0]);
 		rest = rest.replace(m[0], ' ');
 	}
-	// Find every (x|y), x|y, or x,y pattern in what's left
+	// Remaining text: find every (x|y), x|y, or x,y pattern
 	const coordRe = /\(?\s*(-?\d+)\s*[|,]\s*(-?\d+)\s*\)?/g;
 	while ((m = coordRe.exec(rest)) !== null) {
 		lines.push(`(${m[1]}|${m[2]})`);
