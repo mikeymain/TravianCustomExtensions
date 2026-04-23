@@ -116,6 +116,20 @@ button.primary:hover { background: var(--accent-hover); }
 	padding-left: 13px;
 }
 
+/* Compact rows inside village list groups */
+.village-lists .list-row {
+	padding: 2px 16px 2px 20px;
+	line-height: 1.4;
+}
+.village-lists .list-row.active {
+	background: rgba(214, 166, 74, 0.18);
+	border-left: 3px solid var(--accent);
+	padding-left: 17px;
+	color: var(--accent);
+	font-weight: 600;
+}
+.village-lists .list-row.active .list-count { color: var(--accent); }
+
 .list-count {
 	color: var(--text-dim);
 	font-size: 11px;
