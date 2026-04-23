@@ -34,14 +34,17 @@ function renderContent() {
 }
 
 async function addVillageFlow() {
-	const name = prompt('Village name:');
-	if (!name) return;
-	const coords = prompt('Coords (x|y):');
-	if (!coords) return;
-	const m = coords.match(/(-?\d+)\s*[|,]\s*(-?\d+)/);
-	if (!m) { alert('Invalid coords'); return; }
+	const input = prompt('Paste village name + coords (e.g. "KET (22|42)" or "von 23|20"):');
+	if (!input) return;
+	// Strip Unicode bidi/formatting control chars Travian wraps numbers in
+	const cleaned = input.replace(/[‪-‮⁦-⁩‎‏]/g, '');
+	const m = cleaned.match(/(-?\d+)\s*[|,]\s*(-?\d+)/);
+	if (!m) { alert('Could not find coords in: ' + input); return; }
 	const x = parseInt(m[1], 10), y = parseInt(m[2], 10);
-	const isScouter = confirm('Is this a scouter village? (ignores distance buckets)');
+	// Name = everything before the coord match, cleaned up
+	const coordStart = cleaned.search(/\(?\s*-?\d+\s*[|,]\s*-?\d+\s*\)?/);
+	const name = cleaned.slice(0, coordStart).trim() || `village (${x}|${y})`;
+	const isScouter = confirm(`Adding "${name}" at (${x}|${y}). Is this a scouter village? (ignores distance buckets)`);
 	await mutate(st => {
 		const id = 'v-' + Date.now();
 		const v = makeVillage({ id, name, x, y, isScouter });
@@ -52,6 +55,10 @@ async function addVillageFlow() {
 }
 
 async function addTargetsFlow() {
+	if (Object.keys(app.state.villages).length === 0) {
+		alert('Add a sender village first — targets are routed into per-village distance lists, so we need at least one village to know distances from.');
+		return;
+	}
 	const selected = await openAddTargetModal(app.state);
 	if (!selected || selected.coords.length === 0) return;
 	await mutate(st => {

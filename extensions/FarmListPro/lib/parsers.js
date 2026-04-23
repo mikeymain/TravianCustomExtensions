@@ -55,9 +55,13 @@ function coordsFromPlainText(str) {
 	return { x: parseInt(m[1], 10), y: parseInt(m[2], 10) };
 }
 
+// Travian wraps numbers in Unicode bidi isolate chars (U+202A..U+202E, U+2066..U+2069,
+// plus U+200E/U+200F). Strip them before parsing.
+const BIDI_STRIP = /[‪-‮⁦-⁩‎‏]/g;
+
 export function parseCoordInput(line, mapSize) {
 	if (!line) return null;
-	line = line.trim();
+	line = line.replace(BIDI_STRIP, '').trim();
 	if (!line) return null;
 
 	// URL-shaped input
