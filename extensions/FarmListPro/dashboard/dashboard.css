@@ -106,6 +106,16 @@ button.primary:hover { background: var(--accent-hover); }
 	cursor: pointer;
 	display: flex;
 	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+}
+
+#sidebar li > span:first-child { flex: 1; min-width: 0; }
+#sidebar li .list-count {
+	margin-left: auto;
+	padding-left: 8px;
+	text-align: right;
+	min-width: 24px;
 }
 
 #sidebar li:hover { background: var(--bg-hover); }
