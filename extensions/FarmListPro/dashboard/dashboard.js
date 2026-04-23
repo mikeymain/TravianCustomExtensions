@@ -37,6 +37,11 @@ function renderContent() {
 async function autoDiscoverVillages() {
 	const res = await chrome.runtime.sendMessage({ type: 'flp:autodiscoverVillages' });
 	if (!res?.ok) { alert(res?.error || 'Auto-discover failed.'); return; }
+	console.log('[FLP] autodiscover response:', res);
+	if (res.villages.length === 0) {
+		alert(`Fetch returned but no villages parsed. Page size: ${res.debug?.htmlLen}, data-did occurrences: ${res.debug?.didCount}. Check service worker console for details.`);
+		return;
+	}
 	const existing = new Set(Object.keys(app.state.villages));
 	const toAdd = res.villages.filter(v => !existing.has(v.id));
 	if (toAdd.length === 0) {

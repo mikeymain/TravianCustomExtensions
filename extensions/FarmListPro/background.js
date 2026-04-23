@@ -24,47 +24,45 @@ async function findGameOrigin() {
 
 const BIDI_STRIP = /[‪-‮⁦-⁩‎‏]/g;
 
+// Service workers don't have DOMParser. We parse without it.
+// Strategy: locate every `data-did="<digits>"`, then grab a window of HTML after it
+// and extract the name (entryName span) + coords (first (x|y) match).
 function parseSidebarVillages(html) {
-	// Use a DOMParser (available in service workers as of MV3 in newer Chrome)
-	// but fall back to regex scrape if unavailable.
 	const entries = [];
-	if (typeof DOMParser !== 'undefined') {
-		const doc = new DOMParser().parseFromString(html, 'text/html');
-		const nodes = doc.querySelectorAll('.villageList .listEntry, #sidebarBoxVillagelist .listEntry');
-		for (const n of nodes) {
-			const did = n.getAttribute('data-did');
-			const text = (n.textContent || '').replace(BIDI_STRIP, '');
-			const nameMatch = text.trim().split('\n')[0]?.trim();
-			const coordMatch = text.match(/\(\s*(-?\d+)\s*\|\s*(-?\d+)\s*\)/);
-			if (did && coordMatch) {
-				entries.push({
-					id: did,
-					name: nameMatch || `village ${did}`,
-					x: parseInt(coordMatch[1], 10),
-					y: parseInt(coordMatch[2], 10),
-					active: n.classList.contains('active'),
-				});
-			}
-		}
-		return entries;
-	}
-	// Regex fallback
-	const re = /<div\s+class="listEntry[^"]*"\s+data-did="(\d+)"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/g;
+	const didRe = /data-did="(\d+)"/g;
+	const seen = new Set();
 	let m;
-	while ((m = re.exec(html)) !== null) {
+	while ((m = didRe.exec(html)) !== null) {
 		const did = m[1];
-		const inner = m[2].replace(BIDI_STRIP, '');
-		const coord = inner.match(/\(\s*(-?\d+)\s*\|\s*(-?\d+)\s*\)/);
-		const nameMatch = inner.match(/>([^<>\n][^<>]*?)</);
-		if (did && coord) {
-			entries.push({
-				id: did,
-				name: nameMatch ? nameMatch[1].trim() : `village ${did}`,
-				x: parseInt(coord[1], 10),
-				y: parseInt(coord[2], 10),
-				active: false,
-			});
+		if (seen.has(did)) continue;
+		const windowHtml = html.slice(m.index, m.index + 2000);
+		const isVillage = /class="[^"]*village[^"]*"/.test(html.slice(Math.max(0, m.index - 100), m.index + 50));
+		if (!isVillage) continue;
+
+		const cleaned = windowHtml.replace(BIDI_STRIP, '');
+		const coord = cleaned.match(/\(\s*(-?\d+)\s*\|\s*(-?\d+)\s*\)/);
+		if (!coord) continue;
+
+		// Name lives in .entryName or .name — try several patterns, fall back to first text node
+		let name = null;
+		const nameMatch = cleaned.match(/class="[^"]*(?:entryName|village-name|name)[^"]*"[^>]*>([^<]+)</i);
+		if (nameMatch) name = nameMatch[1].trim();
+		if (!name) {
+			// Fall back: first visible text after stripping tags, before coords
+			const beforeCoord = cleaned.slice(0, cleaned.indexOf(coord[0]));
+			const text = beforeCoord.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+			const parts = text.split(' ').filter(Boolean);
+			name = parts.slice(-3).join(' ') || `village ${did}`;
 		}
+
+		entries.push({
+			id: did,
+			name: name || `village ${did}`,
+			x: parseInt(coord[1], 10),
+			y: parseInt(coord[2], 10),
+			active: /class="[^"]*\bactive\b/.test(html.slice(Math.max(0, m.index - 100), m.index + 50)),
+		});
+		seen.add(did);
 	}
 	return entries;
 }
@@ -82,7 +80,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 					return;
 				}
 				const villages = parseSidebarVillages(html);
-				sendResponse({ ok: true, villages, origin });
+				const didCount = (html.match(/data-did="\d+"/g) || []).length;
+				const htmlLen = html.length;
+				console.log('[FLP] autodiscover: html=' + htmlLen + ' chars, dids=' + didCount + ', parsed=' + villages.length);
+				sendResponse({ ok: true, villages, origin, debug: { didCount, htmlLen } });
 			} catch (e) {
 				sendResponse({ ok: false, error: e.message });
 			}
