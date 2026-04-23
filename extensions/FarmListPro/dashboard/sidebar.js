@@ -90,7 +90,7 @@ function listRow(list, state, selectedListId, onSelectList, app, onMultiSelectCh
 	count.className = 'list-count';
 	count.textContent = list.targetIds.length;
 
-	if (!list.rampageEnabled && (list.kind === 'distance' || list.kind === 'oasis')) {
+	if (!list.rampageEnabled) {
 		li.classList.add('rampage-off');
 	}
 
