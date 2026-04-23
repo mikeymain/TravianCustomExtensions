@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Travian Cropper Finder",
+  "version": "1.0",
+  "description": "Find 9-crop and 15-crop villages on the Travian map",
+  "permissions": ["storage", "tabs"],
+  "host_permissions": ["*://*.travian.com/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.travian.com/karte.php*"],
+      "js": ["page-bridge.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["*://*.travian.com/karte.php*"],
+      "js": ["scanner.js", "storage.js", "ui.js", "bridge.js", "main.js"],
+      "css": ["styles.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
