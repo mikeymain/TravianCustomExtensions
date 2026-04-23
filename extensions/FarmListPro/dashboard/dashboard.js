@@ -60,7 +60,7 @@ async function autoDiscoverVillages() {
 	}
 	await mutate(st => {
 		for (const v of toAdd) {
-			const village = makeVillage({ id: v.id, name: v.name, x: v.x, y: v.y, isScouter: false });
+			const village = makeVillage({ id: v.id, name: v.name, x: v.x, y: v.y, isScouter: false, tribe: v.tribe });
 			st.villages[village.id] = village;
 			seedVillageLists(st, village);
 		}

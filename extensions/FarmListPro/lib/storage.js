@@ -90,12 +90,13 @@ export async function getQuotaBytes() {
 
 // --- Entity builders ---------------------------------------------------------
 
-export function makeVillage({ id, name, x, y, isScouter = false }) {
+export function makeVillage({ id, name, x, y, isScouter = false, tribe = null }) {
 	return {
 		id,
 		name,
 		x, y,
 		isScouter,
+		tribe,
 		distanceBuckets: DEFAULT_BUCKETS.map(b => ({ ...b })),
 		troopTemplates: {},
 	};

@@ -5,14 +5,17 @@ export function openEditTemplateModal(state, list) {
 		const village = state.villages[list.villageId];
 		if (!village) { resolve(null); return; }
 		const existing = village.troopTemplates?.[list.bucketId] || village.troopTemplates?.[list.kind] || null;
-		const isMulti = list.kind === 'oasis';
+		const tribe = village.tribe || null;
 
 		const overlay = document.createElement('div');
 		overlay.className = 'modal-overlay';
 		overlay.innerHTML = `
 			<div class="modal">
 				<h3>Troop template — ${escapeHtml(list.name)}</h3>
-				<label>${isMulti ? 'Units (rainbow: multiple unit types per send)' : 'Unit'}</label>
+				<div class="tpl-subtitle" style="color:var(--text-tertiary); font-size:11px; margin-bottom:10px;">
+					${tribe ? `Sender: ${escapeHtml(village.name)} (${tribe})` : escapeHtml(village.name)}
+				</div>
+				<label>Units (add multiple for mixed sends)</label>
 				<div class="tpl-rows"></div>
 				<div class="modal-actions">
 					<button class="cancel">Cancel</button>
@@ -23,25 +26,27 @@ export function openEditTemplateModal(state, list) {
 		document.body.appendChild(overlay);
 		const rowsRoot = overlay.querySelector('.tpl-rows');
 
-		const initialRows = isMulti
-			? (existing?.units?.length ? existing.units : [{ unitType: '', count: 0 }])
-			: [{ unitType: existing?.unitType || '', count: existing?.count || 0 }];
+		// Normalize existing into array-of-rows form
+		let initialRows;
+		if (existing?.units?.length) initialRows = existing.units.map(u => ({ unitType: u.unitType, count: u.count }));
+		else if (existing?.unitType) initialRows = [{ unitType: existing.unitType, count: existing.count }];
+		else initialRows = [{ unitType: '', count: 0 }];
 
 		const rows = [];
 
 		function addRow(initial) {
-			const idx = rows.length;
 			const row = document.createElement('div');
 			row.className = 'tpl-row';
-			row.style.cssText = 'display:flex; gap:8px; margin-bottom:8px;';
+			row.style.cssText = 'display:flex; gap:8px; margin-bottom:8px; align-items:center;';
 			row.innerHTML = `
-				<select class="u">${unitOptions(initial.unitType)}</select>
+				<select class="u" style="flex:1;">${unitOptions(initial.unitType, tribe)}</select>
 				<input type="number" class="c" min="0" value="${initial.count || 0}" style="width: 80px;"/>
-				${isMulti && idx > 0 ? '<button class="rm">×</button>' : ''}
+				<button class="rm" title="Remove unit">×</button>
 			`;
 			rowsRoot.appendChild(row);
 			rows.push(row);
-			row.querySelector('.rm')?.addEventListener('click', () => {
+			row.querySelector('.rm').addEventListener('click', () => {
+				if (rows.length <= 1) return;
 				row.remove();
 				const i = rows.indexOf(row);
 				if (i >= 0) rows.splice(i, 1);
@@ -50,13 +55,11 @@ export function openEditTemplateModal(state, list) {
 
 		for (const r of initialRows) addRow(r);
 
-		if (isMulti) {
-			const addBtn = document.createElement('button');
-			addBtn.textContent = '+ Add unit';
-			addBtn.style.marginBottom = '12px';
-			addBtn.addEventListener('click', () => addRow({ unitType: '', count: 0 }));
-			rowsRoot.appendChild(addBtn);
-		}
+		const addBtn = document.createElement('button');
+		addBtn.textContent = '+ Add unit';
+		addBtn.style.marginBottom = '12px';
+		addBtn.addEventListener('click', () => addRow({ unitType: '', count: 0 }));
+		rowsRoot.appendChild(addBtn);
 
 		overlay.querySelector('.cancel').addEventListener('click', () => { overlay.remove(); resolve(null); });
 		overlay.querySelector('.confirm').addEventListener('click', () => {
@@ -68,16 +71,19 @@ export function openEditTemplateModal(state, list) {
 				.filter(r => r.unitType && r.count > 0);
 			overlay.remove();
 			if (result.length === 0) { resolve(null); return; }
-			resolve(isMulti ? { units: result } : { unitType: result[0].unitType, count: result[0].count });
+			// Always save as multi-unit shape for consistency, but collapse to single form when only one
+			resolve(result.length === 1
+				? { unitType: result[0].unitType, count: result[0].count }
+				: { units: result });
 		});
 		overlay.addEventListener('click', e => { if (e.target === overlay) { overlay.remove(); resolve(null); } });
 	});
 }
 
-function unitOptions(selected) {
-	const names = Object.keys(UNITS);
+function unitOptions(selected, tribeFilter) {
+	const names = Object.keys(UNITS).filter(n => !tribeFilter || UNITS[n].tribe === tribeFilter);
 	let html = '<option value="">— pick unit —</option>';
-	for (const n of names) html += `<option value="${n}" ${n === selected ? 'selected' : ''}>${n} (${UNITS[n].tribe})</option>`;
+	for (const n of names) html += `<option value="${n}" ${n === selected ? 'selected' : ''}>${n}</option>`;
 	return html;
 }
 

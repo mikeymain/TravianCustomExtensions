@@ -17,6 +17,22 @@ chrome.runtime.onInstalled.addListener(() => {
 // the same way OasisCalc does. Must be a self-contained function (serialized across).
 function readSidebarVillagesFromDOM() {
 	const BIDI = /[‎‏‪-‮⁦-⁩]/g;
+
+	// Detect the player's tribe by scanning inline scripts for the village's tribeId.
+	// Pattern borrowed from OasisCalc/utils.js — scoped to the `"village"` object so
+	// we don't accidentally pick up the player's tribeId.
+	let tribeId = null;
+	for (const script of document.querySelectorAll('script:not([src])')) {
+		const text = script.textContent;
+		const idx = text.indexOf('"village"');
+		if (idx === -1) continue;
+		const slice = text.substring(idx, idx + 200);
+		const m = slice.match(/["']?tribeId["']?\s*[:=]\s*([1-8])/);
+		if (m) { tribeId = Number(m[1]); break; }
+	}
+	const TRIBE_MAP = { 1: 'roman', 2: 'teuton', 3: 'gaul', 6: 'egyptian', 7: 'hun' };
+	const tribe = tribeId ? (TRIBE_MAP[tribeId] || null) : null;
+
 	const villages = [];
 	const items = document.querySelectorAll(
 		'#sidebarBoxVillagelist .listEntry, .villageList .listEntry'
@@ -51,6 +67,7 @@ function readSidebarVillagesFromDOM() {
 			x: parseInt(m[1], 10),
 			y: parseInt(m[2], 10),
 			active: item.classList.contains('active'),
+			tribe,
 		});
 	}
 	return villages;
