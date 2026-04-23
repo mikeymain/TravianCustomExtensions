@@ -18,7 +18,17 @@ async function refresh() {
 		app.state = await loadState();
 	}
 	renderSidebar(app, {
-		onSelectList: id => { app.selectedListId = id; renderContent(); },
+		onSelectList: selectList,
+		onAddVillage: addVillageFlow,
+		onAutoDiscover: autoDiscoverVillages,
+	});
+	renderContent();
+}
+
+function selectList(id) {
+	app.selectedListId = id;
+	renderSidebar(app, {
+		onSelectList: selectList,
 		onAddVillage: addVillageFlow,
 		onAutoDiscover: autoDiscoverVillages,
 	});
