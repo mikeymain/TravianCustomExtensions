@@ -1,3 +1,5 @@
+import { fetchTileDetails } from './lib/tile-details.js';
+
 chrome.action.onClicked.addListener(async () => {
 	const url = chrome.runtime.getURL('dashboard/dashboard.html');
 	const existing = await chrome.tabs.query({ url });
@@ -106,6 +108,44 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 			}
 			await chrome.storage.local.set({ [ROOT]: st });
 			sendResponse({ ok: true });
+		})();
+		return true;
+	}
+	if (msg?.type === 'flp:fetchTileDetails') {
+		(async () => {
+			const tabs = await chrome.tabs.query({ url: '*://*.travian.com/*' });
+			const tab = tabs[0];
+			if (!tab) { sendResponse({ ok: false, error: 'No Travian tab open.' }); return; }
+			const origin = new URL(tab.url).origin;
+			const ROOT = 'flp_state_v1';
+			const coords = msg.coords || []; // [{x, y}]
+			const results = [];
+			for (const { x, y } of coords) {
+				const info = await fetchTileDetails(origin, x, y);
+				if (info) {
+					results.push({ x, y, info });
+					// jitter 200-800ms between requests to look human
+					await new Promise(r => setTimeout(r, 200 + Math.random() * 600));
+				}
+			}
+			// Apply results to targets
+			const st = (await chrome.storage.local.get(ROOT))[ROOT];
+			if (st) {
+				for (const { x, y, info } of results) {
+					const t = st.targets[`${x}|${y}`];
+					if (!t) continue;
+					if (info.name) t.name = info.name;
+					if (info.population != null) {
+						t.population = info.population;
+						t.populationHistory.push({ at: Date.now(), pop: info.population });
+					}
+					if (info.tribe) t.tribe = info.tribe;
+					if (info.wallLevel != null) t.wallLevel = info.wallLevel;
+					if (info.isOasis && t.type !== 'oasis') t.type = 'oasis';
+				}
+				await chrome.storage.local.set({ [ROOT]: st });
+			}
+			sendResponse({ ok: true, count: results.length });
 		})();
 		return true;
 	}

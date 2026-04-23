@@ -132,7 +132,31 @@ async function addTargetsFlow() {
 		}
 	});
 	refresh();
+
+	// Kick off tile-details fetch in background — don't block the UI
+	const coords = selected.coords.map(c => ({ x: c.x, y: c.y }));
+	chrome.runtime.sendMessage({ type: 'flp:fetchTileDetails', coords }).then(res => {
+		if (res?.ok && res.count > 0) refresh();
+	}).catch(() => {});
 }
+
+async function refreshNamesForCurrentList() {
+	if (!app.selectedListId) return;
+	const list = app.state.lists[app.selectedListId];
+	if (!list) return;
+	const missingName = list.targetIds
+		.map(id => app.state.targets[id])
+		.filter(t => t && !t.name)
+		.map(t => ({ x: t.x, y: t.y }));
+	if (missingName.length === 0) {
+		alert('All targets already have names.');
+		return;
+	}
+	const res = await chrome.runtime.sendMessage({ type: 'flp:fetchTileDetails', coords: missingName });
+	if (res?.ok) refresh();
+	else alert(res?.error || 'Fetch failed.');
+}
+window.flpRefreshNames = refreshNamesForCurrentList;
 
 document.getElementById('btn-add-target').addEventListener('click', addTargetsFlow);
 document.getElementById('btn-rampage').addEventListener('click', () => alert('Rampage lands in Phase 8'));

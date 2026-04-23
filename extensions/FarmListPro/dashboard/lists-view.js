@@ -60,6 +60,15 @@ export function renderList(root, app, { onChange }) {
 	});
 	metaBar.appendChild(tplBtn);
 
+	// Refresh names button
+	const missingNames = list.targetIds.filter(id => state.targets[id] && !state.targets[id].name).length;
+	if (missingNames > 0) {
+		const refreshBtn = document.createElement('button');
+		refreshBtn.textContent = `Fetch names (${missingNames})`;
+		refreshBtn.addEventListener('click', () => window.flpRefreshNames?.());
+		metaBar.appendChild(refreshBtn);
+	}
+
 	const sendBtn = document.createElement('button');
 	sendBtn.className = 'primary';
 	sendBtn.textContent = `Send list (${list.targetIds.length})`;
