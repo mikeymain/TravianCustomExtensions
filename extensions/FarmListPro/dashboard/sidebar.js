@@ -11,16 +11,33 @@ export function renderSidebar(app, { onSelectList, onAddVillage, onAutoDiscover 
 	}
 
 	// Per-village groups
+	const collapsed = loadCollapsed();
 	const villages = Object.values(state.villages);
 	for (const village of villages) {
 		const wrap = document.createElement('li');
 		wrap.className = 'village-group';
+		const isCollapsed = collapsed.has(village.id);
+		if (isCollapsed) wrap.classList.add('collapsed');
+
 		const header = document.createElement('div');
 		header.className = 'village-header';
-		header.textContent = village.name + (village.isScouter ? ' ⚑' : '');
+		const caret = document.createElement('span');
+		caret.className = 'caret';
+		caret.textContent = '▾';
+		const label = document.createElement('span');
+		label.textContent = village.name + (village.isScouter ? ' ⚑' : '');
+		header.appendChild(caret);
+		header.appendChild(label);
+		header.addEventListener('click', () => {
+			wrap.classList.toggle('collapsed');
+			if (wrap.classList.contains('collapsed')) collapsed.add(village.id);
+			else collapsed.delete(village.id);
+			saveCollapsed(collapsed);
+		});
 		wrap.appendChild(header);
 
 		const inner = document.createElement('ul');
+		inner.className = 'village-lists';
 		const lists = Object.values(state.lists)
 			.filter(l => l.villageId === village.id)
 			.sort(listOrder);
@@ -60,6 +77,15 @@ function listRow(list, state, selectedListId, onSelectList) {
 	li.appendChild(count);
 	li.addEventListener('click', () => onSelectList(list.id));
 	return li;
+}
+
+const COLLAPSE_KEY = 'flp_collapsed_villages';
+function loadCollapsed() {
+	try { return new Set(JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '[]')); }
+	catch { return new Set(); }
+}
+function saveCollapsed(set) {
+	localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...set]));
 }
 
 const LIST_KIND_ORDER = [
