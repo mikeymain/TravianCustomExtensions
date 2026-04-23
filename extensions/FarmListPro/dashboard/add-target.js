@@ -1,5 +1,28 @@
 import { parseCoordBatch } from '../lib/parsers.js';
 
+// Strip Travian bidi-isolate chars (both raw and encoded) and normalize whitespace.
+const BIDI = /[‎‏‪-‮⁦-⁩]/g;
+const BIDI_ENTITIES = /&#x(200e|200f|202a|202b|202c|202d|202e|2066|2067|2068|2069);/gi;
+
+function extractLinesFromPaste(text) {
+	const cleaned = text.replace(BIDI_ENTITIES, '').replace(BIDI, '');
+	const lines = [];
+	// Preserve URLs intact on their own line — parser handles them
+	const urlRe = /https?:\/\/\S+|\/karte\.php\?[^\s]+|\/position_details\.php\?[^\s]+/g;
+	let rest = cleaned;
+	let m;
+	while ((m = urlRe.exec(cleaned)) !== null) {
+		lines.push(m[0]);
+		rest = rest.replace(m[0], ' ');
+	}
+	// Find every (x|y), x|y, or x,y pattern in what's left
+	const coordRe = /\(?\s*(-?\d+)\s*[|,]\s*(-?\d+)\s*\)?/g;
+	while ((m = coordRe.exec(rest)) !== null) {
+		lines.push(`(${m[1]}|${m[2]})`);
+	}
+	return lines;
+}
+
 export function openAddTargetModal(state) {
 	return new Promise(resolve => {
 		const overlay = document.createElement('div');
@@ -28,11 +51,31 @@ export function openAddTargetModal(state) {
 		const ta = overlay.querySelector('textarea');
 		const preview = overlay.querySelector('.preview');
 		const typeSelect = overlay.querySelector('.type-select');
+
 		const updatePreview = () => {
 			const { coords, skipped } = parseCoordBatch(ta.value, state.settings.mapSize);
 			const villages = Object.keys(state.villages).length;
 			preview.textContent = `${coords.length} coords detected` + (skipped ? `, ${skipped} skipped` : '') + (villages ? ` — will route across ${villages} village${villages > 1 ? 's' : ''}` : ' — add a village first to route into lists');
 		};
+
+		// Auto-split pastes: if a paste contains multiple coord matches, rewrite
+		// them as one-per-line. Also handles pastes of URLs that carry x= / y=.
+		ta.addEventListener('paste', e => {
+			const clip = (e.clipboardData || window.clipboardData)?.getData('text');
+			if (!clip) return;
+			const lines = extractLinesFromPaste(clip);
+			if (lines.length <= 1) return; // let the browser handle it normally
+			e.preventDefault();
+			const before = ta.value.slice(0, ta.selectionStart);
+			const after = ta.value.slice(ta.selectionEnd);
+			const sep = before && !before.endsWith('\n') ? '\n' : '';
+			const inserted = lines.join('\n') + '\n';
+			ta.value = before + sep + inserted + after;
+			const cursor = (before + sep + inserted).length;
+			ta.setSelectionRange(cursor, cursor);
+			updatePreview();
+		});
+
 		ta.addEventListener('input', updatePreview);
 		updatePreview();
 
