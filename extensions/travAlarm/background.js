@@ -9,7 +9,19 @@
 /* global chrome */
 
 let alarms = [];
-let soundMode = "all";
+const DEFAULT_SOUND_CATEGORIES = {
+  attack: true,
+  hero: true,
+  building: true,
+  farmlist: true,
+  storage: true,
+  training: true,
+  culture: true,
+  custom: true,
+  daily: true,
+  auto: true,
+};
+let soundCategories = { ...DEFAULT_SOUND_CATEGORIES };
 let volume = 80;
 const ignoredAttacks = new Set();
 let _stateLoaded = false;
@@ -21,11 +33,10 @@ function getSirenKey(alarmName) {
 }
 
 let soundBroadcastState = "stopped"; // "stopped" | "normal" | "attack"
-let _recheckPending = false;
 
 const STORAGE_KEYS = {
   ALARMS: "_w4a",
-  SOUND_MODE: "_w4sm",
+  SOUND_CATEGORIES: "_w4sc_snd",
   IGNORED_ATTACKS: "_w4ia",
   VOLUME: "_w4vol",
 };
@@ -132,8 +143,21 @@ async function ensureOffscreen() {
   }
 }
 
+function classifyAlarmCategory(a) {
+  const n = a.name || "";
+  if (a.customType === "attack" || n.includes("🚨") || n.includes("⚠️"))
+    return "attack";
+  if (n.includes("⚔️")) return "hero";
+  if (n.includes("🎓")) return "training";
+  if (n.includes("🎉")) return "culture";
+  if (a.customType === "storage" || n.includes("📦")) return "storage";
+  if (a.customType === "farmlist") return "farmlist";
+  if (a.customType === "daily") return "daily";
+  if (n.startsWith("⭐")) return a.customType === "manual" ? "custom" : "auto";
+  return "building";
+}
+
 async function startAlarmSound(type) {
-  _recheckPending = false;
   soundBroadcastState = type;
   await ensureOffscreen();
   chrome.runtime.sendMessage({ type: "SET_VOLUME", volume });
@@ -163,7 +187,7 @@ const stateReady = new Promise((resolve) => {
 chrome.storage.local
   .get([
     STORAGE_KEYS.ALARMS,
-    STORAGE_KEYS.SOUND_MODE,
+    STORAGE_KEYS.SOUND_CATEGORIES,
     STORAGE_KEYS.IGNORED_ATTACKS,
     STORAGE_KEYS.VOLUME,
   ])
@@ -185,7 +209,12 @@ chrome.storage.local
     });
 
     alarms = Array.from(uniqueMap.values());
-    if (res[STORAGE_KEYS.SOUND_MODE]) soundMode = res[STORAGE_KEYS.SOUND_MODE];
+    if (res[STORAGE_KEYS.SOUND_CATEGORIES]) {
+      soundCategories = {
+        ...DEFAULT_SOUND_CATEGORIES,
+        ...res[STORAGE_KEYS.SOUND_CATEGORIES],
+      };
+    }
     if (res[STORAGE_KEYS.VOLUME] != null) volume = res[STORAGE_KEYS.VOLUME];
 
     // Restore ignored attacks so dismissed sirens aren't recreated after SW restart
@@ -210,7 +239,7 @@ function saveState() {
   if (!_stateLoaded) return;
   chrome.storage.local.set({
     [STORAGE_KEYS.ALARMS]: alarms,
-    [STORAGE_KEYS.SOUND_MODE]: soundMode,
+    [STORAGE_KEYS.SOUND_CATEGORIES]: soundCategories,
     [STORAGE_KEYS.IGNORED_ATTACKS]: Array.from(ignoredAttacks),
     [STORAGE_KEYS.VOLUME]: volume,
   });
@@ -285,20 +314,11 @@ function runAlarmTick() {
       a.notified = true;
 
       let thisAlarmIsAttack = a.customType === "attack";
-      let thisAlarmIsStandardBuilding =
-        !specialRegex.test(a.name) && !thisAlarmIsAttack;
-
       let isAudible = false;
 
       if (!a.noSound) {
-        if (soundMode === "all") {
-          isAudible = true;
-        } else if (soundMode === "attacks") {
-          if (thisAlarmIsAttack) isAudible = true;
-        } else if (soundMode === "no_buildings") {
-          if (thisAlarmIsAttack || !thisAlarmIsStandardBuilding)
-            isAudible = true;
-        }
+        const category = classifyAlarmCategory(a);
+        if (soundCategories[category] !== false) isAudible = true;
       }
 
       if (isAudible) {
@@ -369,14 +389,22 @@ function filterStaleAlarms(
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   switch (msg.type) {
     case "REFRESH_ALARMS":
-      msg.buildings.forEach((newB) => {
-        const delay = parseInt(newB.delay, 10);
-        if (isNaN(delay) || delay < 0) return;
+      // INVARIANT: Gate on stateReady to prevent SW cold-wake duplication.
+      // Without this wrapper, messages arriving before storage-load completes push
+      // into an empty in-memory `alarms` array with a fresh generateId(). When storage
+      // load finishes, the merge at line ~178 keys on `id || name` — both the saved
+      // alarm (old id) and the just-pushed one (new id) survive, producing name-level
+      // duplicates that CLEAR_STALE_* cannot remove. See learnings 2026-04-22 (hero)
+      // and 2026-04-17 (non-hero). Mirror of GET_ACTIVE_ALARMS pattern below.
+      stateReady.then(() => {
+        msg.buildings.forEach((newB) => {
+          const delay = parseInt(newB.delay, 10);
+          if (isNaN(delay) || delay < 0) return;
 
-        const now = Date.now();
-        const newScheduledTime = now + delay;
+          const now = Date.now();
+          const newScheduledTime = now + delay;
 
-        if (newB.customType === "attack") {
+          if (newB.customType === "attack") {
           if (ignoredAttacks.has(getSirenKey(newB.name))) return;
           const existingAttack = alarms.find((a) => a.name === newB.name);
           if (existingAttack) {
@@ -405,7 +433,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           "hero",
         ];
         if (refreshTypes.includes(newB.customType)) {
-          const existing = alarms.find((a) => a.name === newB.name);
+          let existing;
+          if (newB.customType === "hero") {
+            // Hero has one state at a time per server — match by customType + serverTag
+            // so status transitions (e.g. "Going to Oasis" → "Returning") reuse the
+            // same alarm record instead of accumulating stale expired duplicates.
+            const newServerTag = newB.name.split(" ").pop();
+            existing = alarms.find(
+              (a) => a.customType === "hero" && a.name.endsWith(newServerTag),
+            );
+          } else {
+            existing = alarms.find((a) => a.name === newB.name);
+          }
           if (existing) {
             if (newB.customType === "farmlist" || newB.customType === "daily") {
               existing.scheduledTime = newScheduledTime;
@@ -414,6 +453,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               return;
             }
 
+            if (newB.customType === "hero") {
+              existing.name = newB.name;
+              existing.noSound = newB.noSound || false;
+            }
             existing.scheduledTime = newScheduledTime;
             existing.notified = false;
             if (newB.customType !== "culture") existing.silenced = false;
@@ -470,14 +513,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             noSound: newB.noSound || false,
           });
         }
+        });
+        // Run a tick immediately after new alarms are added
+        runAlarmTick();
+        saveState();
       });
-      // Run a tick immediately after new alarms are added
-      runAlarmTick();
-      saveState();
-      break;
+      return true;
 
     case "GET_ACTIVE_ALARMS":
-      stateReady.then(() => sendResponse({ alarms, soundMode, volume }));
+      stateReady.then(() => sendResponse({ alarms, soundCategories, volume }));
       return true;
 
     case "STOP_SOUND_ONLY":
@@ -569,8 +613,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       break;
 
     case "CLEAR_STALE_HERO":
-      // keepExpired=true: fired hero alarms stay until user dismisses them
-      filterStaleAlarms("hero", msg.activeNames, msg.serverTag, true);
+      // Hero has one state per server — collapse any accumulated duplicates.
+      // Drop expired hero alarms not in activeNames so stale "Going to Oasis"
+      // or "Returning" entries from prior trips don't persist across cycles.
+      filterStaleAlarms("hero", msg.activeNames, msg.serverTag, false);
       saveState();
       break;
 
@@ -586,15 +632,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     case "SOUND_RECHECK":
       // Offscreen document finished playing a sound and cooldown expired —
       // re-evaluate alarms to see if sound should repeat.
-      _recheckPending = true;
       runAlarmTick();
       break;
 
-    case "SET_SOUND_MODE":
-      soundMode = msg.mode;
-      stopAlarmSound();
-      saveState();
-      sendResponse({ soundMode });
+    case "SET_SOUND_CATEGORY":
+      if (
+        msg.category &&
+        Object.prototype.hasOwnProperty.call(DEFAULT_SOUND_CATEGORIES, msg.category)
+      ) {
+        soundCategories[msg.category] = !!msg.enabled;
+        stopAlarmSound();
+        saveState();
+      }
+      sendResponse({ soundCategories });
       return true;
 
     case "SET_VOLUME":

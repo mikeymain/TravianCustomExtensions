@@ -15,6 +15,19 @@ function getVillageNameFromRow(row) {
   return cleanText((a ?? vilCell).innerText);
 }
 
+const NPC_MSG_STYLE =
+  "display: inline-block; font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 12px; color: #777777; font-weight: bold; margin-left: 10px; white-space: nowrap;";
+
+function isResourcesPage() {
+  const href = window.location.href;
+  const search = window.location.search;
+  return (
+    href.includes("/village/statistics/resources") ||
+    (href.includes("dorf3.php") &&
+      (search.includes("s=0") || !search.includes("s=")))
+  );
+}
+
 /** Calls fn(...args) swallowing any thrown error — scan errors are non-critical. */
 function tryScan(fn, ...args) {
   try {
@@ -52,7 +65,7 @@ function scan() {
     scanNPCBuild(activeVillage);
 
     const scanResult = tryScan(scanBuildings, activeVillage);
-    if (scanResult !== null) {
+    if (scanResult) {
       found.push(...scanResult.newBuildings);
       matchedBuildingIds = scanResult.matchedIds;
     }
@@ -62,13 +75,6 @@ function scan() {
 
     // Deep Attack Scanner
     tryScan(scanForSidebarAttacksAndFetch);
-
-    // Celebrations are handled exclusively by fetchCelebrationsData() which
-    // runs on a periodic interval and is also triggered on the CP page (below).
-    // A previous scanCulturePoints() DOM scanner was removed because it created
-    // a duplicate code path that raced with the fetcher, producing duplicate
-    // alarms when the two paths extracted slightly different village names
-    // (.innerText on live DOM vs .textContent on DOMParser document).
 
     // Training queue on-page trigger
     const isTrainingStatsPage = window.location.pathname.includes(
@@ -89,20 +95,12 @@ function scan() {
     if (isCpPage) tryScan(fetchCelebrationsData);
 
     // Storage on-page trigger
-    const isResourcesPage =
-      window.location.href.includes("/village/statistics/resources") ||
-      (window.location.href.includes("dorf3.php") &&
-        (window.location.search.includes("s=0") ||
-          !window.location.search.includes("s=")));
-    if (isResourcesPage) tryScan(fetchWarehouseData);
+    if (isResourcesPage()) tryScan(fetchWarehouseData);
 
-    if (matchedBuildingIds !== null)
-      handleQueueCleanup(matchedBuildingIds, activeVillage);
+    if (matchedBuildingIds) handleQueueCleanup(matchedBuildingIds, activeVillage);
     if (found.length > 0)
       api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: found });
-  } catch (err) {
-    void err;
-  }
+  } catch {}
 }
 
 // ==========================================
@@ -148,9 +146,9 @@ function scanProduction(activeVillage) {
 function scanNPCBuild(activeVillage) {
   const url = window.location.href.toLowerCase();
   if (url.includes("report") || url.includes("berichte.php")) return;
-  const costWrappers = document.querySelectorAll(
+  const costWrappers = Array.from(document.querySelectorAll(
     ".resourceWrapper, .contractCosts, .showCosts",
-  );
+  )).filter(el => !el.closest('.dialog'));
   if (costWrappers.length === 0) return;
 
   const l1 = parseInt(
@@ -266,8 +264,7 @@ function scanNPCBuild(activeVillage) {
     if (infoNode) {
       const span = document.createElement("span");
       span.className = "_w-nm";
-      span.style.cssText =
-        "display: inline-block; font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 12px; color: #777777; font-weight: bold; margin-left: 10px; white-space: nowrap;";
+      span.style.cssText = NPC_MSG_STYLE;
       span.innerText = `${msg}`;
       let inserted = false;
       for (let i = 0; i < infoNode.childNodes.length; i++) {
@@ -287,11 +284,19 @@ function scanNPCBuild(activeVillage) {
         else infoNode.appendChild(span);
       }
     } else {
-      const div = document.createElement("div");
-      div.className = "_w-nm";
-      div.innerText = msg;
       const target = durationNode || wrapper;
-      if (target && target.parentNode) {
+      const errorMsg = target?.parentNode?.querySelector(".errorMessage, .infoMessage");
+      if (errorMsg) {
+        const span = document.createElement("span");
+        span.className = "_w-nm";
+        span.style.cssText =
+          "display: inline-block; font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 12px; color: #777777; font-weight: bold; margin-left: 10px; white-space: nowrap;";
+        span.innerText = msg;
+        errorMsg.appendChild(span);
+      } else if (target && target.parentNode) {
+        const div = document.createElement("div");
+        div.className = "_w-nm";
+        div.innerText = msg;
         target.parentNode.insertBefore(div, target.nextSibling);
       }
     }
@@ -303,16 +308,11 @@ function scanNPCBuild(activeVillage) {
 }
 
 function scanResources() {
-  const isResPage =
-    window.location.href.includes("/village/statistics/resources") ||
-    (window.location.href.includes("dorf3.php") &&
-      (window.location.search.includes("s=0") ||
-        !window.location.search.includes("s=")));
-  if (!isResPage) return [];
+  if (!isResourcesPage()) return [];
 
   let newAlarms = [];
   const scannedVillages = new Set();
-  const processResourceRow = (vName, cell, icon, name, type) => {
+  const processResourceRow = (vName, cell, icon, name, type, emptyIcon, emptyName) => {
     if (!cell) return;
     let delay = 0;
     const timerSpan = cell.querySelector(".timer");
@@ -321,6 +321,12 @@ function scanResources() {
     } else {
       const text = cell.innerText.trim();
       if (/\d+:\d+:\d+/.test(text)) delay = parseSmartDuration(text);
+    }
+    // Travian prefixes depleting crop timers with U+2212 "−"; swap to the empty alarm
+    const isDepleting = /^[−-]/.test(cell.innerText.trim());
+    if (isDepleting && emptyName) {
+      icon = emptyIcon || icon;
+      name = emptyName;
     }
     const threshold = type === "storage" ? STORAGE_THRESHOLD : 7200000;
     if (delay > 0 && delay < threshold) {
@@ -350,7 +356,7 @@ function scanResources() {
       const vName = getVillageNameFromRow(row);
       scannedVillages.add(vName);
       processResourceRow(vName, cells[4], "📦", "Warehouse Full", "storage");
-      processResourceRow(vName, cells[6], "📦", "Granary Full", "storage");
+      processResourceRow(vName, cells[6], "📦", "Granary Full", "storage", "🌾", "Granary Empty");
     });
     performResourceCleanup(scannedVillages, newAlarms);
     return newAlarms;
@@ -423,9 +429,6 @@ function performResourceCleanup(scannedVillages, newAlarms) {
     }
   });
 }
-
-// scanCulturePoints() was removed — celebrations are now handled exclusively
-// by fetchCelebrationsData() in fetchers.js. See comment in scan() above.
 
 function scanVillages() {
   const map = {};

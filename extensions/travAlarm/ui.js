@@ -292,7 +292,7 @@ async function syncState(force = false) {
   }
 
   // Update audio button & volume slider state
-  updateAudioState(res.soundMode || "all");
+  updateAudioState(res.soundCategories || {});
   const volSlider = document.getElementById("_tw-vol");
   const volVal = document.getElementById("_tw-vol-val");
   if (volSlider && res.volume != null) {
@@ -336,21 +336,80 @@ async function syncState(force = false) {
   rebuildUI();
 }
 
-function updateAudioState(mode) {
+const SOUND_CATEGORY_ORDER = [
+  "attack",
+  "hero",
+  "building",
+  "farmlist",
+  "storage",
+  "training",
+  "culture",
+  "custom",
+  "daily",
+  "auto",
+];
+
+let currentSoundCategories = null;
+
+function renderSoundCategoryToggles(root) {
+  const host = root.querySelector("#_tw-cat-toggles");
+  if (!host) return;
+  host.innerHTML = SOUND_CATEGORY_ORDER.map((key) => {
+    const meta = SECTION_META[key] || { label: key };
+    return `
+      <div class="audio-option audio-cat-row" data-cat="${key}">
+        <span class="audio-cat-label">${meta.label}</span>
+        <span class="tw-toggle is-on" role="switch" aria-checked="true">
+          <span class="tw-toggle-track"></span>
+          <span class="tw-toggle-thumb"></span>
+        </span>
+      </div>
+    `;
+  }).join("");
+
+  host.querySelectorAll(".audio-cat-row").forEach((row) => {
+    row.onclick = (e) => {
+      e.stopPropagation();
+      const cat = row.dataset.cat;
+      const next = currentSoundCategories
+        ? currentSoundCategories[cat] === false
+        : false;
+      if (currentSoundCategories) currentSoundCategories[cat] = next;
+      applyToggleVisual(row, next);
+      updateAudioButtonIcon();
+      api.runtime
+        .sendMessage({ type: "SET_SOUND_CATEGORY", category: cat, enabled: next })
+        .catch(() => {});
+    };
+  });
+}
+
+function applyToggleVisual(row, enabled) {
+  const toggle = row.querySelector(".tw-toggle");
+  if (toggle) {
+    toggle.classList.toggle("is-on", enabled);
+    toggle.setAttribute("aria-checked", enabled ? "true" : "false");
+  }
+  row.classList.toggle("is-off", !enabled);
+}
+
+function updateAudioButtonIcon() {
   const btn = document.getElementById("_tw-ab");
   if (!btn) return;
-  const iconMap = {
-    all: "speaker",
-    attacks: "speaker",
-    no_buildings: "speaker",
-    none: "speakerOff",
-  };
-  btn.innerHTML = makeUiIcon(iconMap[mode] || "speaker");
+  const anyOn = currentSoundCategories
+    ? SOUND_CATEGORY_ORDER.some((k) => currentSoundCategories[k] !== false)
+    : true;
+  btn.innerHTML = makeUiIcon(anyOn ? "speaker" : "speakerOff");
+}
 
-  const opts = document.querySelectorAll(".audio-option");
-  opts.forEach((opt) => {
-    opt.classList.toggle("is-active-mode", opt.dataset.mode === mode);
+function updateAudioState(cats) {
+  currentSoundCategories = { ...(cats || {}) };
+  const rows = document.querySelectorAll(".audio-cat-row");
+  rows.forEach((row) => {
+    const cat = row.dataset.cat;
+    applyToggleVisual(row, currentSoundCategories[cat] !== false);
   });
+  updateAudioButtonIcon();
 }
 
 // ==========================================
@@ -1306,11 +1365,8 @@ const WIDGET_HTML = `
         <button class="tw-panel-add" id="_tw-cn">+ New Preset</button>
     </div>
     <div class="tw-panel" id="_tw-am">
-        <div class="tw-panel-header">Sound Mode<button class="tw-panel-close" id="_tw-pc2">×</button></div>
-        <div class="audio-option" data-mode="all">${makeUiIcon("speaker")} All Sounds</div>
-        <div class="audio-option" data-mode="no_buildings">${makeSvgIcon("Building")} No Building</div>
-        <div class="audio-option" data-mode="attacks">${makeSvgIcon("Swords")} Attacks Only</div>
-        <div class="audio-option" data-mode="none">${makeUiIcon("speakerOff")} Mute All</div>
+        <div class="tw-panel-header">Sound Settings<button class="tw-panel-close" id="_tw-pc2">×</button></div>
+        <div id="_tw-cat-toggles"></div>
         <div class="audio-volume-row">
             <label class="audio-volume-label">Vol</label>
             <input type="range" id="_tw-vol" class="audio-volume-slider" min="0" max="100" value="80">
@@ -1361,21 +1417,7 @@ function createWidget() {
     e.stopPropagation();
     togglePanel("_tw-am");
   };
-  div.querySelectorAll(".audio-option").forEach((opt) => {
-    opt.onclick = (e) => {
-      e.stopPropagation();
-      const mode = opt.dataset.mode;
-      div
-        .querySelectorAll(".audio-option")
-        .forEach((o) => o.classList.remove("is-active-mode"));
-      opt.classList.add("is-active-mode");
-      updateAudioState(mode);
-      api.runtime
-        .sendMessage({ type: "SET_SOUND_MODE", mode: mode })
-        .then(() => syncState());
-      closePanels();
-    };
-  });
+  renderSoundCategoryToggles(div);
 
   // Volume slider
   const volSlider = div.querySelector("#_tw-vol");

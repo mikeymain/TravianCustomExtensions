@@ -151,6 +151,39 @@ function applyServerTroopData() {
 
 function debug() {}
 
+// Parse "_vpcoords" value into numeric {cx, cy} (defaults to 0|0).
+function getCoords() {
+  const raw = document.getElementById("_vpcoords")?.value || "";
+  const [cx, cy] = raw.split("|").map((n) => parseInt(n) || 0);
+  return { cx: cx || 0, cy: cy || 0 };
+}
+
+// Shortest toroidal delta on the wrapped map
+function torusDelta(a, b) {
+  let d = Math.abs(a - b);
+  if (d > MAP_SIZE / 2) d = MAP_SIZE - d;
+  return d;
+}
+
+// Find the village matching current _vpcoords, or null.
+function getActiveVillage() {
+  const { cx, cy } = getCoords();
+  return getVillages().find((v) => v.x === cx && v.y === cy) || null;
+}
+
+// Per-session sessionStorage key for rally-point troop prefill
+function rallyKey() {
+  return "_tp" + location.hostname.replace(/\./g, "").slice(0, 4);
+}
+
+// CSS class for a hero HP-loss percentage
+function hpClass(hp) {
+  if (hp > 50) return "_vphp-high";
+  if (hp > 25) return "_vphp-mid";
+  if (hp > 10) return "_vphp-low";
+  return "_vphp-ok";
+}
+
 function log(msg) {
   const el = document.getElementById("_vpdebug-log");
   if (el) el.value = `> ${escapeHTML(msg)}\n` + el.value;

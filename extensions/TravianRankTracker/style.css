@@ -249,6 +249,118 @@ h2 {
 	color: var(--rank-mid);
 	font-weight: bold;
 }
+
+/* Top 10: shimmering gold-to-white gradient with glow */
+.rank-top10 {
+	font-weight: bold;
+	background: linear-gradient(
+		90deg,
+		#ffd700 0%,
+		#fff7b3 25%,
+		#ffffff 50%,
+		#fff7b3 75%,
+		#ffd700 100%
+	);
+	background-size: 200% 100%;
+	-webkit-background-clip: text;
+	background-clip: text;
+	-webkit-text-fill-color: transparent;
+	color: transparent;
+	text-shadow: 0 0 6px rgba(255, 215, 0, 0.4);
+	animation: rank-top10-shimmer 2.5s linear infinite;
+}
+@keyframes rank-top10-shimmer {
+	0% { background-position: 200% 0; }
+	100% { background-position: -200% 0; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   RANK INFO MODAL
+   ═══════════════════════════════════════════════════════════════════════ */
+#rank-info-modal {
+	position: absolute;
+	top: 40px;
+	right: 10px;
+	background: var(--bg-modal);
+	backdrop-filter: blur(4px);
+	border: 1px solid var(--accent-blue);
+	padding: 14px;
+	border-radius: var(--radius-lg);
+	z-index: 300;
+	width: 260px;
+	box-shadow: 0 8px 16px rgba(0, 0, 0, 0.8);
+}
+
+.rank-info-body {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-bottom: 12px;
+}
+
+.rank-info-note {
+	font-size: var(--fs-xs);
+	color: var(--text-muted);
+	margin-bottom: 6px;
+	font-style: italic;
+}
+
+.rank-info-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--fs-sm);
+}
+
+.rank-swatch {
+	width: 14px;
+	height: 14px;
+	border-radius: 3px;
+	border: 1px solid var(--border-mid);
+	display: inline-block;
+	flex-shrink: 0;
+	text-align: center;
+	line-height: 12px;
+	font-size: 10px;
+}
+
+.rank-top10-swatch {
+	background: linear-gradient(90deg, #ffd700, #ffffff, #ffd700);
+	color: #000;
+	border-color: #ffd700;
+}
+
+.rank-info-label {
+	flex-grow: 1;
+	font-weight: bold;
+}
+
+.rank-info-pct {
+	color: var(--text-muted);
+	font-size: var(--fs-xs);
+}
+
+/* Immortal: red text with pulsing aura */
+.rank-immortal {
+	color: #a50512 !important;
+	font-weight: bold;
+	text-shadow:
+		0 0 4px rgba(165, 5, 18, 0.9),
+		0 0 10px rgba(165, 5, 18, 0.6);
+	animation: rank-immortal-pulse 1.8s ease-in-out infinite;
+}
+@keyframes rank-immortal-pulse {
+	0%, 100% {
+		text-shadow:
+			0 0 4px rgba(165, 5, 18, 0.9),
+			0 0 10px rgba(165, 5, 18, 0.6);
+	}
+	50% {
+		text-shadow:
+			0 0 6px rgba(165, 5, 18, 1),
+			0 0 16px rgba(165, 5, 18, 0.8);
+	}
+}
 .stat-row--flat {
 	margin-bottom: 0;
 	border-bottom: none;

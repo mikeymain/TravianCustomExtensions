@@ -2,39 +2,64 @@
  * storage.js — browser.storage.local persistence and DB/settings UI modals
  */
 
-// ==========================================
-// 4. DATABASE & SETTINGS
-// ==========================================
+// INVARIANT: saveDatabase() must never run before loadDatabase() resolves.
+// bridge.js intercepts tiles immediately at page load — if a tile batch arrives
+// before the async load completes, saveDatabase() would persist a near-empty
+// knownOases, wiping all stored oases. Set true only inside loadDatabase().then().
+let _dbLoaded = false;
 
+// INVARIANT: saveScanData() must never run before loadScanData() resolves.
+// Same race: early tile batches would persist an empty resultsMap over history.
+let _scanLoaded = false;
+
+let _scanSaveTimer = 0;
 function saveScanData() {
-  const obj = {};
-  obj[SCAN_DATA_KEY] = Array.from(resultsMap.entries());
-  browser.storage.local.set(obj);
+  // INVARIANT: never remove this guard — see learnings.md storage-corruption entries
+  if (!_scanLoaded) return;
+  clearTimeout(_scanSaveTimer);
+  _scanSaveTimer = setTimeout(() => {
+    const obj = {};
+    obj[SCAN_DATA_KEY] = Array.from(resultsMap.entries());
+    browser.storage.local.set(obj);
+  }, 2000);
 }
 
 function loadScanData() {
+  _scanLoaded = false;
   browser.storage.local.get(SCAN_DATA_KEY).then((data) => {
     if (data && data[SCAN_DATA_KEY]) {
-      resultsMap = new Map(data[SCAN_DATA_KEY]);
+      // Merge into resultsMap — do not replace. Live tile data may have already
+      // arrived; replacing would discard it.
+      for (const [k, v] of data[SCAN_DATA_KEY]) {
+        if (!resultsMap.has(k)) resultsMap.set(k, v);
+      }
       if (resultsMap.size > 0) {
         log(`Restored ${resultsMap.size} results.`);
         renderResults();
       }
     }
+    _scanLoaded = true;
   });
 }
 
 function loadDatabase() {
+  _dbLoaded = false;
   browser.storage.local.get(STORAGE_KEY).then((data) => {
     if (data && data[STORAGE_KEY]) {
-      knownOases = new Set(data[STORAGE_KEY]);
+      const before = knownOases.size;
+      // Merge — do not replace. Live tile batches may have already populated
+      // knownOases before this resolves; replacing would wipe them.
+      for (const k of data[STORAGE_KEY]) knownOases.add(k);
       updateDBCount();
-      debug("DB", `Loaded ${knownOases.size} oases.`);
+      debug("DB", `Loaded ${data[STORAGE_KEY].length} stored + ${before} live → ${knownOases.size} oases.`);
     }
+    _dbLoaded = true;
   });
 }
 
 function saveDatabase() {
+  // INVARIANT: never remove this guard — see learnings.md storage-corruption entries
+  if (!_dbLoaded) return;
   const obj = {};
   obj[STORAGE_KEY] = Array.from(knownOases);
   browser.storage.local.set(obj);
@@ -88,19 +113,12 @@ function viewDatabase() {
   const list = document.getElementById("_vpdb-list");
   document.getElementById("_vpmodal-title").innerText = "DATABASE";
 
-  const centerVal = document
-    .getElementById("_vpcoords")
-    .value.split("|")
-    .map(Number);
-  const cX = centerVal[0] || 0;
-  const cY = centerVal[1] || 0;
+  const { cx, cy } = getCoords();
   list.innerHTML = "";
   let arr = Array.from(knownOases).map((key) => {
     const [ox, oy] = key.split("|").map(Number);
-    let dx = Math.abs(ox - cX);
-    let dy = Math.abs(oy - cY);
-    if (dx > MAP_SIZE / 2) dx = MAP_SIZE - dx;
-    if (dy > MAP_SIZE / 2) dy = MAP_SIZE - dy;
+    const dx = torusDelta(ox, cx);
+    const dy = torusDelta(oy, cy);
     const dist = Math.sqrt(dx * dx + dy * dy).toFixed(1);
     return { x: ox, y: oy, dist: parseFloat(dist) };
   });
@@ -188,10 +206,7 @@ async function fetchVillageTroops(did) {
 
 async function fetchAndStoreTroops() {
   try {
-    const coords = document.getElementById("_vpcoords")?.value || "";
-    const [cx, cy] = coords.split("|").map((n) => parseInt(n) || 0);
-    const villages = getVillages();
-    const village = villages.find((v) => v.x === cx && v.y === cy);
+    const village = getActiveVillage();
     if (!village) {
       debug("UI", "Active village not found, skipping troop fetch");
       return;
@@ -213,22 +228,25 @@ async function fetchAndStoreTroops() {
   }
 }
 
+// Persisted text/number inputs and selects. _vpcoords is saved but not
+// restored on load — village auto-detection repopulates it.
+const SETTING_FIELDS = [
+  "_vpradius",
+  "_vphero-off",
+  "_vpdmg-red",
+  "_vpmax-hp",
+  "_vpts-lvl",
+  "_vpspeed",
+  "_vpcoords",
+  "_vpmode",
+  "_vpsort-order",
+  "_vphero-map",
+  "_vprisk",
+];
+
 function saveSettings() {
   const settings = {};
-  const fieldIds = [
-    "_vpradius",
-    "_vphero-off",
-    "_vpdmg-red",
-    "_vpmax-hp",
-    "_vpts-lvl",
-    "_vpspeed",
-    "_vpcoords",
-    "_vpmode",
-    "_vpsort-order",
-    "_vphero-map",
-    "_vprisk",
-  ];
-  fieldIds.forEach((id) => {
+  SETTING_FIELDS.forEach((id) => {
     const el = document.getElementById(id);
     if (el) settings[id] = el.value;
   });
@@ -263,10 +281,7 @@ function saveSmithyForCurrentVillage() {
   const tribeId = detectTribe();
   if (!tribeId || !TROOP_DATA[tribeId]) return;
 
-  const coords = document.getElementById("_vpcoords")?.value || "";
-  const [cx, cy] = coords.split("|").map((n) => parseInt(n) || 0);
-  const villages = getVillages();
-  const matched = villages.find((v) => v.x === cx && v.y === cy);
+  const matched = getActiveVillage();
   if (!matched) return;
 
   const smithyLevels = {};
@@ -289,20 +304,9 @@ function loadSettings() {
     if (!data || !data[SETTINGS_KEY]) return;
     const settings = data[SETTINGS_KEY];
 
-    // Restore settings but skip coords — active village detection handles that
-    const fieldIds = [
-      "_vpradius",
-      "_vphero-off",
-      "_vpdmg-red",
-      "_vpmax-hp",
-      "_vpts-lvl",
-      "_vpspeed",
-      "_vpmode",
-      "_vpsort-order",
-      "_vphero-map",
-      "_vprisk",
-    ];
-    fieldIds.forEach((id) => {
+    // Restore all settings except coords — active village detection handles that
+    SETTING_FIELDS.forEach((id) => {
+      if (id === "_vpcoords") return;
       const el = document.getElementById(id);
       if (el && settings[id] !== undefined) el.value = settings[id];
     });
@@ -325,10 +329,7 @@ function loadSettings() {
       previewUnit.value = settings["_vppreview-unit"];
 
     // Prefill troop inputs and smithy levels from stored data for the active village
-    const prefillCoords = document.getElementById("_vpcoords")?.value || "";
-    const [lx, ly] = prefillCoords.split("|").map((n) => parseInt(n) || 0);
-    const villages = getVillages();
-    const matched = villages.find((v) => v.x === lx && v.y === ly);
+    const matched = getActiveVillage();
     if (matched) prefillTroopsFromStorage(matched.name);
 
     // Update risk slider label after restoring value

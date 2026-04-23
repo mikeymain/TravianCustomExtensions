@@ -1380,6 +1380,25 @@ color: var(--nm-white) !important;
   color: var(--nm-white) !important;
 }
 
+#tradeRoutes > div.tradeRouteCollection > form > table > tbody * {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
+#tradeRoutes > div.tradeRouteCollection > form > table > thead > tr > th.resources {
+  color: var(--nm-white) !important;
+}
+div.alliance .chartHeadline {
+  color: var(--nm-white) !important;
+}
+
+#top10_offs > tbody *,
+#top10_defs > tbody *,
+#top10_raiders > tbody * {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+}
+
 
 /* === MARKETPLACE === */
 .buildMarketplace,
@@ -1483,6 +1502,20 @@ color: var(--nm-white) !important;
 }
 
 ._r-cost-val {
+  color: var(--nm-white) !important;
+}
+
+#activate > div > div.selection.selectTribe > div.description.tribeDescription * {
+  color: var(--nm-base) !important;
+}
+
+#reportWrapper > div.body > div.role.attacker > table.additionalInformation > tbody > tr > td > div:nth-child(2) > div > div:nth-child(2) > span > span * {
+  color: var(--nm-white) !important;
+}
+
+#activate > div > div.selection.selectTribe > div.description.tribeDescription > div.optionDescription.option0.tribe1 > div *,
+#activate > div > div.selection.selectTribe > div.description.tribeDescription > div.optionDescription.option0.tribe2 > div *,
+#activate > div > div.selection.selectTribe > div.description.tribeDescription > div.optionDescription.option0.tribe3 > div * {
   color: var(--nm-white) !important;
 }
 
@@ -1624,6 +1657,9 @@ a.iconButton.active {
   background-color: var(--nm-green-hdr) !important;
 }
 
+.exchangeOfficeDialog #dialogContent #exchangeOffice .valueInput {
+  background-color: var(--nm-base) !important;
+}
 
 /* === PROFILE === */
 .playerProfileOverview {

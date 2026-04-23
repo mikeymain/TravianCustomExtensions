@@ -5,7 +5,7 @@
 
 NPC.ResourceParser = {
 	parseNPCDialog() {
-		const data = { current: {}, desired: {}, diffs: {}, needed: {}, total: 0 };
+		const data = { current: {}, desired: {}, diffs: {}, needed: {}, total: 0, remain: 0 };
 
 		for (let i = 0; i < 4; i++) {
 			const orgEl = document.querySelector(`#org${i}`);
@@ -27,6 +27,10 @@ NPC.ResourceParser = {
 
 			data.total += data.current[i];
 		}
+
+		data.remain = NPC.Utils.parseNumber(
+			document.querySelector("#remain")?.textContent,
+		);
 
 		return data;
 	},

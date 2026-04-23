@@ -112,9 +112,25 @@ document.addEventListener("DOMContentLoaded", async () => {
 	// ── Backup / Restore ──
 	initBackupRestore();
 
+	// ── Rank info modal ──
+	initRankInfoModal();
+
 	// ── Velocity toggle ──
 	initVelocityToggle(serverOrigin);
 });
+
+/**
+ * Wire up the rank-tier info modal triggered from the header icon.
+ */
+function initRankInfoModal() {
+	const btn = document.getElementById("btn-rank-info");
+	const modal = document.getElementById("rank-info-modal");
+	const close = document.getElementById("btn-close-rank-info");
+	if (!btn || !modal || !close) return;
+
+	btn.addEventListener("click", () => modal.classList.remove("hidden"));
+	close.addEventListener("click", () => modal.classList.add("hidden"));
+}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    §2  ZOOM CONTROLS
@@ -432,18 +448,49 @@ function renderUI(data, history) {
 	const displayTop10 = data.top10 || [];
 	let topHtml = "";
 
+	// Look up raw animal-kill count + raw raided-resources for derivations
+	const pveItem = displayTop10.find((i) => i.label === "PvE of the week");
+	const robItem = displayTop10.find((i) => i.label === "Robbers of the week");
+	const pveKills = pveItem ? cleanSmartNum(pveItem.val) : null;
+	const robRaw = robItem ? cleanSmartNum(robItem.val) : null;
+	const pveResources = pveKills != null ? pveKills * 160 : null;
+	const robExcludingPve =
+		robRaw != null && pveResources != null ? robRaw - pveResources : null;
+
 	if (displayTop10.length > 0) {
 		for (let idx = 0; idx < displayTop10.length; idx++) {
 			const item = displayTop10[idx];
 			const valClean = cleanSmartNum(item.val);
-			const valDisp = item.val ? item.val.toLocaleString() : "0";
+			let valDisp = item.val ? item.val.toLocaleString() : "0";
+
+			// Derived display: "kills / kills*160"
+			if (item.label === "PvE of the week" && pveResources != null) {
+				valDisp = `${valClean.toLocaleString()} / ${pveResources.toLocaleString()}`;
+			}
+			// Derived display: "raided_excluding_pve / raw_raided"
+			if (
+				item.label === "Robbers of the week" &&
+				robExcludingPve != null &&
+				robRaw != null
+			) {
+				valDisp = `${robExcludingPve.toLocaleString()} / ${robRaw.toLocaleString()}`;
+			}
+
 			const isLast = idx === displayTop10.length - 1;
+			const tier = getRankTier(item.rank, data.totalPlayers);
+			const rankClass = tier.isTop10
+				? "rank-top10"
+				: tier.isImmortal
+					? "rank-immortal"
+					: "";
+			const rankStyle = tier.isTop10 ? "" : `color:${tier.color};`;
+
 			topHtml += `
                 <div>
                     <div class="stat-row stat-row--flat">
                         <span class="label">${item.label}</span>
                         <span>
-                            <span class="rank-high">#${item.rank}</span>
+                            <span class="${rankClass}" style="${rankStyle}font-weight:bold;">#${item.rank}</span>
                             <span class="val val-sub">(${valDisp})</span>
                         </span>
                     </div>
@@ -459,16 +506,24 @@ function renderUI(data, history) {
 	// ── General Rankings section ──
 
 	let genHtml = "";
-	const addGen = (label, rank, points, keyRank, keyPoints) => {
-		const cls = rank && rank <= 100 ? "rank-mid" : "val";
-		const valDisp = points
-			? ` <span class="val val-sub">(${points.toLocaleString()})</span>`
-			: "";
+	const addGen = (label, rank, points, keyRank, keyPoints, displayOverride) => {
+		const tier = getRankTier(rank, data.totalPlayers);
+		const rankClass = tier.isTop10
+			? "rank-top10"
+			: tier.isImmortal
+				? "rank-immortal"
+				: "val";
+		const rankStyle = tier.isTop10 || !rank ? "" : `color:${tier.color};`;
+		const valDisp = displayOverride
+			? ` <span class="val val-sub">(${displayOverride})</span>`
+			: points
+				? ` <span class="val val-sub">(${points.toLocaleString()})</span>`
+				: "";
 		genHtml += `
             <div>
                 <div class="stat-row stat-row--flat">
                     <span class="label">${label}</span>
-                    <span><span class="${cls}">#${rank || "-"}</span>${valDisp}</span>
+                    <span><span class="${rankClass}" style="${rankStyle}font-weight:bold;">#${rank || "-"}</span>${valDisp}</span>
                 </div>
                 ${getDiffRow(rank, points, keyRank, keyPoints)}
             </div>
@@ -478,12 +533,17 @@ function renderUI(data, history) {
 
 	addGen("Population", data.rankPop, data.valPop, "rankPop", "valPop");
 	addGen("Prod / Hour", data.rankProd, data.valProd, "rankProd", "valProd");
+	const prodSoFarDisplay =
+		data.valBounty != null && data.valProdSoFar != null
+			? `${data.valProdSoFar.toLocaleString()} / ${data.valBounty.toLocaleString()}`
+			: null;
 	addGen(
 		"Prod So Far",
 		data.rankProdSoFar,
 		data.valProdSoFar,
 		"rankProdSoFar",
 		"valProdSoFar",
+		prodSoFarDisplay,
 	);
 	addGen("CP / Day", data.rankCp, data.cpProd, "rankCp", "cpProd");
 	addGen(
@@ -530,10 +590,17 @@ function renderUI(data, history) {
 	const avg = calcAvgRank(data);
 
 	if (avg != null) {
+		const avgTier = getRankTier(avg, data.totalPlayers);
+		const avgClass = avgTier.isTop10
+			? "rank-top10"
+			: avgTier.isImmortal
+				? "rank-immortal"
+				: "val";
+		const avgStyle = avgTier.isTop10 ? "" : `color:${avgTier.color};`;
 		genHtml += `
 			<div class="stat-row avg-rank-row">
 				<span class="label">Avg Rank</span>
-				<span class="${avg <= 100 ? "rank-mid" : "val"}">#${avg}</span>
+				<span class="${avgClass}" style="${avgStyle}font-weight:bold;">#${avg}</span>
 			</div>`;
 
 		// Avg rank deltas
@@ -944,6 +1011,22 @@ const DATASETS_CONFIG = [
 		defHidden: true,
 	},
 	{
+		key: "valPveResources",
+		label: "Res from Animal Kills",
+		color: "#ffd27d",
+		dash: [5, 5],
+		axis: "y1",
+		defHidden: true,
+	},
+	{
+		key: "valRobExcludingPve",
+		label: "Res Raided (excl. PvE)",
+		color: "#3ba9c4",
+		dash: [5, 5],
+		axis: "y1",
+		defHidden: true,
+	},
+	{
 		key: "rankPve",
 		label: "PvE of the week",
 		color: "#f0ad4e",
@@ -995,6 +1078,14 @@ const DATASETS_CONFIG = [
 		key: "valProdSoFar",
 		label: "Total Production",
 		color: "#00b3b3",
+		dash: [4, 2],
+		axis: "y1",
+		defHidden: false,
+	},
+	{
+		key: "valBounty",
+		label: "Bounty (Raid Gained)",
+		color: "#e67e22",
 		dash: [4, 2],
 		axis: "y1",
 		defHidden: false,
@@ -1064,10 +1155,14 @@ async function loadGraph(filter, storageKey) {
 
 	if (!hist.length) return;
 
-	// Sanitise stale data
+	// Sanitise stale data + compute derived resource fields
 	hist = hist.map((item) => {
 		if (item.valRob > 100_000_000_000) item.valRob = null;
 		if (item.valRes && !item.valRob) item.valRob = item.valRes;
+		if (item.valPve != null) item.valPveResources = item.valPve * 160;
+		if (item.valRob != null && item.valPveResources != null) {
+			item.valRobExcludingPve = item.valRob - item.valPveResources;
+		}
 		return item;
 	});
 
@@ -1333,11 +1428,14 @@ const VALUE_KEYS = [
 	"pointsDef",
 	"valRob",
 	"valPve",
+	"valPveResources",
+	"valRobExcludingPve",
 	"valPop",
 	"valProd",
 	"cpProd",
 	"valProdSoFar",
 	"valCpSoFar",
+	"valBounty",
 ];
 /** Rank keys where the daily peak is the minimum (rank 1 > rank 10). */
 const RANK_KEYS = [

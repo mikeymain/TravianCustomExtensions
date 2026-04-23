@@ -8,7 +8,7 @@
 NPC.PullDialogObserver = {
   STORAGE_KEY: NPC.STORAGE_KEYS.NEEDED_AMOUNTS,
 
-  saveNeededAmounts(amounts, village) {
+  saveNeededAmounts(amounts, village, remain) {
     try {
       localStorage.setItem(
         this.STORAGE_KEY,
@@ -16,6 +16,7 @@ NPC.PullDialogObserver = {
           timestamp: Date.now(),
           amounts,
           village: village || null,
+          remain: remain || 0,
         }),
       );
     } catch (e) {
@@ -47,9 +48,17 @@ NPC.PullDialogObserver = {
     return this._loadStoredData()?.village ?? null;
   },
 
+  loadNeededRemain() {
+    return this._loadStoredData()?.remain ?? 0;
+  },
+
   updateNeededAmounts() {
     const npcData = NPC.ResourceParser.parseNPCDialog();
-    this.saveNeededAmounts(npcData.needed, this._getCurrentVillageInfo());
+    this.saveNeededAmounts(
+      npcData.needed,
+      this._getCurrentVillageInfo(),
+      npcData.remain,
+    );
   },
 
   _getCurrentVillageInfo() {
@@ -184,10 +193,11 @@ NPC.HeroPageObserver = {
       "border:1px solid rgba(255,255,255,0.35);border-radius:3px;color:#fff;" +
       "cursor:pointer;font-size:11px;line-height:1.4;font-family:inherit;";
 
+    const total = NPC.PullDialogObserver.loadNeededRemain();
     const renderRows = () => {
       let html = `<div style="font-weight:700;margin-bottom:${village?.name ? 2 : 6}px;">Resources Needed</div>`;
       if (village?.name) {
-        html += `<div style="font-size:10px;opacity:0.75;margin-bottom:6px;">for ${village.name}</div>`;
+        html += `<div style="font-size:10px;opacity:0.75;margin-bottom:6px;">for ${village.name} (${total})</div>`;
       }
       neededList.forEach((item) => {
         const per = split > 1 ? Math.floor(item.amount / split) : item.amount;

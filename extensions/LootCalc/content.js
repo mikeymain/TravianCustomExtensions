@@ -248,6 +248,8 @@ function parseValueFromElement(el) {
 function sumResourceWrapper(wrapper) {
 	let total = 0;
 	wrapper.querySelectorAll(".inlineIcon.resources").forEach((container) => {
+		const iconClass = container.querySelector("i")?.className || "";
+		if (!/\b(lumber|clay|iron|crop)\b/.test(iconClass)) return;
 		total += parseValueFromElement(container.querySelector(".value"));
 	});
 	return total;

@@ -8,6 +8,7 @@ let totalVillages = 0;
 let processedCount = 0;
 let activeTabs = new Set();
 let getterTabId = null;
+let openInBackground = false;
 
 let concurrencyLimit = 1;
 let currentRunId = 0;
@@ -22,6 +23,7 @@ function restoreState(data) {
 		processedCount = data.queueState.processedCount || 0;
 		getterTabId = data.queueState.getterTabId || null;
 		concurrencyLimit = data.queueState.concurrency || 1;
+		openInBackground = !!data.queueState.openInBackground;
 		activeTabs.clear();
 		ghostTabs.clear();
 	}
@@ -36,6 +38,7 @@ function saveState() {
 				processedCount: processedCount,
 				getterTabId: getterTabId,
 				concurrency: concurrencyLimit,
+				openInBackground: openInBackground,
 			},
 		})
 		.catch(() => {});
@@ -56,34 +59,16 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 			ghostTabs.clear();
 
 			concurrencyLimit = msg.concurrency || 1;
+			openInBackground = !!msg.openInBackground;
 
 			if (sender.tab && sender.tab.id) {
 				getterTabId = sender.tab.id;
 			}
 
-			browser.storage.local
-				.set({ targetFarmList: msg.listName })
-				.catch(() => {});
 			saveState();
 
 			streamQueue();
 			break;
-
-		case "TASK_COMPLETED":
-			if (sender.tab && sender.tab.id) {
-				let tid = sender.tab.id;
-
-				ghostTabs.add(tid);
-				setTimeout(
-					() => ghostTabs.delete(tid),
-					Math.round(30000 * (0.7 + Math.random() * 0.8)),
-				);
-
-				activeTabs.delete(tid);
-				browser.tabs.remove(tid).catch(() => {});
-			}
-			streamQueue();
-			return true;
 
 		case "STOP_QUEUE":
 			currentRunId++;
@@ -140,7 +125,7 @@ function spawnNextTab() {
 	browser.tabs
 		.create({
 			url: url,
-			active: true,
+			active: !openInBackground,
 		})
 		.then((tab) => {
 			if (currentRunId !== capturedRunId) {

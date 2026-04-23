@@ -474,17 +474,10 @@ function addControls() {
 	});
 
 	const title = document.createElement("div");
-	title.innerText = "GetterTools Automator";
+	title.innerText = "GetterTools Map Opener";
 	title.style.fontWeight = "bold";
 	title.style.textAlign = "center";
 	div.appendChild(title);
-
-	const input = document.createElement("input");
-	input.placeholder = "Exact Farm List Name";
-	input.type = "text";
-	input.style.padding = "8px";
-	input.style.border = "1px solid #ccc";
-	input.style.borderRadius = "4px";
 
 	// --- Settings ---
 	const settingsDiv = document.createElement("div");
@@ -506,12 +499,7 @@ function addControls() {
 		return { label: lbl, checkbox: chk };
 	};
 
-	const uiClose = createCheckbox("Auto-close tabs");
 	const uiBg = createCheckbox("Open in background");
-	const uiForceAdd = createCheckbox(
-		"Force Add (Keep in existing lists)",
-		false,
-	);
 
 	const divConc = document.createElement("div");
 	divConc.style.display = "flex";
@@ -528,28 +516,15 @@ function addControls() {
 	divConc.appendChild(lblConc);
 	divConc.appendChild(inpConc);
 
-	settingsDiv.appendChild(uiClose.label);
 	settingsDiv.appendChild(uiBg.label);
-	settingsDiv.appendChild(uiForceAdd.label);
 	settingsDiv.appendChild(divConc);
 
 	// --- Restore Settings ---
 	browser.storage.local
-		.get([
-			"targetFarmList",
-			"settingAutoClose",
-			"settingBackground",
-			"settingForceAdd",
-			"settingConcurrency",
-		])
+		.get(["settingBackground", "settingConcurrency"])
 		.then((res) => {
-			if (res.targetFarmList) input.value = res.targetFarmList;
-			if (res.settingAutoClose !== undefined)
-				uiClose.checkbox.checked = res.settingAutoClose;
 			if (res.settingBackground !== undefined)
 				uiBg.checkbox.checked = res.settingBackground;
-			if (res.settingForceAdd !== undefined)
-				uiForceAdd.checkbox.checked = res.settingForceAdd;
 			if (res.settingConcurrency !== undefined)
 				inpConc.value = res.settingConcurrency;
 		});
@@ -572,30 +547,19 @@ function addControls() {
 	});
 
 	startBtn.onclick = async () => {
-		const listName = input.value.trim();
-		if (!listName) {
-			alert("Enter a Farm List Name.");
-			return;
-		}
-
 		await browser.storage.local.remove("collectionState");
 
 		const settings = {
-			autoClose: uiClose.checkbox.checked,
 			openInBackground: uiBg.checkbox.checked,
-			forceAddMode: uiForceAdd.checkbox.checked,
 			concurrency: parseInt(inpConc.value) || 3,
 		};
 
 		browser.storage.local.set({
-			targetFarmList: listName,
-			settingAutoClose: settings.autoClose,
 			settingBackground: settings.openInBackground,
-			settingForceAdd: settings.forceAddMode,
 			settingConcurrency: settings.concurrency,
 		});
 
-		beginCollection(listName, settings);
+		beginCollection(settings);
 	};
 
 	const stopBtn = document.createElement("button");
@@ -630,7 +594,6 @@ function addControls() {
 	statusDiv.style.color = "#555";
 	statusDiv.innerText = "Ready.";
 
-	div.appendChild(input);
 	div.appendChild(settingsDiv);
 	div.appendChild(btnContainer);
 	div.appendChild(statusDiv);
@@ -639,13 +602,12 @@ function addControls() {
 
 // --- LOGIC ---
 
-async function beginCollection(listName, settings) {
+async function beginCollection(settings) {
 	if (statusDiv) statusDiv.innerText = "Initializing...";
 
 	const initialState = {
 		isCollecting: true,
 		collectedUrls: [],
-		listName: listName,
 		settings: settings,
 		pageNum: 1,
 	};
@@ -731,8 +693,6 @@ async function finishCollection(state) {
 	browser.runtime.sendMessage({
 		type: "START_QUEUE",
 		urls: state.collectedUrls,
-		listName: state.listName,
-		autoClose: state.settings.autoClose,
 		openInBackground: state.settings.openInBackground,
 		concurrency: state.settings.concurrency,
 	});
@@ -747,7 +707,7 @@ function scrapeVillagesGlobal(serverDomain) {
 	while ((match = regex.exec(bodyText)) !== null) {
 		const x = match[1];
 		const y = match[2];
-		const url = `https://${serverDomain}/karte.php?x=${x}&y=${y}&watchman=auto`;
+		const url = `https://${serverDomain}/karte.php?x=${x}&y=${y}`;
 		urls.push(url);
 	}
 
@@ -758,7 +718,7 @@ function scrapeVillagesGlobal(serverDomain) {
 			const subMatch = txt.match(/(-?\d+)\s*\|\s*(-?\d+)/);
 			if (subMatch) {
 				urls.push(
-					`https://${serverDomain}/karte.php?x=${subMatch[1]}&y=${subMatch[2]}&watchman=auto`,
+					`https://${serverDomain}/karte.php?x=${subMatch[1]}&y=${subMatch[2]}`,
 				);
 			}
 		});

@@ -17,12 +17,80 @@
 				<button id="btn-restore" class="icon-btn" title="Import Data">
 					📂
 				</button>
+				<button id="btn-rank-info" class="icon-btn" title="Rank Tier Info">
+					ℹ️
+				</button>
 				<input
 					type="file"
 					id="file-input"
 					class="hidden"
 					accept=".json"
 				/>
+			</div>
+		</div>
+
+		<div id="rank-info-modal" class="hidden">
+			<div class="modal-title">Rank Tiers</div>
+			<div class="rank-info-body">
+				<div class="rank-info-note">
+					Tiers are based on your percentile across the server's total
+					activated players.
+				</div>
+				<div class="rank-info-row">
+					<span class="rank-swatch rank-top10-swatch">★</span>
+					<span class="rank-info-label">Top 10</span>
+					<span class="rank-info-pct">rank ≤ 10 (shimmer)</span>
+				</div>
+				<div class="rank-info-row">
+					<span class="rank-swatch" style="background:#a50512"></span>
+					<span class="rank-info-label rank-immortal">Immortal</span>
+					<span class="rank-info-pct">top 0.3% (red aura)</span>
+				</div>
+				<div class="rank-info-row">
+					<span class="rank-swatch" style="background:#e668a5"></span>
+					<span class="rank-info-label" style="color:#e668a5">Ascended</span>
+					<span class="rank-info-pct">top 1%</span>
+				</div>
+				<div class="rank-info-row">
+					<span class="rank-swatch" style="background:hsl(250, 71%, 66%)"></span>
+					<span class="rank-info-label" style="color:hsl(250, 71%, 66%)">Diamond</span>
+					<span class="rank-info-pct">top 3%</span>
+				</div>
+				<div class="rank-info-row">
+					<span class="rank-swatch" style="background:#13b958"></span>
+					<span class="rank-info-label" style="color:#13b958">Emerald</span>
+					<span class="rank-info-pct">top 8%</span>
+				</div>
+				<div class="rank-info-row">
+					<span class="rank-swatch" style="background:#7ac3e0"></span>
+					<span class="rank-info-label" style="color:#7ac3e0">Platinum</span>
+					<span class="rank-info-pct">top 15%</span>
+				</div>
+				<div class="rank-info-row">
+					<span class="rank-swatch" style="background:#ffb020"></span>
+					<span class="rank-info-label" style="color:#ffb020">Gold</span>
+					<span class="rank-info-pct">top 25%</span>
+				</div>
+				<div class="rank-info-row">
+					<span class="rank-swatch" style="background:#acacac"></span>
+					<span class="rank-info-label" style="color:#acacac">Silver</span>
+					<span class="rank-info-pct">top 45%</span>
+				</div>
+				<div class="rank-info-row">
+					<span class="rank-swatch" style="background:#cd7f32"></span>
+					<span class="rank-info-label" style="color:#cd7f32">Bronze</span>
+					<span class="rank-info-pct">top 75%</span>
+				</div>
+				<div class="rank-info-row">
+					<span class="rank-swatch" style="background:#ffffff"></span>
+					<span class="rank-info-label" style="color:#ffffff">Iron</span>
+					<span class="rank-info-pct">rest</span>
+				</div>
+			</div>
+			<div class="modal-actions">
+				<button id="btn-close-rank-info" class="c-btn c-btn--modal c-btn--primary">
+					Close
+				</button>
 			</div>
 		</div>
 

@@ -43,7 +43,7 @@ async function syncHeroStats(force) {
     if (typeof hero.health === "number") {
       document.getElementById("_vpmax-hp").value = Math.max(
         1,
-        Math.ceil(hero.health - 8),
+        Math.ceil(hero.health - 7),
       );
       dataFound = true;
     }
@@ -61,12 +61,16 @@ async function syncHeroStats(force) {
       dataFound = true;
     }
 
-    // Def bonus (damage reduction)
-    if (attrs && attrs.defBonus && typeof attrs.defBonus.value === "number") {
-      document.getElementById("_vpdmg-red").value = attrs.defBonus.value;
-    } else {
-      document.getElementById("_vpdmg-red").value = 0;
+    // Damage reduction — sum LESS_DAMAGE across all equipped items
+    const equipment = hero.equipment || {};
+    let totalDmgRed = 0;
+    for (const item of Object.values(equipment)) {
+      if (!item || !item.attributes) continue;
+      for (const attr of item.attributes) {
+        if (attr.effectType === "LESS_DAMAGE") totalDmgRed += attr.value;
+      }
     }
+    document.getElementById("_vpdmg-red").value = totalDmgRed;
 
     if (!dataFound) {
       throw new Error("Hero stats not found in API response.");

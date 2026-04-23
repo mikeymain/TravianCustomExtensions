@@ -431,29 +431,6 @@
   cursor: not-allowed;
 }
 
-._vpbtn-primary {
-  width: 100%;
-  padding: 8px;
-  background: #4ade80;
-  color: #000;
-  margin-bottom: 4px;
-}
-._vpbtn-primary:hover:not(:disabled) {
-  background: #3ecf72;
-}
-
-._vpbtn-danger {
-  width: 100%;
-  padding: 8px;
-  background: #ef4444;
-  color: #e0e0e0;
-  margin-bottom: 4px;
-  display: none;
-}
-._vpbtn-danger:hover:not(:disabled) {
-  background: #dc2626;
-}
-
 ._vpbtn-sm {
   padding: 6px 5px;
   background: #2a2a2a;
@@ -631,8 +608,8 @@
 
 ._vpresult-meta-hero {
   display: flex;
-  font-size: 9.5px;
-  gap: 2px;
+  font-size: 9px;
+  gap: 1px;
   padding: 1px 0px;
 }
 
@@ -739,7 +716,7 @@
   background: #2a2a2a;
   color: #e0e0e0;
   text-decoration: none;
-  padding: 3px 7px;
+  padding: 1px 1px;
   border-radius: 3px;
   font-size: 9px;
   flex-shrink: 0;

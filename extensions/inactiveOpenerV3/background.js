@@ -8,11 +8,11 @@ let totalVillages = 0;
 let processedCount = 0;
 let activeTabs = new Set();
 let getterTabId = null;
+let openInBackground = false;
 
 let concurrencyLimit = 1;
 let currentRunId = 0;
-let ghostTabs = new Set(); // NEW: Track tabs that closed faster than they opened
-let justOpenMode = false;
+let ghostTabs = new Set();
 
 browser.storage.local.get(["queueState"]).then(restoreState);
 
@@ -23,8 +23,9 @@ function restoreState(data) {
 		processedCount = data.queueState.processedCount || 0;
 		getterTabId = data.queueState.getterTabId || null;
 		concurrencyLimit = data.queueState.concurrency || 1;
+		openInBackground = !!data.queueState.openInBackground;
 		activeTabs.clear();
-		ghostTabs.clear(); // NEW
+		ghostTabs.clear();
 	}
 }
 
@@ -37,6 +38,7 @@ function saveState() {
 				processedCount: processedCount,
 				getterTabId: getterTabId,
 				concurrency: concurrencyLimit,
+				openInBackground: openInBackground,
 			},
 		})
 		.catch(() => {});
@@ -54,42 +56,19 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 				if (typeof id === "number") browser.tabs.remove(id).catch(() => {});
 			});
 			activeTabs.clear();
-			ghostTabs.clear(); // NEW
+			ghostTabs.clear();
 
 			concurrencyLimit = msg.concurrency || 1;
-			justOpenMode = msg.justOpen || false;
+			openInBackground = !!msg.openInBackground;
 
 			if (sender.tab && sender.tab.id) {
 				getterTabId = sender.tab.id;
 			}
 
-			browser.storage.local
-				.set({
-					targetFarmList: msg.listName,
-					settingJustOpen: msg.justOpen || false,
-				})
-				.catch(() => {});
 			saveState();
 
 			streamQueue();
 			break;
-
-		case "TASK_COMPLETED":
-			if (sender.tab && sender.tab.id) {
-				let tid = sender.tab.id;
-
-				// NEW: Mark tab as a ghost and set a 30-second cleanup to prevent memory leaks
-				ghostTabs.add(tid);
-				setTimeout(
-					() => ghostTabs.delete(tid),
-					Math.round(30000 * (0.7 + Math.random() * 0.8)),
-				);
-
-				activeTabs.delete(tid);
-				browser.tabs.remove(tid).catch(() => {});
-			}
-			streamQueue();
-			return true;
 
 		case "STOP_QUEUE":
 			currentRunId++;
@@ -101,7 +80,7 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 				if (typeof id === "number") browser.tabs.remove(id).catch(() => {});
 			});
 			activeTabs.clear();
-			ghostTabs.clear(); // NEW
+			ghostTabs.clear();
 
 			saveState();
 			updateGetterUI();
@@ -110,7 +89,6 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 browser.tabs.onRemoved.addListener((tabId) => {
-	// NEW: If the user or browser manually closes the tab before the promise resolves
 	ghostTabs.add(tabId);
 	setTimeout(
 		() => ghostTabs.delete(tabId),
@@ -134,37 +112,29 @@ function streamQueue() {
 function spawnNextTab() {
 	if (tabQueue.length === 0) return;
 
-	let url = tabQueue.shift();
+	const url = tabQueue.shift();
 	processedCount++;
 
-	let placeholderId = "pending_" + Date.now() + "_" + Math.random();
+	const placeholderId = "pending_" + Date.now() + "_" + Math.random();
 	activeTabs.add(placeholderId);
 
-	let capturedRunId = currentRunId;
+	const capturedRunId = currentRunId;
 
 	saveState();
 
 	browser.tabs
-		.create({
-			url: url,
-			active: !justOpenMode,
-		})
+		.create({ url, active: !openInBackground })
 		.then((tab) => {
 			if (currentRunId !== capturedRunId) {
-				if (tab && tab.id) browser.tabs.remove(tab.id).catch(() => {});
+				tab?.id && browser.tabs.remove(tab.id).catch(() => {});
 				return;
 			}
 
 			activeTabs.delete(placeholderId);
-			if (justOpenMode) {
-				// Tab stays open — throttle before opening next one
-				const delay = 750;
-				setTimeout(streamQueue, delay);
-			} else if (tab && tab.id) {
-				// NEW: The ultimate race-condition interceptor
+			if (tab?.id) {
 				if (ghostTabs.has(tab.id)) {
-					ghostTabs.delete(tab.id); // Clean it up
-					streamQueue(); // Keep the pipeline moving!
+					ghostTabs.delete(tab.id);
+					streamQueue();
 				} else {
 					activeTabs.add(tab.id);
 				}
@@ -172,8 +142,7 @@ function spawnNextTab() {
 				streamQueue();
 			}
 		})
-		.catch((e) => {
-			void e;
+		.catch(() => {
 			if (currentRunId === capturedRunId) {
 				activeTabs.delete(placeholderId);
 				streamQueue();

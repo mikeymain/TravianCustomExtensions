@@ -113,6 +113,9 @@ function extractReactData(html) {
 			if (rr.positive?.sum !== undefined) {
 				res.valProdSoFar = rr.positive.sum;
 			}
+			if (rr.positive?.raid !== undefined) {
+				res.valBounty = rr.positive.raid;
+			}
 		}
 
 		// Culture points
@@ -126,6 +129,13 @@ function extractReactData(html) {
 			res.rankCpSoFar = cpSoFar.serverRank;
 			res.valCpSoFar = cpSoFar.cpProduction;
 		}
+
+		// Total avatars created on the server (for percentile-based rank coloring)
+		const totalPlayers =
+			data.culturePointsRank?.totalPlayers ??
+			data.serverProgression?.timeLine?.activatedPlayers ??
+			null;
+		if (totalPlayers != null) res.totalPlayers = totalPlayers;
 
 		// Village strength (offence / defence)
 		const vs = data.villageStrength;
@@ -479,6 +489,8 @@ async function processHtmlData(
 		"valProdSoFar",
 		"rankCpSoFar",
 		"valCpSoFar",
+		"valBounty",
+		"totalPlayers",
 	];
 	const jsonData = extractReactData(html);
 	if (jsonData) mergeFields(merged, jsonData, reactFields);
@@ -629,4 +641,59 @@ async function fetchAllEndpoints(serverOrigin, api, storageKey, options = {}) {
 		await setStatus(false, e.message);
 		return { data: null, status: "fetch_error" };
 	}
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   §6  PERCENTILE-BASED RANK TIERS
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Percentile thresholds (from best to worst). `maxPct` is the upper bound of
+ * the tier as a fraction of `totalPlayers`. Anything beyond the last entry
+ * falls into Iron.
+ */
+const RANK_TIERS = [
+	{ name: "immortal", maxPct: 0.003, color: "#a50512" },
+	{ name: "ascended", maxPct: 0.01, color: "#e668a5" },
+	{ name: "diamond", maxPct: 0.03, color: "hsl(250, 71%, 66%)" },
+	{ name: "emerald", maxPct: 0.08, color: "#13b958" },
+	{ name: "platinum", maxPct: 0.15, color: "#7ac3e0" },
+	{ name: "gold", maxPct: 0.25, color: "#ffb020" },
+	{ name: "silver", maxPct: 0.45, color: "#acacac" },
+	{ name: "bronze", maxPct: 0.75, color: "#cd7f32" },
+	{ name: "iron", maxPct: 1.0, color: "#ffffff" },
+];
+
+/**
+ * Compute the rank tier for a given absolute rank and total player pool.
+ *
+ * Special cases:
+ *   - rank <= 10  → isTop10=true (shimmer effect applied in UI)
+ *   - immortal    → isImmortal=true (red aura applied in UI)
+ *   - rank null / totalPlayers null → returns a neutral fallback
+ *
+ * @param {number} rank
+ * @param {number} totalPlayers
+ * @returns {{color: string, tier: string, isTop10: boolean, isImmortal: boolean}}
+ */
+function getRankTier(rank, totalPlayers) {
+	if (rank == null || !totalPlayers || totalPlayers <= 0) {
+		return { color: "#dddddd", tier: "unknown", isTop10: false, isImmortal: false };
+	}
+
+	const isTop10 = rank <= 10;
+	const pct = rank / totalPlayers;
+
+	for (const tier of RANK_TIERS) {
+		if (pct <= tier.maxPct) {
+			return {
+				color: tier.color,
+				tier: tier.name,
+				isTop10,
+				isImmortal: tier.name === "immortal",
+			};
+		}
+	}
+
+	return { color: "#ffffff", tier: "iron", isTop10, isImmortal: false };
 }

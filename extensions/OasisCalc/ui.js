@@ -2,10 +2,6 @@
  * ui.js — Panel creation, village dropdown, unit grid, and event handlers
  */
 
-// ==========================================
-// 3. UI GENERATION & VILLAGE SELECTOR
-// ==========================================
-
 function getVillages() {
   const villages = [];
   try {
@@ -76,23 +72,19 @@ function updateCoverageDisplay() {
   const label = document.getElementById("_vpcov-label");
   const meter = document.getElementById("_vpcov-meter");
   if (!fill || !label) return;
-  const centerVal = document
-    .getElementById("_vpcoords")
-    ?.value.split("|")
-    .map(Number);
-  if (!centerVal || centerVal.length < 2) {
+  const rawCoords = document.getElementById("_vpcoords")?.value || "";
+  if (!rawCoords.includes("|")) {
     fill.style.width = "0%";
     label.textContent = "Set coords first";
     return;
   }
-  const cX = centerVal[0] || 0;
-  const cY = centerVal[1] || 0;
+  const { cx, cy } = getCoords();
   const radius = parseInt(document.getElementById("_vpradius")?.value) || 20;
   const mode = document.getElementById("_vpmode")?.value || "GRID";
 
   if (mode === "DB") {
-    const scanned = countSessionOasesInRadius(cX, cY, radius);
-    const known = countKnownOasesInRadius(cX, cY, radius);
+    const scanned = countSessionOasesInRadius(cx, cy, radius);
+    const known = countKnownOasesInRadius(cx, cy, radius);
     const updPct = known === 0 ? 0 : Math.round((scanned / known) * 100);
     fill.style.width = updPct + "%";
     if (known === 0) {
@@ -107,7 +99,7 @@ function updateCoverageDisplay() {
             : "Pan the map to update more oases";
     }
   } else {
-    const tilesScanned = countScannedTilesInRadius(cX, cY, radius);
+    const tilesScanned = countScannedTilesInRadius(cx, cy, radius);
     const tilesTotal = countTotalTilesInRadius(radius);
     const tilePct =
       tilesTotal === 0 ? 0 : Math.round((tilesScanned / tilesTotal) * 100);
@@ -552,6 +544,7 @@ function createUI() {
 
   loadSettings();
   loadDatabase();
+  loadScanData();
   updateCoverageDisplay();
   syncHeroStats();
 }

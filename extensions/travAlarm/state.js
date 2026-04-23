@@ -75,10 +75,10 @@ const generateServerTag = () => {
 const serverTag = generateServerTag();
 
 const DEFAULT_SHORTCUTS = [
-  { label: "10m", minutes: 10, isRecurring: true },
-  { label: "15m", minutes: 15, isRecurring: true },
-  { label: "20m", minutes: 20, isRecurring: true },
-  { label: "30m", minutes: 30, isRecurring: true },
+  { label: "10m", minutes: 10 },
+  { label: "15m", minutes: 15 },
+  { label: "20m", minutes: 20 },
+  { label: "30m", minutes: 30 },
 ];
 
 const cleanText = (str) => str.replace(/\s+/g, " ").trim();

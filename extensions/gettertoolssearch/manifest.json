@@ -2,15 +2,12 @@
 	"manifest_version": 3,
 	"name": "Getter Tools Search",
 	"version": "1.0",
-	"description": "Automates adding GetterTools.com results to Travian farm lists.",
+	"description": "Filters GetterTools.com results and opens villages on the Travian map.",
 	"permissions": ["tabs", "storage", "scripting"],
 
 	"host_permissions": [
 		"*://*.gettertools.com/*",
-		"*://*.getter-tools.de/*",
-		"*://*.travian.com/*",
-		"*://*.travian.net/*",
-		"*://*.travian.org/*"
+		"*://*.getter-tools.de/*"
 	],
 	"background": {
 		"service_worker": "background.js"
@@ -19,15 +16,6 @@
 		{
 			"matches": ["*://*.gettertools.com/*", "*://*.getter-tools.de/*"],
 			"js": ["gettertools_content.js"]
-		},
-		{
-			"matches": [
-				"*://*.travian.com/karte.php*",
-				"*://*.travian.net/karte.php*",
-				"*://*.travian.org/karte.php*"
-			],
-			"js": ["travian_content.js"],
-			"run_at": "document_start"
 		}
 	]
 }

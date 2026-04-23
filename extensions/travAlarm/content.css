@@ -686,6 +686,22 @@
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.6);
   max-height: 220px;
   overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a42 transparent;
+}
+.tw-panel::-webkit-scrollbar {
+  width: 6px;
+}
+.tw-panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+.tw-panel::-webkit-scrollbar-thumb {
+  background: #3a3a42;
+  border-radius: 4px;
+}
+.tw-panel::-webkit-scrollbar-thumb:hover {
+  background: #4a4a52;
 }
 .tw-panel.is-open {
   display: block;
@@ -766,6 +782,52 @@
   fill: currentColor;
   margin-right: 6px;
   flex-shrink: 0;
+}
+
+/* Per-category sound toggle rows */
+.audio-cat-row {
+  justify-content: space-between;
+  gap: 12px;
+}
+.audio-cat-label {
+  flex: 1;
+  color: var(--tw-text);
+  font-weight: 500;
+}
+.audio-cat-row.is-off .audio-cat-label {
+  color: var(--tw-text-dim);
+  opacity: 0.6;
+}
+.tw-toggle {
+  position: relative;
+  display: inline-block;
+  width: 30px;
+  height: 16px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.tw-toggle-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #3a3a42;
+  transition: background 0.15s ease;
+}
+.tw-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f0f0f2;
+  transition: transform 0.15s ease;
+}
+.tw-toggle.is-on .tw-toggle-track {
+  background: var(--tw-accent);
+}
+.tw-toggle.is-on .tw-toggle-thumb {
+  transform: translateX(14px);
 }
 
 /* Volume slider row */

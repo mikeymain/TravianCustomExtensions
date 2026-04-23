@@ -19,13 +19,14 @@ style.textContent = `
 
 // --- 2. CALCULATION LOGIC ---
 function calculateVillageSums() {
-  const url = window.location.href;
-
   // --- SAFETY GUARD ---
-  // Only run on resources or production tabs — allowlist approach prevents
-  // summing wrong columns on Overview, Attacks, Troops, Merchants, etc.
-  const isProduction = url.includes("production");
-  if (!url.includes("resources") && !isProduction) return;
+  // Only run on resources or production tabs — match the final path segment so
+  // sibling tabs like /statistics/resources/warehouse (which is NOT the
+  // resources summary) don't slip through a substring check.
+  const lastSeg = (window.location.pathname.split("/").filter(Boolean).pop() || "").toLowerCase();
+  const isProduction = lastSeg === "production";
+  const isResources = lastSeg === "resources";
+  if (!isResources && !isProduction) return;
 
   // Select all rows
   const rows = document.querySelectorAll("tr");

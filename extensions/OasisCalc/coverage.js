@@ -26,33 +26,6 @@ function _markCovered(tileX, tileY) {
   _debounceSaveCoverage();
 }
 
-// Return coverage stats for the given circle
-function _getCoverageStats(cx, cy, radius) {
-  let total = 0;
-  let seen = 0;
-  for (let x = cx - radius; x <= cx + radius; x += _BASE_SX) {
-    for (let y = cy - radius; y <= cy + radius; y += _BASE_SY) {
-      let dx = Math.abs(x - cx);
-      let dy = Math.abs(y - cy);
-      if (dx > MAP_SIZE / 2) dx = MAP_SIZE - dx;
-      if (dy > MAP_SIZE / 2) dy = MAP_SIZE - dy;
-      if (Math.sqrt(dx * dx + dy * dy) > radius + Math.max(_BASE_SX, _BASE_SY))
-        continue;
-      total++;
-      const wx = wrapCoord(x);
-      const wy = wrapCoord(y);
-      const key = `${Math.round(wx / _BASE_SX) * _BASE_SX}|${Math.round(wy / _BASE_SY) * _BASE_SY}`;
-      if (_covGrid.has(key)) seen++;
-    }
-  }
-  const pct = total === 0 ? 100 : Math.round((seen / total) * 100);
-  return { seen, total, pct };
-}
-
-function _getCoveragePct(cx, cy, radius) {
-  return _getCoverageStats(cx, cy, radius).pct;
-}
-
 function _saveCoverage() {
   const obj = {};
   obj[COVERAGE_KEY] = Array.from(_covGrid.entries());

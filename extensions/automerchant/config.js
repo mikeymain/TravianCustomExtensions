@@ -21,7 +21,7 @@ NPC.CONFIG = {
 	INPUT_DELAYS: {
 		RATIO: { MIN: 50, MAX: 350 }, // NPC ratio distribution (fast, same dialog)
 		MARKET: { MIN: 500, MAX: 900 }, // Market send form (slower, external transfer)
-		HERO: { MIN: 500, MAX: 950 }, // Hero inventory fill (fixed 500ms between inputs)
+		HERO: { MIN: 350, MAX: 500 }, // Hero inventory fill
 	},
 };
 
@@ -55,6 +55,23 @@ const _TEUTONS = {
 		{ name: "Catapult", unit: "u18", cost: [900, 1200, 600, 60] },
 		{ name: "Chief", unit: "u19", cost: [35500, 26600, 25000, 27200] },
 		{ name: "Settler", unit: "u20", cost: [5800, 4400, 4600, 5200] },
+	],
+};
+
+const _GAULS = {
+	id: 3,
+	name: "Gauls",
+	troops: [
+		{ name: "Phalanx", unit: "u21", cost: [100, 130, 55, 30] },
+		{ name: "Swordsman", unit: "u22", cost: [140, 150, 185, 60] },
+		{ name: "Pathfinder", unit: "u23", cost: [170, 150, 20, 40] },
+		{ name: "Theutates Thunder", unit: "u24", cost: [350, 450, 230, 60] },
+		{ name: "Druidrider", unit: "u25", cost: [360, 330, 280, 120] },
+		{ name: "Haeduan", unit: "u26", cost: [500, 620, 675, 170] },
+		{ name: "Battering Ram", unit: "u27", cost: [950, 555, 330, 75] },
+		{ name: "Trebuchet", unit: "u28", cost: [960, 1450, 630, 90] },
+		{ name: "Chieftain", unit: "u29", cost: [30750, 45400, 31000, 37500] },
+		{ name: "Settler", unit: "u30", cost: [4400, 5600, 4200, 3900] },
 	],
 };
 
@@ -129,22 +146,7 @@ NPC._TROOP_DATA_CLASSIC = {
 		],
 	},
 	teutons: _TEUTONS,
-	gauls: {
-		id: 3,
-		name: "Gauls",
-		troops: [
-			{ name: "Phalanx", unit: "u21", cost: [100, 130, 55, 30] },
-			{ name: "Swordsman", unit: "u22", cost: [140, 150, 185, 60] },
-			{ name: "Pathfinder", unit: "u23", cost: [170, 150, 20, 40] },
-			{ name: "Theutates Thunder", unit: "u24", cost: [350, 450, 230, 60] },
-			{ name: "Druidrider", unit: "u25", cost: [360, 330, 280, 120] },
-			{ name: "Haeduan", unit: "u26", cost: [500, 620, 675, 170] },
-			{ name: "Battering Ram", unit: "u27", cost: [950, 555, 330, 75] },
-			{ name: "Trebuchet", unit: "u28", cost: [960, 1450, 630, 90] },
-			{ name: "Chieftain", unit: "u29", cost: [30750, 45400, 31000, 37500] },
-			{ name: "Settler", unit: "u30", cost: [4400, 5600, 4200, 3900] },
-		],
-	},
+	gauls: _GAULS,
 };
 
 // ---- Rebalanced 6-tribe server data (Community Week / Legends) ----
@@ -167,22 +169,7 @@ NPC._TROOP_DATA_REBALANCED = {
 		],
 	},
 	teutons: _TEUTONS,
-	gauls: {
-		id: 3,
-		name: "Gauls",
-		troops: [
-			{ name: "Phalanx", unit: "u21", cost: [100, 130, 55, 30] },
-			{ name: "Swordsman", unit: "u22", cost: [140, 150, 185, 60] },
-			{ name: "Pathfinder", unit: "u23", cost: [170, 150, 20, 40] },
-			{ name: "Theutates Thunder", unit: "u24", cost: [320, 415, 210, 55] },
-			{ name: "Druidrider", unit: "u25", cost: [360, 330, 280, 120] },
-			{ name: "Haeduan", unit: "u26", cost: [485, 600, 650, 165] },
-			{ name: "Battering Ram", unit: "u27", cost: [950, 555, 330, 75] },
-			{ name: "Trebuchet", unit: "u28", cost: [960, 1450, 630, 90] },
-			{ name: "Chieftain", unit: "u29", cost: [30750, 45400, 31000, 37500] },
-			{ name: "Settler", unit: "u30", cost: [4400, 5600, 4200, 3900] },
-		],
-	},
+	gauls: _GAULS,
 	egyptians: _EGYPTIANS,
 	huns: _HUNS,
 	spartans: _SPARTANS,
@@ -192,29 +179,37 @@ NPC._TROOP_DATA_REBALANCED = {
 
 /**
  * Detect whether this server has 6 tribes (rebalanced) or 3 tribes (classic).
- * Checks for Egyptian/Hun/Spartan unit classes or tribe registration options.
+ * Reads validTribes from the page's React hydration viewData payload.
  */
 NPC.detectServerType = function () {
-	// Check for any Egyptian/Hun/Spartan unit on the page
-	const newTribeUnits = document.querySelector(
-		'[class*=" u5"], [class*=" u6"], [class*=" u7"], [class*=" u8"]',
-	);
-	if (newTribeUnits) return "rebalanced";
-
-	// Check tribe registration options (during account creation)
-	const tribeOptions = document.querySelectorAll(
-		'[class*="tribeSmall6"], [class*="tribeSmall7"], [class*="tribeSmall8"]',
-	);
-	if (tribeOptions.length > 0) return "rebalanced";
-
-	// Check inline scripts for tribe IDs > 5
-	const scripts = document.querySelectorAll("script:not([src])");
-	for (const s of scripts) {
-		if (/["']?tribe["']?\s*[:=]\s*[678]/.test(s.textContent))
-			return "rebalanced";
+	for (const script of document.querySelectorAll("script:not([src])")) {
+		const text = script.textContent;
+		const marker = "viewData:";
+		const idx = text.indexOf(marker);
+		if (idx === -1) continue;
+		let cursor = idx + marker.length;
+		while (cursor < text.length && text[cursor] !== "{") cursor++;
+		let depth = 0,
+			jsonEnd = -1;
+		for (let i = cursor; i < text.length; i++) {
+			if (text[i] === "{") depth++;
+			else if (text[i] === "}") depth--;
+			if (depth === 0) {
+				jsonEnd = i + 1;
+				break;
+			}
+		}
+		if (jsonEnd === -1) continue;
+		try {
+			const vd = JSON.parse(text.substring(cursor, jsonEnd));
+			const tribes = vd?.bootstrapData?.buildings?.[0]?.validTribes;
+			if (tribes) {
+				return Math.max(...tribes) > 3 ? "rebalanced" : "classic";
+			}
+		} catch {
+			continue;
+		}
 	}
-
-	// Default: classic
 	return "classic";
 };
 
