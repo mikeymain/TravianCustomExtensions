@@ -139,7 +139,7 @@ function saveCollapsed(set) {
 }
 
 const LIST_KIND_ORDER = [
-	'distance', 'oasis',
+	'oasis', 'distance',
 	'scout', 'wall', 'defended', 'failedScout', 'cranny', 'bigHit',
 ];
 function listOrder(a, b) {
