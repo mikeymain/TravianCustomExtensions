@@ -22,6 +22,8 @@
 		getBytesInUse, getQuotaBytes,
 	} from './storage.js';
 	import { UNITS, wallMultiplier, unitCostSum, unitSpeed } from './troop-data.js';
+	import { parseCoordInput, parseCoordBatch } from './parsers.js';
+	import { torusDelta, distance, bucketFor, routeTarget } from './distance.js';
 
 	const out = document.getElementById('out');
 	let passed = 0, failed = 0;
@@ -88,6 +90,51 @@
 		await mutate(st => { delete st.pendingRaids; });
 		const s4 = await loadState();
 		assert('missing section healed on load', !!s4.pendingRaids);
+
+		// --- Phase 3: parsers ---
+		const M = 200;
+		const eq = (a, b) => a && b && a.x === b.x && a.y === b.y;
+		assert('paren coords',    eq(parseCoordInput('(12|-34)', M),     { x: 12, y: -34 }));
+		assert('bare coords',     eq(parseCoordInput('12|-34', M),       { x: 12, y: -34 }));
+		assert('comma coords',    eq(parseCoordInput('12,-34', M),       { x: 12, y: -34 }));
+		assert('karte x=y= url',  eq(parseCoordInput('https://ts1.x1.international.travian.com/karte.php?x=80&y=184', M), { x: 80, y: 184 }));
+		assert('pos details url', eq(parseCoordInput('/position_details.php?x=-12&y=5', M), { x: -12, y: 5 }));
+		assert('unparseable',     parseCoordInput('hello world', M) === null);
+
+		// Tile-ID roundtrip: for mapSize=200, coord (0,0) → id = 200*401 + 201 = 80401
+		const tileUrl = `/karte.php?d=80401`;
+		assert('tile-id decode (0,0)', eq(parseCoordInput(tileUrl, 200), { x: 0, y: 0 }));
+
+		const batch = parseCoordBatch('(1|1)\n\n(2|2)\ngarbage\n3|3', M);
+		assert('batch parses 3 good', batch.coords.length === 3);
+		assert('batch counts 1 skip', batch.skipped === 1);
+
+		// --- Phase 3: distance ---
+		assert('same-point distance=0', distance({x:5,y:5},{x:5,y:5},M) === 0);
+		assert('orthogonal dist',       Math.abs(distance({x:0,y:0},{x:3,y:4},M) - 5) < 1e-9);
+		// Torus wrap: on mapSize=200, distance from x=-200 to x=200 is 1 (wraps)
+		assert('torus wrap x',          Math.abs(distance({x:-200,y:0},{x:200,y:0},M) - 1) < 1e-9);
+
+		const buckets = [
+			{ id: 'b1', min: 0,  max: 5  },
+			{ id: 'b2', min: 5,  max: 10 },
+			{ id: 'b3', min: 10, max: Infinity },
+		];
+		assert('bucketFor 3', bucketFor(3, buckets).id === 'b1');
+		assert('bucketFor 5', bucketFor(5, buckets).id === 'b2');
+		assert('bucketFor 99', bucketFor(99, buckets).id === 'b3');
+
+		const villages = {
+			v1: makeVillage({ id: 'v1', name: 'von', x: 0, y: 0 }),
+			v2: makeVillage({ id: 'v2', name: 'donna', x: 10, y: 10 }),
+		};
+		const route = routeTarget({ x: 3, y: 4 }, villages, M);
+		assert('route: v1 in bucket 0-5',  route.v1.bucketId === 'b-0-5');
+		assert('route: v2 farther',        route.v2.bucketId !== 'b-0-5');
+
+		const scouter = makeVillage({ id: 'vs', name: 'scout', x: 0, y: 0, isScouter: true });
+		const route2 = routeTarget({ x: 99, y: 99 }, { vs: scouter }, M);
+		assert('scouter ignores range',    route2.vs.bucketId === '__scouter__');
 
 		const summary = document.createElement('div');
 		summary.style.fontWeight = 'bold';
