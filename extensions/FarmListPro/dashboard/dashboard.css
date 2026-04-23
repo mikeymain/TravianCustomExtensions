@@ -201,20 +201,24 @@ button.primary:hover {
 .village-group { padding: 0; cursor: default; }
 .village-group:hover { background: transparent; }
 .village-header {
-	padding: 4px 0px 0px;
-	font-weight: 600;
-	color: var(--text-secondary);
-	font-size: 12px;
+	padding: 10px 16px 6px;
+	margin-top: 4px;
+	font-weight: 700;
+	color: var(--accent-amber);
+	font-size: 13px;
 	text-transform: uppercase;
-	letter-spacing: 0.03em;
+	letter-spacing: 0.08em;
 	cursor: pointer;
 	display: flex;
 	align-items: center;
-	gap: 3px;
+	gap: 6px;
 	user-select: none;
 	transition: color 0.15s;
+	border-top: 1px solid var(--border-subtle);
+	text-shadow: 0 0 10px rgba(245, 166, 35, 0.2);
 }
-.village-header:hover { color: var(--text-primary); }
+.village-group:first-of-type .village-header { border-top: none; }
+.village-header:hover { color: var(--accent-hover); }
 .village-header .caret {
 	display: inline-block;
 	transition: transform 0.15s;
