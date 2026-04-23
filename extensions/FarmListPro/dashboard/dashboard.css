@@ -265,6 +265,59 @@ button.primary:hover {
 }
 .add-village:hover { color: var(--accent-emerald); background: transparent !important; }
 
+/* Checkboxes in sidebar rows */
+#sidebar li .list-checkbox {
+	width: 14px;
+	height: 14px;
+	margin: 0;
+	accent-color: var(--accent-amber);
+	cursor: pointer;
+	flex-shrink: 0;
+	opacity: 0;
+	transition: opacity 0.15s;
+}
+#sidebar li:hover .list-checkbox,
+#sidebar li .list-checkbox:checked,
+#sidebar li.multi-selected .list-checkbox {
+	opacity: 1;
+}
+#sidebar li.multi-selected {
+	background: rgba(52, 211, 153, 0.08);
+}
+#sidebar li.multi-selected > span:first-of-type {
+	color: var(--accent-emerald);
+}
+#sidebar li.rampage-off > span:first-of-type {
+	opacity: 0.55;
+	font-style: italic;
+}
+
+/* Bulk-action floating bar */
+.bulk-bar {
+	position: fixed;
+	bottom: 16px;
+	left: 50%;
+	transform: translateX(-50%);
+	background: var(--bg-raised);
+	border: 1px solid var(--border-visible);
+	border-radius: 10px;
+	padding: 10px 14px;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+	z-index: 500;
+	font-size: 12px;
+}
+.bulk-bar .bulk-count {
+	color: var(--accent-emerald);
+	font-weight: 600;
+	padding-right: 4px;
+	border-right: 1px solid var(--border-subtle);
+	margin-right: 2px;
+}
+.bulk-bar button { padding: 4px 10px; font-size: 11px; }
+
 /* =========================================================================
    CONTENT / LIST VIEW
    ========================================================================= */

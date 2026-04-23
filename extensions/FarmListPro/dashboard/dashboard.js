@@ -4,6 +4,7 @@ import { routeTarget, distance } from '../lib/distance.js';
 import { renderSidebar } from './sidebar.js';
 import { renderList, renderPlaceholder } from './lists-view.js';
 import { openAddTargetModal } from './add-target.js';
+import { renderBulkBar } from './bulk-actions.js';
 
 const app = {
 	state: null,
@@ -40,7 +41,9 @@ async function refresh() {
 		onSelectList: selectList,
 		onAddVillage: addVillageFlow,
 		onAutoDiscover: autoDiscoverVillages,
+		onMultiSelectChange: () => renderBulkBar(app, { onChange: refresh }),
 	});
+	renderBulkBar(app, { onChange: refresh });
 	renderContent();
 }
 
@@ -50,7 +53,9 @@ function selectList(id) {
 		onSelectList: selectList,
 		onAddVillage: addVillageFlow,
 		onAutoDiscover: autoDiscoverVillages,
+		onMultiSelectChange: () => renderBulkBar(app, { onChange: refresh }),
 	});
+	renderBulkBar(app, { onChange: refresh });
 	renderContent();
 }
 

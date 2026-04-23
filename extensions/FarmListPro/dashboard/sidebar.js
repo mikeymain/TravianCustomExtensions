@@ -1,4 +1,5 @@
-export function renderSidebar(app, { onSelectList, onAddVillage, onAutoDiscover }) {
+export function renderSidebar(app, { onSelectList, onAddVillage, onAutoDiscover, onMultiSelectChange }) {
+	app.multiSelectedIds = app.multiSelectedIds || new Set();
 	const { state, selectedListId } = app;
 	const globalUl = document.getElementById('global-lists');
 	const villagesUl = document.getElementById('village-tree');
@@ -7,7 +8,7 @@ export function renderSidebar(app, { onSelectList, onAddVillage, onAutoDiscover 
 
 	// Global lists (BP only, for now)
 	for (const list of Object.values(state.lists).filter(l => l.scope === 'global')) {
-		globalUl.appendChild(listRow(list, state, selectedListId, onSelectList));
+		globalUl.appendChild(listRow(list, state, selectedListId, onSelectList, app, onMultiSelectChange));
 	}
 
 	// Per-village groups
@@ -42,7 +43,7 @@ export function renderSidebar(app, { onSelectList, onAddVillage, onAutoDiscover 
 			.filter(l => l.villageId === village.id)
 			.sort(listOrder);
 		for (const list of lists) {
-			inner.appendChild(listRow(list, state, selectedListId, onSelectList));
+			inner.appendChild(listRow(list, state, selectedListId, onSelectList, app, onMultiSelectChange));
 		}
 		wrap.appendChild(inner);
 		villagesUl.appendChild(wrap);
@@ -64,15 +65,36 @@ export function renderSidebar(app, { onSelectList, onAddVillage, onAutoDiscover 
 	villagesUl.appendChild(addBtn);
 }
 
-function listRow(list, state, selectedListId, onSelectList) {
+function listRow(list, state, selectedListId, onSelectList, app, onMultiSelectChange) {
 	const li = document.createElement('li');
 	li.className = 'list-row';
 	if (list.id === selectedListId) li.classList.add('active');
+	if (app?.multiSelectedIds?.has(list.id)) li.classList.add('multi-selected');
+
+	const checkbox = document.createElement('input');
+	checkbox.type = 'checkbox';
+	checkbox.className = 'list-checkbox';
+	checkbox.checked = !!app?.multiSelectedIds?.has(list.id);
+	checkbox.addEventListener('click', e => {
+		e.stopPropagation();
+		if (checkbox.checked) app.multiSelectedIds.add(list.id);
+		else app.multiSelectedIds.delete(list.id);
+		li.classList.toggle('multi-selected', checkbox.checked);
+		onMultiSelectChange?.();
+	});
+
 	const name = document.createElement('span');
 	name.textContent = list.name;
 	const count = document.createElement('span');
 	count.className = 'list-count';
 	count.textContent = list.targetIds.length;
+
+	// Dim if rampage-disabled (for at-a-glance state)
+	if (!list.rampageEnabled && (list.kind === 'distance' || list.kind === 'oasis')) {
+		li.classList.add('rampage-off');
+	}
+
+	li.appendChild(checkbox);
 	li.appendChild(name);
 	li.appendChild(count);
 	li.addEventListener('click', () => onSelectList(list.id));
