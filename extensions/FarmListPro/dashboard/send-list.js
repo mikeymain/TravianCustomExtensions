@@ -52,7 +52,9 @@ export async function sendList(app, list) {
 			villageId: village.id,
 		};
 	}
-	await chrome.storage.session.set(stash);
+	try { await chrome.storage.session.set(stash); } catch (e) { console.warn('session set failed', e); }
+	// Mirror into local storage as a fallback path for content scripts
+	await chrome.storage.local.set(stash);
 
 	// Open tabs with 1s stagger
 	const staggerMs = state.settings.staggerDelayMs || 1000;

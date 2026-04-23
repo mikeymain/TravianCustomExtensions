@@ -13,6 +13,14 @@ chrome.runtime.onInstalled.addListener(() => {
 	console.log('[FarmListPro] installed');
 });
 
+// Allow content scripts to read session storage (needed for the rally-point
+// troop-fill stash). Default is TRUSTED_CONTEXTS only → content scripts can't read.
+try {
+	chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' });
+} catch (e) {
+	console.warn('[FarmListPro] could not set session access level:', e);
+}
+
 // Injected into a live Travian tab. Reads the sidebar village list from the DOM
 // the same way OasisCalc does. Must be a self-contained function (serialized across).
 function readSidebarVillagesFromDOM() {

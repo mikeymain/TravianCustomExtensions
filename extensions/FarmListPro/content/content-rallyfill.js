@@ -8,37 +8,52 @@
 	const x = params.get('x'), y = params.get('y');
 	if (!x || !y) return;
 
-	// Retrieve the raid instruction for this target
 	const key = `flp_pending_${x}|${y}`;
-	const stash = await chrome.storage.session.get(key);
-	const instr = stash[key];
+	console.log('[FLP rallyfill] looking up', key);
+
+	// Read from session storage (requires TRUSTED_AND_UNTRUSTED access level set in background)
+	let instr = null;
+	try {
+		const stash = await chrome.storage.session.get(key);
+		instr = stash[key];
+	} catch (e) {
+		console.warn('[FLP rallyfill] session read failed, falling back to local:', e);
+	}
+
+	// Fallback: dashboard may mirror the stash into local storage
+	if (!instr) {
+		const local = await chrome.storage.local.get(key);
+		instr = local[key];
+	}
+
+	console.log('[FLP rallyfill] instr:', instr);
 	if (!instr) return;
 
-	// Mark this entry consumed so reload doesn't re-fire
-	chrome.storage.session.remove(key);
+	// Consume
+	try { await chrome.storage.session.remove(key); } catch {}
+	await chrome.storage.local.remove(key);
 
 	// Give Travian's scripts a tick to settle
-	await new Promise(r => setTimeout(r, 150));
+	await new Promise(r => setTimeout(r, 200));
 
-	// Fill the troop count input for the templated unit(s). Supports single-unit
-	// and multi-unit (oasis rainbow) templates.
-	const units = Array.isArray(instr.units) ? instr.units : [{ unitType: instr.unitType, count: instr.count }];
-	for (const { unitType, count, tIndex } of units) {
-		// Prefer explicit tIndex; otherwise look it up via the UNIT_T_INDEX table baked into the instruction
+	const units = Array.isArray(instr.units) ? instr.units : [{ unitType: instr.unitType, count: instr.count, tIndex: instr.tIndex }];
+	let filled = 0;
+	for (const { count, tIndex } of units) {
 		if (!tIndex || !count) continue;
 		const input = document.querySelector(`input[name="troop[t${tIndex}]"]`);
-		if (!input) continue;
-		if (input.disabled) continue; // tribe doesn't have this unit or none available in village
+		if (!input) { console.log('[FLP rallyfill] no input for t' + tIndex); continue; }
+		if (input.disabled) { console.log('[FLP rallyfill] input t' + tIndex + ' disabled'); continue; }
 		input.value = String(count);
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 		input.dispatchEvent(new Event('change', { bubbles: true }));
+		filled++;
 	}
+	console.log('[FLP rallyfill] filled ' + filled + ' inputs');
 
-	// Record the sentAt on our side via message back to service worker
 	chrome.runtime.sendMessage({
 		type: 'flp:raidArmed',
 		targetId: `${x}|${y}`,
 		raidId: instr.raidId,
 		sentAt: Date.now(),
-	});
+	}).catch(() => {});
 })();
