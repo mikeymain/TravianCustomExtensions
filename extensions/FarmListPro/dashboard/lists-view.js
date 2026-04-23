@@ -98,7 +98,8 @@ export function renderList(root, app, { onChange }) {
 	table.innerHTML = `
 		<thead>
 			<tr>
-				<th>Target</th>
+				<th>Name</th>
+				<th>Coords</th>
 				<th>Type</th>
 				<th>Dist</th>
 				<th>Pop</th>
@@ -121,8 +122,10 @@ export function renderList(root, app, { onChange }) {
 		const distCell = village ? distance(village, t, mapSize).toFixed(1) : '—';
 		const tagHtml = (t.tags || []).map(tag => `<span class="tag tag-${tag}">${tag}</span>`).join(' ');
 
+		const displayName = t.name ? escapeHtml(t.name) : `<span class="unknown-name">unknown</span>`;
 		tr.innerHTML = `
-			<td><a href="/karte.php?x=${t.x}&y=${t.y}" target="_blank">(${t.x}|${t.y})</a>${t.name ? ' ' + escapeHtml(t.name) : ''}</td>
+			<td><a class="name-link" href="#" target="_blank">${displayName}</a></td>
+			<td><a class="coord-link" href="#" target="_blank">(${t.x}|${t.y})</a></td>
 			<td>${t.type}</td>
 			<td>${distCell}</td>
 			<td>${t.population ?? '—'}</td>
@@ -132,9 +135,9 @@ export function renderList(root, app, { onChange }) {
 			<td>—</td>
 			<td><button class="remove-btn" data-tid="${t.id}" title="Remove from this list">×</button></td>
 		`;
-		// Open map link on user's game origin
-		const link = tr.querySelector('a');
-		link.href = inferGameOrigin() + `/karte.php?x=${t.x}&y=${t.y}`;
+		const mapUrl = inferGameOrigin() + `/karte.php?x=${t.x}&y=${t.y}`;
+		tr.querySelector('.name-link').href = mapUrl;
+		tr.querySelector('.coord-link').href = mapUrl;
 		tr.querySelector('.remove-btn').addEventListener('click', async () => {
 			await mutate(st => {
 				const l = st.lists[list.id];

@@ -352,6 +352,10 @@ button.primary:hover {
 .targets-table tr:hover td { background: var(--bg-hover); }
 .targets-table a { color: var(--accent-amber); text-decoration: none; font-weight: 500; }
 .targets-table a:hover { text-decoration: underline; }
+.targets-table .name-link { color: var(--text-primary); font-weight: 600; }
+.targets-table .name-link:hover { color: var(--accent-amber); }
+.targets-table .coord-link { color: var(--text-secondary); font-family: "SF Mono", Consolas, monospace; font-size: 11px; font-weight: 400; }
+.targets-table .unknown-name { color: var(--text-tertiary); font-weight: 400; font-style: italic; }
 
 .remove-btn {
 	padding: 2px 8px;
