@@ -162,10 +162,8 @@ export function seedVillageLists(state, village) {
 	}
 	const specialKinds = [
 		['oasis',       'Oasis'],
-		['scout',       'Scout'],
 		['wall',        'Wall'],
 		['defended',    'Defended'],
-		['failedScout', 'Failed scout'],
 		['cranny',      'Cranny'],
 		['bigHit',      'Big hit'],
 	];
@@ -175,18 +173,43 @@ export function seedVillageLists(state, village) {
 	}
 }
 
-export function ensureGlobalBpList(state) {
-	const existing = Object.values(state.lists).find(l => l.scope === 'global' && l.kind === 'beginnersProtection');
+function ensureGlobalList(state, kind, name) {
+	const existing = Object.values(state.lists).find(l => l.scope === 'global' && l.kind === kind);
 	if (existing) return existing;
-	const l = makeList({
-		villageId: null,
-		scope: 'global',
-		kind: 'beginnersProtection',
-		name: "Beginner's protection",
-	});
+	const l = makeList({ villageId: null, scope: 'global', kind, name });
 	l.rampageEnabled = false;
 	state.lists[l.id] = l;
 	return l;
+}
+
+export function ensureGlobalBpList(state) {
+	return ensureGlobalList(state, 'beginnersProtection', "Beginner's protection");
+}
+
+export function ensureGlobalLists(state) {
+	ensureGlobalBpList(state);
+	ensureGlobalList(state, 'scout', 'Scout');
+	ensureGlobalList(state, 'failedScout', 'Failed scout');
+}
+
+// Migrate existing per-village scout / failedScout lists into the new global ones.
+// Preserves targetIds by merging into the global list; removes the village-scoped lists.
+export function migrateScoutListsToGlobal(state) {
+	const globalScout = ensureGlobalList(state, 'scout', 'Scout');
+	const globalFailed = ensureGlobalList(state, 'failedScout', 'Failed scout');
+	const merge = new Set(globalScout.targetIds);
+	const mergeFailed = new Set(globalFailed.targetIds);
+	for (const [id, l] of Object.entries(state.lists)) {
+		if (l.scope === 'village' && l.kind === 'scout') {
+			for (const tid of l.targetIds) merge.add(tid);
+			delete state.lists[id];
+		} else if (l.scope === 'village' && l.kind === 'failedScout') {
+			for (const tid of l.targetIds) mergeFailed.add(tid);
+			delete state.lists[id];
+		}
+	}
+	globalScout.targetIds = [...merge];
+	globalFailed.targetIds = [...mergeFailed];
 }
 
 export const ROOT_KEY_EXPORT = ROOT_KEY;

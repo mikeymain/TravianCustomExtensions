@@ -1,4 +1,4 @@
-import { loadState, mutate, makeVillage, makeTarget, seedVillageLists, ensureGlobalBpList } from '../lib/storage.js';
+import { loadState, mutate, makeVillage, makeTarget, seedVillageLists, ensureGlobalBpList, ensureGlobalLists, migrateScoutListsToGlobal } from '../lib/storage.js';
 import { parseCoordBatch } from '../lib/parsers.js';
 import { routeTarget, distance } from '../lib/distance.js';
 import { renderSidebar } from './sidebar.js';
@@ -12,11 +12,13 @@ const app = {
 
 async function refresh() {
 	app.state = await loadState();
-	// Ensure global BP list exists
-	if (!Object.values(app.state.lists).some(l => l.scope === 'global' && l.kind === 'beginnersProtection')) {
-		await mutate(st => { ensureGlobalBpList(st); });
-		app.state = await loadState();
-	}
+	// One-shot migration: move any per-village scout/failedScout lists into global,
+	// and ensure all required global lists exist.
+	await mutate(st => {
+		migrateScoutListsToGlobal(st);
+		ensureGlobalLists(st);
+	});
+	app.state = await loadState();
 	renderSidebar(app, {
 		onSelectList: selectList,
 		onAddVillage: addVillageFlow,
@@ -106,21 +108,28 @@ async function addTargetsFlow() {
 			}
 			const t = st.targets[id];
 			const route = routeTarget(t, st.villages, mapSize);
+			const globalScout = Object.values(st.lists).find(l => l.scope === 'global' && l.kind === 'scout');
+			let addedToScout = false;
+
 			for (const [villageId, info] of Object.entries(route)) {
 				const village = st.villages[villageId];
 				if (!village) continue;
-				// Find the matching list for this village
 				let list;
 				if (village.isScouter) {
-					list = Object.values(st.lists).find(l => l.villageId === villageId && l.kind === 'scout');
-				} else if (selected.type === 'oasis') {
+					// Any scouter village in our group means the target is scoutable → global scout list
+					if (globalScout && !globalScout.targetIds.includes(id) && !addedToScout) {
+						globalScout.targetIds.push(id);
+						addedToScout = true;
+					}
+					continue;
+				}
+				if (selected.type === 'oasis') {
 					list = Object.values(st.lists).find(l => l.villageId === villageId && l.kind === 'oasis');
 				} else if (info.bucketId) {
 					list = Object.values(st.lists).find(l => l.villageId === villageId && l.kind === 'distance' && l.bucketId === info.bucketId);
 				}
 				if (list && !list.targetIds.includes(id)) {
 					list.targetIds.push(id);
-					// Sort distance lists by distance to the village
 					if (list.kind === 'distance' || list.kind === 'oasis') {
 						list.targetIds.sort((a, b) => {
 							const ta = st.targets[a], tb = st.targets[b];
