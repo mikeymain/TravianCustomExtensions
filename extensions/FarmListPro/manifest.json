@@ -1,0 +1,35 @@
+{
+	"manifest_version": 3,
+	"name": "FarmList Pro",
+	"version": "0.1.0",
+	"description": "Standalone farm-list manager with history, classifier, and mass-send orchestration.",
+	"permissions": ["storage", "alarms", "tabs", "scripting", "activeTab"],
+	"host_permissions": ["*://*.travian.com/*"],
+	"background": {
+		"service_worker": "background.js",
+		"type": "module"
+	},
+	"action": {
+		"default_title": "Open FarmList Pro",
+		"default_icon": {
+			"128": "icons/icon128.png"
+		}
+	},
+	"icons": {
+		"128": "icons/icon128.png"
+	},
+	"options_page": "options/options.html",
+	"content_scripts": [
+		{
+			"matches": ["*://*.travian.com/build.php*"],
+			"js": ["content/content-rallyfill.js", "content/content-senddetect.js"],
+			"run_at": "document_idle"
+		}
+	],
+	"web_accessible_resources": [
+		{
+			"resources": ["dashboard/dashboard.html"],
+			"matches": ["*://*.travian.com/*"]
+		}
+	]
+}

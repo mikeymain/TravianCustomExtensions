@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<title>FarmList Pro</title>
+	<link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+	<div id="topbar">
+		<span class="brand">FarmList Pro</span>
+		<div class="topbar-actions">
+			<button id="btn-rampage" class="primary">RAMPAGE</button>
+			<button id="btn-add-target">Add target</button>
+			<button id="btn-wall-calc">Wall calc</button>
+			<button id="btn-import">Import</button>
+			<button id="btn-settings">Settings</button>
+		</div>
+	</div>
+	<div id="layout">
+		<aside id="sidebar">
+			<div class="sidebar-section">
+				<div class="sidebar-heading">Global</div>
+				<ul id="global-lists"></ul>
+			</div>
+			<div class="sidebar-section">
+				<div class="sidebar-heading">Villages</div>
+				<ul id="village-tree"></ul>
+			</div>
+		</aside>
+		<main id="content">
+			<div id="placeholder">Select a list from the sidebar, or add your first village.</div>
+		</main>
+	</div>
+	<script type="module" src="dashboard.js"></script>
+</body>
+</html>
