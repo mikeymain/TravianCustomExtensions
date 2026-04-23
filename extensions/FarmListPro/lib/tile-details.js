@@ -3,6 +3,8 @@
 // Service-worker safe — no DOMParser.
 
 const BIDI = /[‎‏‪-‮⁦-⁩]/g;
+// Travian sometimes HTML-encodes the same bidi characters we normally strip.
+const BIDI_ENTITIES = /&#x(200e|200f|202a|202b|202c|202d|202e|2066|2067|2068|2069);/gi;
 
 export async function fetchTileDetails(origin, x, y) {
 	try {
@@ -50,7 +52,8 @@ function stripTags(s) {
 // Regex-based parsing (no DOMParser in service workers).
 function parseTileHtml(html) {
 	if (!html) return null;
-	const cleaned = html.replace(BIDI, '');
+	// Strip both raw bidi chars AND their HTML-entity encoded form
+	const cleaned = html.replace(BIDI, '').replace(BIDI_ENTITIES, '');
 	const text = stripTags(cleaned);
 
 	const out = {
@@ -96,10 +99,19 @@ function parseTileHtml(html) {
 	}
 
 	// If we still don't have a name, pull from the cleaned full text.
-	// Typical shape: "9v5L1A's village (Capital) (20|22)"
+	// Typical shapes:
+	//   "9v5L1A's village (Capital) (20|22)"
+	//   "9v5L1A`s village (Capital)  (20 | 22)"   (backtick variant + extra ws)
+	//   "Unoccupied oasis (20|22)"
 	if (!out.name) {
-		const m = text.match(/([^\s][^(]{0,80}?village[^()]{0,20}?)\s*\(\s*-?\d+\s*\|\s*-?\d+\s*\)/i);
-		if (m) out.name = m[1].trim();
+		const m = text.match(/([^\s][^(]{0,100}?(?:village|oasis)[^()]{0,30}?)\s*\(\s*-?\d+\s*\|\s*-?\d+\s*\)/i);
+		if (m) {
+			// Reject bare "village" / "oasis" with no preceding owner-specific text
+			const candidate = m[1].trim();
+			if (candidate && !/^(village|oasis)$/i.test(candidate)) {
+				out.name = candidate;
+			}
+		}
 	}
 
 	// Owner (player name) — look for "Player" label followed by an anchor
