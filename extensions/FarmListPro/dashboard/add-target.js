@@ -64,13 +64,14 @@ export function openAddTargetModal(state) {
 			preview.textContent = `${coords.length} coords detected` + (skipped ? `, ${skipped} skipped` : '') + (villages ? ` — will route across ${villages} village${villages > 1 ? 's' : ''}` : ' — add a village first to route into lists');
 		};
 
-		// Auto-split pastes: if a paste contains multiple coord matches, rewrite
-		// them as one-per-line. Also handles pastes of URLs that carry x= / y=.
+		// Auto-split pastes: every paste that yields at least one coord/URL gets
+		// rewritten as one-per-line AND a trailing newline so the user can
+		// immediately paste the next target without pressing Enter.
 		ta.addEventListener('paste', e => {
 			const clip = (e.clipboardData || window.clipboardData)?.getData('text');
 			if (!clip) return;
 			const lines = extractLinesFromPaste(clip);
-			if (lines.length <= 1) return; // let the browser handle it normally
+			if (lines.length === 0) return; // nothing parseable — browser default
 			e.preventDefault();
 			const before = ta.value.slice(0, ta.selectionStart);
 			const after = ta.value.slice(ta.selectionEnd);
