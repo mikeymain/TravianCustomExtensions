@@ -136,13 +136,12 @@ button.primary:hover { background: var(--accent-hover); }
 	background: var(--accent) !important;
 	border-left: 3px solid #fff !important;
 	padding-left: 18px !important;
-	color: #14181d !important;
 	font-weight: 700;
 	box-shadow: 0 0 0 1px rgba(0,0,0,0.4) inset;
 }
-#sidebar .village-lists li.list-row.active .list-count {
-	color: #14181d;
-	font-weight: 700;
+#sidebar .village-lists li.list-row.active > span {
+	color: #14181d !important;
+	font-weight: 700 !important;
 }
 #sidebar .village-lists li.list-row.active:hover {
 	background: var(--accent-hover) !important;
@@ -169,7 +168,7 @@ button.primary:hover { background: var(--accent-hover); }
 .village-group { padding: 0; cursor: default; }
 .village-group:hover { background: transparent; }
 .village-header {
-	padding: 8px 16px 4px;
+	padding: 8px 0px 0;
 	font-weight: 600;
 	color: var(--accent);
 	font-size: 12px;
