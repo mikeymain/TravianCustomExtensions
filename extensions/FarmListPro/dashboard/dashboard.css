@@ -266,22 +266,6 @@ button.primary:hover {
 }
 .add-village:hover { color: var(--accent-emerald); background: transparent !important; }
 
-/* Checkboxes in sidebar rows */
-#sidebar li .list-checkbox {
-	width: 14px;
-	height: 14px;
-	margin: 0;
-	accent-color: var(--accent-amber);
-	cursor: pointer;
-	flex-shrink: 0;
-	opacity: 0;
-	transition: opacity 0.15s;
-}
-#sidebar li:hover .list-checkbox,
-#sidebar li .list-checkbox:checked,
-#sidebar li.multi-selected .list-checkbox {
-	opacity: 1;
-}
 #sidebar li.multi-selected {
 	background: rgba(52, 211, 153, 0.08);
 }

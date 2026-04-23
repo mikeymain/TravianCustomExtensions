@@ -14,8 +14,8 @@ export function renderBulkBar(app, { onChange }) {
 	bar.innerHTML = `
 		<span class="bulk-count">${ids.length} list${ids.length > 1 ? 's' : ''} selected</span>
 		<button class="bulk-template">Set template</button>
-		<button class="bulk-enable-rampage">Enable Rampage</button>
-		<button class="bulk-disable-rampage">Disable Rampage</button>
+		<button class="bulk-enable-rampage">Enable</button>
+		<button class="bulk-disable-rampage">Disable</button>
 		<button class="bulk-clear">Clear selection</button>
 	`;
 	document.body.appendChild(bar);

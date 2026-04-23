@@ -78,23 +78,11 @@ function listRow(list, state, selectedListId, onSelectList, app, onMultiSelectCh
 	if (list.id === selectedListId) li.classList.add('active');
 	if (app?.multiSelectedIds?.has(list.id)) li.classList.add('multi-selected');
 
-	const checkbox = document.createElement('input');
-	checkbox.type = 'checkbox';
-	checkbox.className = 'list-checkbox';
-	checkbox.checked = !!app?.multiSelectedIds?.has(list.id);
-
 	const toggleOne = (on) => {
 		if (on) app.multiSelectedIds.add(list.id);
 		else app.multiSelectedIds.delete(list.id);
 		li.classList.toggle('multi-selected', on);
 	};
-
-	checkbox.addEventListener('click', e => {
-		e.stopPropagation();
-		toggleOne(checkbox.checked);
-		app._lastAnchor = list.id;
-		onMultiSelectChange?.();
-	});
 
 	const name = document.createElement('span');
 	name.textContent = list.name;
@@ -106,7 +94,6 @@ function listRow(list, state, selectedListId, onSelectList, app, onMultiSelectCh
 		li.classList.add('rampage-off');
 	}
 
-	li.appendChild(checkbox);
 	li.appendChild(name);
 	li.appendChild(count);
 
@@ -126,12 +113,11 @@ function listRow(list, state, selectedListId, onSelectList, app, onMultiSelectCh
 			}
 			return;
 		}
-		// Ctrl/Cmd-click → toggle this row's checkbox without touching others
+		// Ctrl/Cmd-click → toggle this row's selection without touching others
 		if (e.ctrlKey || e.metaKey) {
 			e.preventDefault();
 			const newState = !app.multiSelectedIds.has(list.id);
 			toggleOne(newState);
-			checkbox.checked = newState;
 			app._lastAnchor = list.id;
 			onMultiSelectChange?.();
 			return;
