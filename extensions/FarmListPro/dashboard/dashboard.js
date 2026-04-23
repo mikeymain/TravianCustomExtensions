@@ -1,4 +1,4 @@
-import { loadState, mutate, makeVillage, makeTarget, seedVillageLists, ensureGlobalBpList, ensureGlobalLists, migrateScoutListsToGlobal } from '../lib/storage.js';
+import { loadState, mutate, makeVillage, makeTarget, seedVillageLists, ensureGlobalBpList, ensureGlobalLists, migrateScoutListsToGlobal, migrateSpecialsToGlobal } from '../lib/storage.js';
 import { parseCoordBatch } from '../lib/parsers.js';
 import { routeTarget, distance } from '../lib/distance.js';
 import { renderSidebar } from './sidebar.js';
@@ -34,6 +34,7 @@ async function refresh() {
 	// and ensure all required global lists exist.
 	await mutate(st => {
 		migrateScoutListsToGlobal(st);
+		migrateSpecialsToGlobal(st);
 		ensureGlobalLists(st);
 	});
 	app.state = await loadState();

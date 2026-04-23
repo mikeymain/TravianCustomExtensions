@@ -161,11 +161,7 @@ export function seedVillageLists(state, village) {
 		state.lists[l.id] = l;
 	}
 	const specialKinds = [
-		['oasis',       'Oasis'],
-		['wall',        'Wall'],
-		['defended',    'Defended'],
-		['cranny',      'Cranny'],
-		['bigHit',      'Big hit'],
+		['oasis', 'Oasis'],
 	];
 	for (const [kind, name] of specialKinds) {
 		const l = makeList({ villageId: village.id, kind, name });
@@ -190,6 +186,27 @@ export function ensureGlobalLists(state) {
 	ensureGlobalBpList(state);
 	ensureGlobalList(state, 'scout', 'Scout');
 	ensureGlobalList(state, 'failedScout', 'Failed scout');
+	ensureGlobalList(state, 'wall', 'Wall');
+	ensureGlobalList(state, 'defended', 'Defended');
+	ensureGlobalList(state, 'cranny', 'Cranny');
+	ensureGlobalList(state, 'bigHit', 'Big hit');
+}
+
+// Migration: move village-scoped wall/defended/cranny/bigHit lists into globals.
+const GLOBAL_MIGRATE_KINDS = ['wall', 'defended', 'cranny', 'bigHit'];
+export function migrateSpecialsToGlobal(state) {
+	const globals = {};
+	for (const kind of GLOBAL_MIGRATE_KINDS) {
+		const name = { wall: 'Wall', defended: 'Defended', cranny: 'Cranny', bigHit: 'Big hit' }[kind];
+		globals[kind] = ensureGlobalList(state, kind, name);
+	}
+	for (const [id, l] of Object.entries(state.lists)) {
+		if (l.scope !== 'village' || !GLOBAL_MIGRATE_KINDS.includes(l.kind)) continue;
+		const g = globals[l.kind];
+		const merged = new Set([...g.targetIds, ...l.targetIds]);
+		g.targetIds = [...merged];
+		delete state.lists[id];
+	}
 }
 
 // Migrate existing per-village scout / failedScout lists into the new global ones.
