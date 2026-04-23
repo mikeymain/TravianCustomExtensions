@@ -169,6 +169,7 @@ button.primary:hover {
 	justify-content: space-between;
 	align-items: center;
 	gap: 8px;
+	user-select: none;
 }
 
 #sidebar li > span:first-child { flex: 1; min-width: 0; }

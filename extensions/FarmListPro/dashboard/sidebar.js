@@ -1,5 +1,9 @@
 export function renderSidebar(app, { onSelectList, onAddVillage, onAutoDiscover, onMultiSelectChange }) {
 	app.multiSelectedIds = app.multiSelectedIds || new Set();
+
+	// Reset row-order tracking each render; anchor persists across re-renders.
+	app._rowOrder = [];
+	app._lastAnchor = app._lastAnchor || null;
 	const { state, selectedListId } = app;
 	const globalUl = document.getElementById('global-lists');
 	const villagesUl = document.getElementById('village-tree');
@@ -66,6 +70,9 @@ export function renderSidebar(app, { onSelectList, onAddVillage, onAutoDiscover,
 }
 
 function listRow(list, state, selectedListId, onSelectList, app, onMultiSelectChange) {
+	// Track flat visual order for shift-range selection
+	app._rowOrder.push(list.id);
+
 	const li = document.createElement('li');
 	li.className = 'list-row';
 	if (list.id === selectedListId) li.classList.add('active');
@@ -75,11 +82,17 @@ function listRow(list, state, selectedListId, onSelectList, app, onMultiSelectCh
 	checkbox.type = 'checkbox';
 	checkbox.className = 'list-checkbox';
 	checkbox.checked = !!app?.multiSelectedIds?.has(list.id);
+
+	const toggleOne = (on) => {
+		if (on) app.multiSelectedIds.add(list.id);
+		else app.multiSelectedIds.delete(list.id);
+		li.classList.toggle('multi-selected', on);
+	};
+
 	checkbox.addEventListener('click', e => {
 		e.stopPropagation();
-		if (checkbox.checked) app.multiSelectedIds.add(list.id);
-		else app.multiSelectedIds.delete(list.id);
-		li.classList.toggle('multi-selected', checkbox.checked);
+		toggleOne(checkbox.checked);
+		app._lastAnchor = list.id;
 		onMultiSelectChange?.();
 	});
 
@@ -89,7 +102,6 @@ function listRow(list, state, selectedListId, onSelectList, app, onMultiSelectCh
 	count.className = 'list-count';
 	count.textContent = list.targetIds.length;
 
-	// Dim if rampage-disabled (for at-a-glance state)
 	if (!list.rampageEnabled && (list.kind === 'distance' || list.kind === 'oasis')) {
 		li.classList.add('rampage-off');
 	}
@@ -97,7 +109,37 @@ function listRow(list, state, selectedListId, onSelectList, app, onMultiSelectCh
 	li.appendChild(checkbox);
 	li.appendChild(name);
 	li.appendChild(count);
-	li.addEventListener('click', () => onSelectList(list.id));
+
+	li.addEventListener('click', (e) => {
+		// Shift-click → select range from anchor to this row
+		if (e.shiftKey && app._lastAnchor) {
+			e.preventDefault();
+			const order = app._rowOrder;
+			const a = order.indexOf(app._lastAnchor);
+			const b = order.indexOf(list.id);
+			if (a !== -1 && b !== -1) {
+				const [lo, hi] = a < b ? [a, b] : [b, a];
+				for (let i = lo; i <= hi; i++) app.multiSelectedIds.add(order[i]);
+				onMultiSelectChange?.();
+				// also make this the active view
+				onSelectList(list.id);
+			}
+			return;
+		}
+		// Ctrl/Cmd-click → toggle this row's checkbox without touching others
+		if (e.ctrlKey || e.metaKey) {
+			e.preventDefault();
+			const newState = !app.multiSelectedIds.has(list.id);
+			toggleOne(newState);
+			checkbox.checked = newState;
+			app._lastAnchor = list.id;
+			onMultiSelectChange?.();
+			return;
+		}
+		// Plain click → set anchor, select as active list
+		app._lastAnchor = list.id;
+		onSelectList(list.id);
+	});
 	return li;
 }
 
