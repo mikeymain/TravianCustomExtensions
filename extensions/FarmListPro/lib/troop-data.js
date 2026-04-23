@@ -68,3 +68,18 @@ export function unitCostSum(unitType) {
 export function unitSpeed(unitType) {
 	return UNITS[unitType]?.speed || 0;
 }
+
+// Map internal unit name → Travian's tN index within the tribe (1-10).
+// Tribe uN offsets: Teuton 1-10, Roman 11-20, Gaul 21-30, Egyptian 31-40, Hun 41-50.
+export const UNIT_T_INDEX = {
+	// Teutons
+	clubswinger: 1, spearman: 2, axeman: 3, scout: 4, paladin: 5, tKnight: 6,
+	// Romans
+	legionnaire: 1, praetorian: 2, imperian: 3, eqLegatus: 4, eqImperatoris: 5, eqCaesaris: 6,
+	// Gauls
+	phalanx: 1, swordsman: 2, pathfinder: 3, tTheutates: 4, druidrider: 5, haeduan: 6,
+	// Egyptians
+	slaveMilitia: 1, ashWarden: 2, khopeshWarrior: 3, sopduExplorer: 4, anhurGuard: 5, reshephChariot: 6,
+	// Huns
+	mercenary: 1, bowman: 2, spotter: 3, steppeRider: 4, marksman: 5, marauder: 6,
+};

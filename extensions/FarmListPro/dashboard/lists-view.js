@@ -1,5 +1,7 @@
 import { mutate } from '../lib/storage.js';
 import { distance } from '../lib/distance.js';
+import { sendList } from './send-list.js';
+import { openEditTemplateModal } from './edit-template.js';
 
 export function renderPlaceholder(root, state) {
 	const vCount = Object.keys(state.villages).length;
@@ -40,11 +42,44 @@ export function renderList(root, app, { onChange }) {
 		: 'Never sent';
 	metaBar.appendChild(sentSpan);
 
+	// Troop template (shown + editable)
+	const tplTxt = describeTemplate(village, list);
+	const tplBtn = document.createElement('button');
+	tplBtn.textContent = tplTxt ? `Troops: ${tplTxt}` : 'Set troop template…';
+	tplBtn.addEventListener('click', async () => {
+		const tpl = await openEditTemplateModal(state, list);
+		if (!tpl) return;
+		await mutate(st => {
+			const v = st.villages[list.villageId];
+			if (!v) return;
+			if (!v.troopTemplates) v.troopTemplates = {};
+			const key = list.bucketId || list.kind;
+			v.troopTemplates[key] = tpl;
+		});
+		onChange();
+	});
+	metaBar.appendChild(tplBtn);
+
 	const sendBtn = document.createElement('button');
 	sendBtn.className = 'primary';
 	sendBtn.textContent = `Send list (${list.targetIds.length})`;
 	sendBtn.disabled = list.targetIds.length === 0;
-	sendBtn.addEventListener('click', () => alert('Send flow lands in Phase 5'));
+	sendBtn.addEventListener('click', async () => {
+		sendBtn.disabled = true;
+		sendBtn.textContent = 'Opening…';
+		try {
+			const result = await sendList(app, list);
+			if (result.opened > 0) {
+				sendBtn.textContent = `Opened ${result.opened}${result.skipped ? ' / ' + (result.opened + result.skipped) : ''}`;
+			} else {
+				alert('No tabs opened: ' + (result.reason || 'unknown'));
+			}
+		} catch (e) {
+			alert('Send failed: ' + e.message);
+		} finally {
+			onChange();
+		}
+	});
 	metaBar.appendChild(sendBtn);
 	header.appendChild(metaBar);
 	root.appendChild(header);
@@ -111,6 +146,16 @@ export function renderList(root, app, { onChange }) {
 	}
 
 	root.appendChild(table);
+}
+
+function describeTemplate(village, list) {
+	if (!village) return null;
+	const key = list.bucketId || list.kind;
+	const t = village.troopTemplates?.[key];
+	if (!t) return null;
+	if (Array.isArray(t.units)) return t.units.map(u => `${u.count} ${u.unitType}`).join(' + ');
+	if (t.unitType) return `${t.count} ${t.unitType}`;
+	return null;
 }
 
 function timeAgo(ts) {

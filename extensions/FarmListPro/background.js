@@ -62,6 +62,28 @@ async function findGameTab() {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+	if (msg?.type === 'flp:raidArmed') {
+		// Content script confirms troop field is filled; no-op for now (telemetry hook)
+		console.log('[FLP] raid armed on target', msg.targetId, msg.raidId);
+		sendResponse({ ok: true });
+		return;
+	}
+	if (msg?.type === 'flp:bpDetected') {
+		(async () => {
+			const ROOT = 'flp_state_v1';
+			const st = (await chrome.storage.local.get(ROOT))[ROOT];
+			if (!st) return sendResponse({ ok: false, error: 'no state' });
+			const t = st.targets[msg.targetId];
+			if (t) {
+				const parsed = Date.parse(msg.untilText.replace(/\./g, '-'));
+				t.bpEndsAt = Number.isFinite(parsed) ? parsed : Date.now() + 7 * 86400000;
+				if (!t.tags.includes('bp')) t.tags.push('bp');
+			}
+			await chrome.storage.local.set({ [ROOT]: st });
+			sendResponse({ ok: true });
+		})();
+		return true;
+	}
 	if (msg?.type === 'flp:autodiscoverVillages') {
 		(async () => {
 			const tab = await findGameTab();
