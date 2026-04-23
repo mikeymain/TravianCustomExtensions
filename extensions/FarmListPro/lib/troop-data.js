@@ -1,0 +1,70 @@
+// Unit stats: speed in fields/hour, carry capacity, costs (wood, clay, iron, crop).
+// Source: Travian T4 base values. Speeds are 1x server; scale by server speed multiplier at use site.
+
+export const UNITS = {
+	// Romans
+	legionnaire:  { tribe: 'roman',    speed: 6,  carry: 50,  cost: { wood: 120, clay: 100, iron: 150, crop: 30 } },
+	praetorian:   { tribe: 'roman',    speed: 5,  carry: 20,  cost: { wood: 100, clay: 130, iron: 160, crop: 70 } },
+	imperian:     { tribe: 'roman',    speed: 7,  carry: 50,  cost: { wood: 150, clay: 160, iron: 210, crop: 80 } },
+	eqLegatus:    { tribe: 'roman',    speed: 16, carry: 0,   cost: { wood: 140, clay: 160, iron: 20,  crop: 40 } },
+	eqImperatoris:{ tribe: 'roman',    speed: 14, carry: 100, cost: { wood: 550, clay: 440, iron: 320, crop: 100 } },
+	eqCaesaris:   { tribe: 'roman',    speed: 10, carry: 70,  cost: { wood: 550, clay: 640, iron: 800, crop: 180 } },
+
+	// Teutons
+	clubswinger:  { tribe: 'teuton',   speed: 7,  carry: 60,  cost: { wood: 95,  clay: 75,  iron: 40,  crop: 40 } },
+	spearman:     { tribe: 'teuton',   speed: 7,  carry: 40,  cost: { wood: 145, clay: 70,  iron: 85,  crop: 40 } },
+	axeman:       { tribe: 'teuton',   speed: 6,  carry: 50,  cost: { wood: 130, clay: 120, iron: 170, crop: 70 } },
+	scout:        { tribe: 'teuton',   speed: 9,  carry: 0,   cost: { wood: 160, clay: 100, iron: 50,  crop: 50 } },
+	paladin:      { tribe: 'teuton',   speed: 10, carry: 110, cost: { wood: 370, clay: 270, iron: 290, crop: 75 } },
+	tKnight:      { tribe: 'teuton',   speed: 9,  carry: 80,  cost: { wood: 450, clay: 515, iron: 480, crop: 80 } },
+
+	// Gauls
+	phalanx:      { tribe: 'gaul',     speed: 7,  carry: 35,  cost: { wood: 100, clay: 130, iron: 55,  crop: 30 } },
+	swordsman:    { tribe: 'gaul',     speed: 6,  carry: 45,  cost: { wood: 140, clay: 150, iron: 185, crop: 60 } },
+	pathfinder:   { tribe: 'gaul',     speed: 17, carry: 0,   cost: { wood: 170, clay: 150, iron: 20,  crop: 40 } },
+	tTheutates:   { tribe: 'gaul',     speed: 19, carry: 75,  cost: { wood: 350, clay: 450, iron: 230, crop: 60 } },
+	druidrider:   { tribe: 'gaul',     speed: 16, carry: 35,  cost: { wood: 360, clay: 330, iron: 280, crop: 120 } },
+	haeduan:      { tribe: 'gaul',     speed: 13, carry: 65,  cost: { wood: 500, clay: 620, iron: 675, crop: 170 } },
+
+	// Egyptians
+	slaveMilitia: { tribe: 'egyptian', speed: 7,  carry: 15,  cost: { wood: 45,  clay: 60,  iron: 30,  crop: 15 } },
+	ashWarden:    { tribe: 'egyptian', speed: 6,  carry: 45,  cost: { wood: 115, clay: 100, iron: 145, crop: 60 } },
+	khopeshWarrior:{ tribe: 'egyptian',speed: 7,  carry: 50,  cost: { wood: 170, clay: 180, iron: 220, crop: 80 } },
+	sopduExplorer:{ tribe: 'egyptian', speed: 16, carry: 0,   cost: { wood: 170, clay: 150, iron: 20,  crop: 40 } },
+	anhurGuard:   { tribe: 'egyptian', speed: 15, carry: 50,  cost: { wood: 360, clay: 330, iron: 280, crop: 120 } },
+	reshephChariot:{tribe: 'egyptian', speed: 10, carry: 70,  cost: { wood: 450, clay: 560, iron: 610, crop: 180 } },
+
+	// Huns
+	mercenary:    { tribe: 'hun',      speed: 6,  carry: 65,  cost: { wood: 130, clay: 80,  iron: 40,  crop: 40 } },
+	bowman:       { tribe: 'hun',      speed: 6,  carry: 30,  cost: { wood: 140, clay: 110, iron: 60,  crop: 60 } },
+	spotter:      { tribe: 'hun',      speed: 19, carry: 0,   cost: { wood: 170, clay: 150, iron: 20,  crop: 40 } },
+	steppeRider:  { tribe: 'hun',      speed: 16, carry: 75,  cost: { wood: 290, clay: 370, iron: 190, crop: 60 } },
+	marksman:     { tribe: 'hun',      speed: 17, carry: 35,  cost: { wood: 320, clay: 350, iron: 330, crop: 100 } },
+	marauder:     { tribe: 'hun',      speed: 14, carry: 80,  cost: { wood: 450, clay: 560, iron: 610, crop: 140 } },
+};
+
+// Wall defense bonus per level: baseMultiplier^level
+// Tribes have different wall types with different multipliers.
+export const WALL_MULTIPLIERS = {
+	roman:    { type: 'City Wall',  base: 1.030 },
+	teuton:   { type: 'Earth Wall', base: 1.020 },
+	gaul:     { type: 'Palisade',   base: 1.025 },
+	egyptian: { type: 'Stone Wall', base: 1.025 },
+	hun:      { type: 'Makeshift',  base: 1.020 },
+	natar:    { type: 'City Wall',  base: 1.030 },
+};
+
+export function wallMultiplier(tribe, level) {
+	const def = WALL_MULTIPLIERS[tribe] || WALL_MULTIPLIERS.roman;
+	return Math.pow(def.base, level || 0);
+}
+
+export function unitCostSum(unitType) {
+	const c = UNITS[unitType]?.cost;
+	if (!c) return 0;
+	return c.wood + c.clay + c.iron + c.crop;
+}
+
+export function unitSpeed(unitType) {
+	return UNITS[unitType]?.speed || 0;
+}

@@ -28,7 +28,7 @@
 	],
 	"web_accessible_resources": [
 		{
-			"resources": ["dashboard/dashboard.html"],
+			"resources": ["dashboard/dashboard.html", "lib/__test__.html"],
 			"matches": ["*://*.travian.com/*"]
 		}
 	]

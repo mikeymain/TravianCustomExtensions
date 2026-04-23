@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<title>FarmListPro — tests</title>
+	<link rel="stylesheet" href="../dashboard/dashboard.css">
+	<style>
+		body { padding: 16px; font-family: monospace; }
+		.pass { color: #5ab85a; }
+		.fail { color: #d65a5a; }
+		pre { background: #1c2128; padding: 8px; border: 1px solid #2d343d; border-radius: 4px; }
+	</style>
+</head>
+<body>
+<h2>FarmListPro test harness</h2>
+<div id="out"></div>
+<script type="module">
+	import {
+		loadState, saveState, mutate,
+		makeVillage, makeTarget, makeList,
+		seedVillageLists, ensureGlobalBpList,
+		getBytesInUse, getQuotaBytes,
+	} from './storage.js';
+	import { UNITS, wallMultiplier, unitCostSum, unitSpeed } from './troop-data.js';
+
+	const out = document.getElementById('out');
+	let passed = 0, failed = 0;
+
+	function assert(name, cond, details) {
+		const el = document.createElement('div');
+		el.className = cond ? 'pass' : 'fail';
+		el.textContent = (cond ? '✓ ' : '✗ ') + name + (cond ? '' : ' — ' + (details||''));
+		out.appendChild(el);
+		cond ? passed++ : failed++;
+	}
+	function dump(label, obj) {
+		const el = document.createElement('pre');
+		el.textContent = label + '\n' + JSON.stringify(obj, null, 2).slice(0, 1000);
+		out.appendChild(el);
+	}
+
+	async function run() {
+		// Clear before test
+		await chrome.storage.local.clear();
+
+		// loadState bootstraps empty state
+		const s = await loadState();
+		assert('loadState returns fresh state', s.villages && s.targets && s.lists);
+		assert('settings seeded', s.settings.staggerDelayMs === 1000);
+		assert('unitCosts populated', !!s.settings.unitCosts.phalanx);
+
+		// Create a village + seed lists
+		await mutate(st => {
+			const v = makeVillage({ id: 'v1', name: 'von', x: 23, y: 20 });
+			st.villages[v.id] = v;
+			seedVillageLists(st, v);
+			ensureGlobalBpList(st);
+		});
+
+		const s2 = await loadState();
+		assert('village stored', !!s2.villages.v1);
+		const listCount = Object.values(s2.lists).filter(l => l.villageId === 'v1').length;
+		assert('village has 12 lists (5 buckets + 7 specials)', listCount === 12, 'got ' + listCount);
+		const bp = Object.values(s2.lists).find(l => l.scope === 'global');
+		assert('global BP list exists', !!bp && bp.kind === 'beginnersProtection');
+
+		// Add a target
+		await mutate(st => {
+			const t = makeTarget({ x: 22, y: 18 });
+			st.targets[t.id] = t;
+		});
+		const s3 = await loadState();
+		assert('target stored', !!s3.targets['22|18']);
+		assert('target id is coord-based', s3.targets['22|18'].id === '22|18');
+
+		// Unit data
+		assert('phalanx speed', unitSpeed('phalanx') === 7);
+		assert('wall mult gaul L10', Math.abs(wallMultiplier('gaul', 10) - Math.pow(1.025, 10)) < 1e-9);
+		assert('unitCostSum phalanx', unitCostSum('phalanx') === 100 + 130 + 55 + 30);
+
+		// Bytes in use
+		const bytes = await getBytesInUse();
+		const quota = await getQuotaBytes();
+		assert('bytes tracked', typeof bytes === 'number' && bytes > 0);
+		dump('usage', { bytes, quota });
+
+		// Forward-compat heal: strip a section and reload
+		await mutate(st => { delete st.pendingRaids; });
+		const s4 = await loadState();
+		assert('missing section healed on load', !!s4.pendingRaids);
+
+		const summary = document.createElement('div');
+		summary.style.fontWeight = 'bold';
+		summary.style.marginTop = '16px';
+		summary.textContent = `${passed} passed, ${failed} failed`;
+		summary.className = failed === 0 ? 'pass' : 'fail';
+		out.appendChild(summary);
+	}
+
+	run().catch(e => {
+		const el = document.createElement('div');
+		el.className = 'fail';
+		el.textContent = 'Harness crashed: ' + e.message + '\n' + e.stack;
+		out.appendChild(el);
+	});
+</script>
+</body>
+</html>
