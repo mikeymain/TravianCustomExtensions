@@ -20,6 +20,7 @@ async function refresh() {
 	renderSidebar(app, {
 		onSelectList: id => { app.selectedListId = id; renderContent(); },
 		onAddVillage: addVillageFlow,
+		onAutoDiscover: autoDiscoverVillages,
 	});
 	renderContent();
 }
@@ -31,6 +32,26 @@ function renderContent() {
 		return;
 	}
 	renderList(root, app, { onChange: refresh });
+}
+
+async function autoDiscoverVillages() {
+	const res = await chrome.runtime.sendMessage({ type: 'flp:autodiscoverVillages' });
+	if (!res?.ok) { alert(res?.error || 'Auto-discover failed.'); return; }
+	const existing = new Set(Object.keys(app.state.villages));
+	const toAdd = res.villages.filter(v => !existing.has(v.id));
+	if (toAdd.length === 0) {
+		alert(`All ${res.villages.length} villages already added.`);
+		return;
+	}
+	await mutate(st => {
+		for (const v of toAdd) {
+			const village = makeVillage({ id: v.id, name: v.name, x: v.x, y: v.y, isScouter: false });
+			st.villages[village.id] = village;
+			seedVillageLists(st, village);
+		}
+	});
+	alert(`Added ${toAdd.length} village${toAdd.length > 1 ? 's' : ''}: ${toAdd.map(v => v.name).join(', ')}`);
+	refresh();
 }
 
 async function addVillageFlow() {

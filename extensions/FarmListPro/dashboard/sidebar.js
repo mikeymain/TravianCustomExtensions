@@ -1,4 +1,4 @@
-export function renderSidebar(app, { onSelectList, onAddVillage }) {
+export function renderSidebar(app, { onSelectList, onAddVillage, onAutoDiscover }) {
 	const { state, selectedListId } = app;
 	const globalUl = document.getElementById('global-lists');
 	const villagesUl = document.getElementById('village-tree');
@@ -31,10 +31,18 @@ export function renderSidebar(app, { onSelectList, onAddVillage }) {
 		villagesUl.appendChild(wrap);
 	}
 
-	// Add-village button
+	// Auto-discover button
+	const autoBtn = document.createElement('li');
+	autoBtn.className = 'add-village';
+	autoBtn.textContent = '⟳ Auto-discover villages';
+	autoBtn.title = 'Fetch your village list from any open Travian tab';
+	autoBtn.addEventListener('click', onAutoDiscover);
+	villagesUl.appendChild(autoBtn);
+
+	// Manual Add-village
 	const addBtn = document.createElement('li');
 	addBtn.className = 'add-village';
-	addBtn.textContent = '+ Add village';
+	addBtn.textContent = '+ Add village manually';
 	addBtn.addEventListener('click', onAddVillage);
 	villagesUl.appendChild(addBtn);
 }
