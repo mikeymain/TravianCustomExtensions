@@ -1,0 +1,72 @@
+export function renderSidebar(app, { onSelectList, onAddVillage }) {
+	const { state, selectedListId } = app;
+	const globalUl = document.getElementById('global-lists');
+	const villagesUl = document.getElementById('village-tree');
+	globalUl.innerHTML = '';
+	villagesUl.innerHTML = '';
+
+	// Global lists (BP only, for now)
+	for (const list of Object.values(state.lists).filter(l => l.scope === 'global')) {
+		globalUl.appendChild(listRow(list, state, selectedListId, onSelectList));
+	}
+
+	// Per-village groups
+	const villages = Object.values(state.villages);
+	for (const village of villages) {
+		const wrap = document.createElement('li');
+		wrap.className = 'village-group';
+		const header = document.createElement('div');
+		header.className = 'village-header';
+		header.textContent = village.name + (village.isScouter ? ' ⚑' : '');
+		wrap.appendChild(header);
+
+		const inner = document.createElement('ul');
+		const lists = Object.values(state.lists)
+			.filter(l => l.villageId === village.id)
+			.sort(listOrder);
+		for (const list of lists) {
+			inner.appendChild(listRow(list, state, selectedListId, onSelectList));
+		}
+		wrap.appendChild(inner);
+		villagesUl.appendChild(wrap);
+	}
+
+	// Add-village button
+	const addBtn = document.createElement('li');
+	addBtn.className = 'add-village';
+	addBtn.textContent = '+ Add village';
+	addBtn.addEventListener('click', onAddVillage);
+	villagesUl.appendChild(addBtn);
+}
+
+function listRow(list, state, selectedListId, onSelectList) {
+	const li = document.createElement('li');
+	li.className = 'list-row';
+	if (list.id === selectedListId) li.classList.add('active');
+	const name = document.createElement('span');
+	name.textContent = list.name;
+	const count = document.createElement('span');
+	count.className = 'list-count';
+	count.textContent = list.targetIds.length;
+	li.appendChild(name);
+	li.appendChild(count);
+	li.addEventListener('click', () => onSelectList(list.id));
+	return li;
+}
+
+const LIST_KIND_ORDER = [
+	'distance', 'oasis',
+	'scout', 'wall', 'defended', 'failedScout', 'cranny', 'bigHit',
+];
+function listOrder(a, b) {
+	const ka = LIST_KIND_ORDER.indexOf(a.kind);
+	const kb = LIST_KIND_ORDER.indexOf(b.kind);
+	if (ka !== kb) return ka - kb;
+	// Within distance: sort by bucket min
+	if (a.kind === 'distance' && b.kind === 'distance') {
+		const ma = parseInt(a.name, 10) || 0;
+		const mb = parseInt(b.name, 10) || 0;
+		return ma - mb;
+	}
+	return a.name.localeCompare(b.name);
+}

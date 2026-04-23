@@ -1,0 +1,131 @@
+import { mutate } from '../lib/storage.js';
+import { distance } from '../lib/distance.js';
+
+export function renderPlaceholder(root, state) {
+	const vCount = Object.keys(state.villages).length;
+	const msg = vCount === 0
+		? 'Add your first village from the sidebar to get started.'
+		: 'Select a list from the sidebar.';
+	root.innerHTML = `<div id="placeholder">${msg}</div>`;
+}
+
+export function renderList(root, app, { onChange }) {
+	const { state, selectedListId } = app;
+	const list = state.lists[selectedListId];
+	if (!list) { renderPlaceholder(root, state); return; }
+
+	const village = list.villageId ? state.villages[list.villageId] : null;
+	const mapSize = state.settings.mapSize;
+
+	root.innerHTML = '';
+
+	// Header
+	const header = document.createElement('div');
+	header.className = 'list-header';
+	const title = document.createElement('h2');
+	title.textContent = list.name;
+	if (village) {
+		const sub = document.createElement('span');
+		sub.className = 'list-subtitle';
+		sub.textContent = ` — ${village.name}`;
+		title.appendChild(sub);
+	}
+	header.appendChild(title);
+
+	const metaBar = document.createElement('div');
+	metaBar.className = 'list-meta';
+	const sentSpan = document.createElement('span');
+	sentSpan.textContent = list.lastSentAt
+		? `Last sent: ${timeAgo(list.lastSentAt)}`
+		: 'Never sent';
+	metaBar.appendChild(sentSpan);
+
+	const sendBtn = document.createElement('button');
+	sendBtn.className = 'primary';
+	sendBtn.textContent = `Send list (${list.targetIds.length})`;
+	sendBtn.disabled = list.targetIds.length === 0;
+	sendBtn.addEventListener('click', () => alert('Send flow lands in Phase 5'));
+	metaBar.appendChild(sendBtn);
+	header.appendChild(metaBar);
+	root.appendChild(header);
+
+	// Targets table
+	if (list.targetIds.length === 0) {
+		const empty = document.createElement('div');
+		empty.className = 'empty-list';
+		empty.textContent = 'No targets in this list. Click "Add target" above.';
+		root.appendChild(empty);
+		return;
+	}
+
+	const table = document.createElement('table');
+	table.className = 'targets-table';
+	table.innerHTML = `
+		<thead>
+			<tr>
+				<th>Target</th>
+				<th>Type</th>
+				<th>Dist</th>
+				<th>Pop</th>
+				<th>Tags</th>
+				<th>Last raid</th>
+				<th>Loot</th>
+				<th>Profit</th>
+				<th></th>
+			</tr>
+		</thead>
+		<tbody></tbody>
+	`;
+	const tbody = table.querySelector('tbody');
+
+	for (const tid of list.targetIds) {
+		const t = state.targets[tid];
+		if (!t) continue;
+		const tr = document.createElement('tr');
+
+		const distCell = village ? distance(village, t, mapSize).toFixed(1) : '—';
+		const tagHtml = (t.tags || []).map(tag => `<span class="tag tag-${tag}">${tag}</span>`).join(' ');
+
+		tr.innerHTML = `
+			<td><a href="/karte.php?x=${t.x}&y=${t.y}" target="_blank">(${t.x}|${t.y})</a>${t.name ? ' ' + escapeHtml(t.name) : ''}</td>
+			<td>${t.type}</td>
+			<td>${distCell}</td>
+			<td>${t.population ?? '—'}</td>
+			<td>${tagHtml}</td>
+			<td>—</td>
+			<td>—</td>
+			<td>—</td>
+			<td><button class="remove-btn" data-tid="${t.id}" title="Remove from this list">×</button></td>
+		`;
+		// Open map link on user's game origin
+		const link = tr.querySelector('a');
+		link.href = inferGameOrigin() + `/karte.php?x=${t.x}&y=${t.y}`;
+		tr.querySelector('.remove-btn').addEventListener('click', async () => {
+			await mutate(st => {
+				const l = st.lists[list.id];
+				l.targetIds = l.targetIds.filter(id => id !== t.id);
+			});
+			onChange();
+		});
+		tbody.appendChild(tr);
+	}
+
+	root.appendChild(table);
+}
+
+function timeAgo(ts) {
+	const s = Math.floor((Date.now() - ts) / 1000);
+	if (s < 60) return s + 's ago';
+	if (s < 3600) return Math.floor(s / 60) + 'm ago';
+	if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+	return Math.floor(s / 86400) + 'd ago';
+}
+
+function escapeHtml(s) {
+	return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+function inferGameOrigin() {
+	// Stored per-session once user opens dashboard from a game page; fall back to empty relative link.
+	return localStorage.getItem('flp_game_origin') || '';
+}
