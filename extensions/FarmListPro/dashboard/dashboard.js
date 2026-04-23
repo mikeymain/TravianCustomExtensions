@@ -8,9 +8,26 @@ import { openAddTargetModal } from './add-target.js';
 const app = {
 	state: null,
 	selectedListId: null,
+	gameOrigin: null,
 };
 
+async function detectGameOrigin() {
+	try {
+		const tabs = await chrome.tabs.query({ url: '*://*.travian.com/*' });
+		if (tabs[0]) {
+			const origin = new URL(tabs[0].url).origin;
+			app.gameOrigin = origin;
+			localStorage.setItem('flp_game_origin', origin);
+		} else {
+			app.gameOrigin = localStorage.getItem('flp_game_origin') || null;
+		}
+	} catch {
+		app.gameOrigin = localStorage.getItem('flp_game_origin') || null;
+	}
+}
+
 async function refresh() {
+	await detectGameOrigin();
 	app.state = await loadState();
 	// One-shot migration: move any per-village scout/failedScout lists into global,
 	// and ensure all required global lists exist.

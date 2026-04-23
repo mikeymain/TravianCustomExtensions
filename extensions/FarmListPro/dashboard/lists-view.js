@@ -147,7 +147,8 @@ export function renderList(root, app, { onChange }) {
 			<td>—</td>
 			<td><button class="remove-btn" data-tid="${t.id}" title="Remove from this list">×</button></td>
 		`;
-		const mapUrl = inferGameOrigin() + `/karte.php?x=${t.x}&y=${t.y}`;
+		const origin = app.gameOrigin || localStorage.getItem('flp_game_origin') || '';
+		const mapUrl = origin + `/karte.php?x=${t.x}&y=${t.y}`;
 		tr.querySelector('.name-link').href = mapUrl;
 		tr.querySelector('.coord-link').href = mapUrl;
 		tr.querySelector('.remove-btn').addEventListener('click', async () => {
