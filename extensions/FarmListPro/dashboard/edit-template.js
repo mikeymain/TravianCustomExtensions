@@ -222,7 +222,11 @@ export function openPerTargetTemplateModal(state, list, target, initial) {
 }
 
 function unitOptions(selected, tribeFilter) {
-	const names = Object.keys(UNITS).filter(n => !tribeFilter || UNITS[n].tribe === tribeFilter);
+	if (!tribeFilter) {
+		// Unknown tribe — surface a warning rather than listing every tribe's units
+		return '<option value="">⚠ tribe unknown — click Auto-discover</option>';
+	}
+	const names = Object.keys(UNITS).filter(n => UNITS[n].tribe === tribeFilter);
 	let html = '<option value="">— pick unit —</option>';
 	for (const n of names) html += `<option value="${n}" ${n === selected ? 'selected' : ''}>${n}</option>`;
 	return html;
