@@ -69,15 +69,23 @@ function parseTileHtml(html) {
 		bpEndsAt: null,
 	};
 
-	// Beginner's Protection markers: shield icon class OR plain text label.
+	// Beginner's Protection: shield icon class OR plain text label.
 	if (/\bbeginners?Protection\b|iBeginnersProtection|beginner[’'`]?s\s+protection/i.test(cleaned)) {
 		out.isBp = true;
-		// Try to parse an end date from the text, e.g. "until 2026-04-30 12:00"
+		// Parse end date from text, e.g. "until 2026-04-30 12:00"
 		const bpDate = cleaned.match(/beginner[’'`]?s\s+protection[\s\S]{0,80}?(\d{4}[\-\/\.]\d{1,2}[\-\/\.]\d{1,2}(?:[\s,]+\d{1,2}:\d{2})?)/i);
 		if (bpDate) {
 			const ts = Date.parse(bpDate[1].replace(/\./g, '-').replace(/\//g, '-'));
 			if (Number.isFinite(ts)) out.bpEndsAt = ts;
 		}
+	}
+
+	// Banned players / multi-account bans: send buttons are disabled with an
+	// explicit "is banned due to a violation" tooltip. Treat un-raidable
+	// villages the same way as BP (route to BP list so we don't waste sends).
+	if (/is\s+banned\s+due\s+to/i.test(cleaned) || /banned[^<]*(?:rules|violation)/i.test(cleaned)) {
+		out.isBp = true;
+		out.bannedPlayer = true;
 	}
 
 	// Oasis detection
