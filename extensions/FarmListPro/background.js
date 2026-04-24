@@ -61,26 +61,12 @@ async function releaseExpiredBp() {
 		if (t.bpEndsAt && t.bpEndsAt <= now) {
 			t.bpEndsAt = null;
 			t.tags = (t.tags || []).filter(x => x !== 'bp');
-			// Route back into distance buckets / oasis for every village
-			for (const village of Object.values(st.villages)) {
-				if (village.isScouter) continue;
-				if (t.type === 'oasis') {
-					const oasisList = Object.values(st.lists).find(
-						l => l.scope === 'village' && l.villageId === village.id && l.kind === 'oasis'
-					);
-					if (oasisList && !oasisList.targetIds.includes(tid)) oasisList.targetIds.push(tid);
-					continue;
-				}
-				const d = distanceBg(village, t, mapSize);
-				const bucket = village.distanceBuckets.find(b =>
-					d >= b.min && d < (b.max == null ? Infinity : b.max)
-				);
-				if (!bucket) continue;
-				const list = Object.values(st.lists).find(
-					l => l.scope === 'village' && l.villageId === village.id && l.kind === 'distance' && l.bucketId === bucket.id
-				);
-				if (list && !list.targetIds.includes(tid)) list.targetIds.push(tid);
-			}
+			// Route into the global Scout list so the user can verify activity
+			// before farming. (Previously routed into distance/oasis directly.)
+			const scoutList = Object.values(st.lists).find(
+				l => l.scope === 'global' && l.kind === 'scout'
+			);
+			if (scoutList && !scoutList.targetIds.includes(tid)) scoutList.targetIds.push(tid);
 			released.push(tid);
 		} else {
 			stillProtected.push(tid);
@@ -266,6 +252,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 					// move it back to the correct distance bucket for each village.
 					if (!info.isOasis && t.type === 'oasis') {
 						t.type = 'village';
+					}
+
+					// Beginner's Protection: reroute out of all other lists into the global BP list.
+					if (info.isBp) {
+						if (!t.tags.includes('bp')) t.tags.push('bp');
+						t.bpEndsAt = info.bpEndsAt || t.bpEndsAt || (Date.now() + 7 * 86400000);
+						const bpList = Object.values(st.lists).find(
+							l => l.scope === 'global' && l.kind === 'beginnersProtection'
+						);
+						for (const list of Object.values(st.lists)) {
+							if (list === bpList) continue;
+							if (list.targetIds.includes(tid)) {
+								list.targetIds = list.targetIds.filter(id => id !== tid);
+							}
+						}
+						if (bpList && !bpList.targetIds.includes(tid)) {
+							bpList.targetIds.push(tid);
+						}
 					}
 				}
 				await chrome.storage.local.set({ [ROOT]: st });

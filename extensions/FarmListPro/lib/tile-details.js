@@ -65,7 +65,20 @@ function parseTileHtml(html) {
 		isOasis: false,
 		isInactive: false,
 		wallLevel: null,
+		isBp: false,
+		bpEndsAt: null,
 	};
+
+	// Beginner's Protection markers: shield icon class OR plain text label.
+	if (/\bbeginners?Protection\b|iBeginnersProtection|beginner[’'`]?s\s+protection/i.test(cleaned)) {
+		out.isBp = true;
+		// Try to parse an end date from the text, e.g. "until 2026-04-30 12:00"
+		const bpDate = cleaned.match(/beginner[’'`]?s\s+protection[\s\S]{0,80}?(\d{4}[\-\/\.]\d{1,2}[\-\/\.]\d{1,2}(?:[\s,]+\d{1,2}:\d{2})?)/i);
+		if (bpDate) {
+			const ts = Date.parse(bpDate[1].replace(/\./g, '-').replace(/\//g, '-'));
+			if (Number.isFinite(ts)) out.bpEndsAt = ts;
+		}
+	}
 
 	// Oasis detection
 	if (/unoccupied\s*oasis|class="[^"]*\boasis\b/i.test(cleaned)) {
