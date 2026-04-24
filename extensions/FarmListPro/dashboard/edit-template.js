@@ -95,6 +95,9 @@ export function openEditTemplateModal(state, list) {
 			`;
 			rowsRoot.appendChild(row);
 			rows.push(row);
+			const countInput = row.querySelector('.c');
+			countInput.addEventListener('focus', () => countInput.select());
+			countInput.addEventListener('click', () => countInput.select());
 			row.querySelector('.rm').addEventListener('click', () => {
 				if (rows.length <= 1) return;
 				row.remove();
@@ -188,6 +191,9 @@ export function openPerTargetTemplateModal(state, list, target, initial) {
 			`;
 			rowsRoot.appendChild(row);
 			rows.push(row);
+			const countInput = row.querySelector('.c');
+			countInput.addEventListener('focus', () => countInput.select());
+			countInput.addEventListener('click', () => countInput.select());
 			row.querySelector('.rm').addEventListener('click', () => {
 				if (rows.length <= 1) return;
 				row.remove();
