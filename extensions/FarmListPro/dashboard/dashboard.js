@@ -147,6 +147,30 @@ async function addTargetsFlow() {
 	}
 	const selected = await openAddTargetModal(app.state);
 	if (!selected || selected.coords.length === 0) return;
+
+	// Global-kind shortcut: drop every coord straight into the named global list.
+	if (selected.type.startsWith('global:')) {
+		const kind = selected.type.slice('global:'.length);
+		await mutate(st => {
+			const list = Object.values(st.lists).find(l => l.scope === 'global' && l.kind === kind);
+			if (!list) return;
+			for (const c of selected.coords) {
+				const id = `${c.x}|${c.y}`;
+				if (!st.targets[id]) {
+					st.targets[id] = makeTarget({ x: c.x, y: c.y, type: 'village', sourceUrl: c.source });
+				}
+				if (!list.targetIds.includes(id)) list.targetIds.push(id);
+			}
+		});
+		refresh();
+		// Still fetch names + pop in the background
+		const coords = selected.coords.map(c => ({ x: c.x, y: c.y }));
+		chrome.runtime.sendMessage({ type: 'flp:fetchTileDetails', coords }).then(res => {
+			if (res?.ok && res.count > 0) refresh();
+		}).catch(() => {});
+		return;
+	}
+
 	await mutate(st => {
 		const mapSize = st.settings.mapSize;
 		for (const c of selected.coords) {

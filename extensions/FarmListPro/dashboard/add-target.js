@@ -38,9 +38,20 @@ export function openAddTargetModal(state) {
 				<h3>Add targets</h3>
 				<label>Target type:
 					<select class="type-select">
-						<option value="inactive">Inactive village</option>
-						<option value="village">Active village</option>
-						<option value="oasis">Oasis</option>
+						<optgroup label="Per-village routing (goes into distance buckets / oasis)">
+							<option value="inactive">Inactive village</option>
+							<option value="village">Active village</option>
+							<option value="oasis">Oasis</option>
+						</optgroup>
+						<optgroup label="Global lists">
+							<option value="global:scout">→ Scout list</option>
+							<option value="global:wall">→ Wall list</option>
+							<option value="global:defended">→ Defended list</option>
+							<option value="global:cranny">→ Cranny list</option>
+							<option value="global:bigHit">→ Big hit list</option>
+							<option value="global:failedScout">→ Failed scout list</option>
+							<option value="global:beginnersProtection">→ Beginner's protection</option>
+						</optgroup>
 					</select>
 				</label>
 				<label>Paste coords or URLs (one per line):</label>

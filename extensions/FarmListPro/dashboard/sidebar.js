@@ -10,8 +10,16 @@ export function renderSidebar(app, { onSelectList, onAddVillage, onAutoDiscover,
 	globalUl.innerHTML = '';
 	villagesUl.innerHTML = '';
 
-	// Global lists (BP only, for now)
-	for (const list of Object.values(state.lists).filter(l => l.scope === 'global')) {
+	// Global lists — Scout first, then the rest in the order defined below.
+	const globalOrder = ['scout', 'failedScout', 'wall', 'defended', 'cranny', 'bigHit', 'beginnersProtection'];
+	const globals = Object.values(state.lists)
+		.filter(l => l.scope === 'global')
+		.sort((a, b) => {
+			const ai = globalOrder.indexOf(a.kind);
+			const bi = globalOrder.indexOf(b.kind);
+			return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+		});
+	for (const list of globals) {
 		globalUl.appendChild(listRow(list, state, selectedListId, onSelectList, app, onMultiSelectChange));
 	}
 
