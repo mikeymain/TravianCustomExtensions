@@ -1,5 +1,5 @@
 import { mutate } from '../lib/storage.js';
-import { UNIT_T_INDEX, UNITS } from '../lib/troop-data.js';
+import { UNIT_T_INDEX, unitsForServer } from '../lib/troop-data.js';
 import { distance } from '../lib/distance.js';
 
 // Opens N rally-point tabs (one per target) with coords + raid eventType prefilled
@@ -81,7 +81,7 @@ export async function sendList(app, list) {
 		for (const t of toSend) {
 			const raidId = raidIds[t.id];
 			const d = distance(village, t, st.settings.mapSize);
-			const speed = slowestSpeedInTemplate(template) * (st.settings.serverSpeedMultiplier || 1);
+			const speed = slowestSpeedInTemplate(template, st.settings.serverType) * (st.settings.serverSpeedMultiplier || 1);
 			const hitAt = Date.now() + (d / speed) * 3600 * 1000;
 			st.pendingRaids[raidId] = {
 				raidId, targetId: t.id, villageId: village.id, listId: list.id,
@@ -154,11 +154,12 @@ function countAffordableSends(template, troops) {
 	return Infinity;
 }
 
-function slowestSpeedInTemplate(template) {
+function slowestSpeedInTemplate(template, serverType) {
+	const table = unitsForServer(serverType);
 	const units = Array.isArray(template?.units) ? template.units : [template];
 	let slowest = Infinity;
 	for (const u of units) {
-		const s = UNITS[u.unitType]?.speed;
+		const s = table[u.unitType]?.speed;
 		if (s && s < slowest) slowest = s;
 	}
 	return slowest === Infinity ? 6 : slowest;

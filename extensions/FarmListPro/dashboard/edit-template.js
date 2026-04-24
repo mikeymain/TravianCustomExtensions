@@ -1,4 +1,4 @@
-import { UNITS } from '../lib/troop-data.js';
+import { UNITS, unitsForServer } from '../lib/troop-data.js';
 
 export function openEditTemplateModal(state, list) {
 	return new Promise(resolve => {
@@ -89,7 +89,7 @@ export function openEditTemplateModal(state, list) {
 			row.className = 'tpl-row';
 			row.style.cssText = 'display:flex; gap:8px; margin-bottom:8px; align-items:center;';
 			row.innerHTML = `
-				<select class="u" style="flex:1;">${unitOptions(initial.unitType, tribe)}</select>
+				<select class="u" style="flex:1;">${unitOptions(initial.unitType, tribe, state.settings.serverType)}</select>
 				<input type="number" class="c" min="0" value="${initial.count || 0}" style="width: 80px;"/>
 				<button class="rm" title="Remove unit">×</button>
 			`;
@@ -185,7 +185,7 @@ export function openPerTargetTemplateModal(state, list, target, initial) {
 			row.className = 'tpl-row';
 			row.style.cssText = 'display:flex; gap:8px; margin-bottom:8px; align-items:center;';
 			row.innerHTML = `
-				<select class="u" style="flex:1;">${unitOptions(initial.unitType, tribe)}</select>
+				<select class="u" style="flex:1;">${unitOptions(initial.unitType, tribe, state.settings.serverType)}</select>
 				<input type="number" class="c" min="0" value="${initial.count || 0}" style="width: 80px;"/>
 				<button class="rm" title="Remove unit">×</button>
 			`;
@@ -227,16 +227,12 @@ export function openPerTargetTemplateModal(state, list, target, initial) {
 	});
 }
 
-function unitOptions(selected, tribeFilter) {
+function unitOptions(selected, tribeFilter, serverType) {
 	if (!tribeFilter) {
-		// Unknown tribe — surface a warning rather than listing every tribe's units
 		return '<option value="">⚠ tribe unknown — click Auto-discover</option>';
 	}
-	// Spartans only exist on 6-tribe servers, but filtering here is per-village
-	// (the village's own tribe is the sender) so we always show the village's
-	// native units regardless of server type. Server-type gating matters when
-	// showing target tribes (e.g. in wall calc).
-	const names = Object.keys(UNITS).filter(n => UNITS[n].tribe === tribeFilter);
+	const table = unitsForServer(serverType);
+	const names = Object.keys(table).filter(n => table[n].tribe === tribeFilter);
 	let html = '<option value="">— pick unit —</option>';
 	for (const n of names) html += `<option value="${n}" ${n === selected ? 'selected' : ''}>${n}</option>`;
 	return html;
