@@ -65,6 +65,9 @@ export async function loadState() {
 	for (const k of Object.keys(blank.settings)) {
 		if (s.settings[k] == null) s.settings[k] = blank.settings[k];
 	}
+	// Always refresh unitCosts from the current UNITS table so newly-added
+	// units (rams, catas, etc.) become available without wiping state.
+	s.settings.unitCosts = blank.settings.unitCosts;
 	return s;
 }
 
