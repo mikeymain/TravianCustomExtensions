@@ -226,6 +226,10 @@ function unitOptions(selected, tribeFilter) {
 		// Unknown tribe — surface a warning rather than listing every tribe's units
 		return '<option value="">⚠ tribe unknown — click Auto-discover</option>';
 	}
+	// Spartans only exist on 6-tribe servers, but filtering here is per-village
+	// (the village's own tribe is the sender) so we always show the village's
+	// native units regardless of server type. Server-type gating matters when
+	// showing target tribes (e.g. in wall calc).
 	const names = Object.keys(UNITS).filter(n => UNITS[n].tribe === tribeFilter);
 	let html = '<option value="">— pick unit —</option>';
 	for (const n of names) html += `<option value="${n}" ${n === selected ? 'selected' : ''}>${n}</option>`;

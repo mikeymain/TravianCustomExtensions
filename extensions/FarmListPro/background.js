@@ -1,4 +1,5 @@
 import { fetchTileDetails } from './lib/tile-details.js';
+import { fetchServerType } from './lib/server-type.js';
 
 chrome.action.onClicked.addListener(async () => {
 	const url = chrome.runtime.getURL('dashboard/dashboard.html');
@@ -40,7 +41,7 @@ function readSidebarVillagesFromDOM() {
 		const m = slice.match(/["']?tribeId["']?\s*[:=]\s*([1-8])/);
 		if (m) { tribeId = Number(m[1]); break; }
 	}
-	const TRIBE_MAP = { 1: 'roman', 2: 'teuton', 3: 'gaul', 6: 'egyptian', 7: 'hun' };
+	const TRIBE_MAP = { 1: 'roman', 2: 'teuton', 3: 'gaul', 6: 'egyptian', 7: 'hun', 8: 'spartan' };
 	const tribe = tribeId ? (TRIBE_MAP[tribeId] || null) : null;
 
 	const villages = [];
@@ -108,6 +109,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 			}
 			await chrome.storage.local.set({ [ROOT]: st });
 			sendResponse({ ok: true });
+		})();
+		return true;
+	}
+	if (msg?.type === 'flp:detectServerType') {
+		(async () => {
+			const tabs = await chrome.tabs.query({ url: '*://*.travian.com/*' });
+			const tab = tabs[0];
+			if (!tab) { sendResponse({ ok: false, error: 'No Travian tab open.' }); return; }
+			const origin = new URL(tab.url).origin;
+			const serverType = await fetchServerType(origin);
+			sendResponse({ ok: true, serverType });
 		})();
 		return true;
 	}

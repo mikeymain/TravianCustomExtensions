@@ -30,6 +30,18 @@ async function detectGameOrigin() {
 async function refresh() {
 	await detectGameOrigin();
 	app.state = await loadState();
+
+	// One-shot server-type detection (3-tribe / 5-tribe / 6-tribe)
+	if (!app.state.settings.serverType && app.gameOrigin) {
+		try {
+			const res = await chrome.runtime.sendMessage({ type: 'flp:detectServerType' });
+			if (res?.ok && res.serverType) {
+				await mutate(st => { st.settings.serverType = res.serverType; });
+				app.state = await loadState();
+				console.log('[FLP] server type detected:', res.serverType);
+			}
+		} catch { /* non-critical */ }
+	}
 	// One-shot migration: move any per-village scout/failedScout lists into global,
 	// and ensure all required global lists exist.
 	await mutate(st => {

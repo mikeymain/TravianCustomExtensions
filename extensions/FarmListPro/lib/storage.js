@@ -32,6 +32,7 @@ function defaultSettings() {
 		unitCosts,
 		serverSpeedMultiplier: 1,
 		mapSize: 200, // radius; updated from /api/v1/map/config when available
+		serverType: null, // '3-tribe' | '5-tribe' | '6-tribe' — detected on first dashboard load
 	};
 }
 

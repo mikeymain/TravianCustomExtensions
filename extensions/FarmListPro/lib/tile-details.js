@@ -130,7 +130,7 @@ function parseTileHtml(html) {
 	// Tribe icon
 	const tribeMatch = cleaned.match(/class="[^"]*\btribe(\d)\b/);
 	if (tribeMatch) {
-		const map = { 1: 'roman', 2: 'teuton', 3: 'gaul', 6: 'egyptian', 7: 'hun' };
+		const map = { 1: 'roman', 2: 'teuton', 3: 'gaul', 6: 'egyptian', 7: 'hun', 8: 'spartan' };
 		out.tribe = map[parseInt(tribeMatch[1], 10)] || null;
 	}
 

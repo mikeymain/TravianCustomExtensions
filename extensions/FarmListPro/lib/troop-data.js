@@ -51,6 +51,17 @@ export const UNITS = {
 	marauder:     { tribe: 'hun',      speed: 14, carry: 80,  cost: { wood: 450, clay: 560, iron: 610, crop: 140 } },
 	logades:      { tribe: 'hun',      speed: 4,  carry: 0,   cost: { wood: 1030, clay: 370, iron: 330, crop: 80 } },
 	ballista:     { tribe: 'hun',      speed: 3,  carry: 0,   cost: { wood: 900, clay: 1200, iron: 600, crop: 60 } },
+
+	// Spartans (6-tribe only). Stat values are T4.6 defaults; 6-tribe rebalance
+	// of other tribes is TODO — currently all tribes share the 5-tribe values.
+	hoplite:      { tribe: 'spartan',  speed: 7,  carry: 35,  cost: { wood: 135, clay: 115, iron: 170, crop: 55 } },
+	sentinel:     { tribe: 'spartan',  speed: 9,  carry: 0,   cost: { wood: 140, clay: 100, iron: 20,  crop: 40 } },
+	shieldsman:   { tribe: 'spartan',  speed: 6,  carry: 50,  cost: { wood: 160, clay: 150, iron: 185, crop: 65 } },
+	twinsteel:    { tribe: 'spartan',  speed: 6,  carry: 70,  cost: { wood: 235, clay: 350, iron: 320, crop: 80 } },
+	elpidaRider:  { tribe: 'spartan',  speed: 16, carry: 80,  cost: { wood: 450, clay: 560, iron: 610, crop: 180 } },
+	corinthian:   { tribe: 'spartan',  speed: 13, carry: 50,  cost: { wood: 700, clay: 620, iron: 675, crop: 170 } },
+	ramSpartan:   { tribe: 'spartan',  speed: 4,  carry: 0,   cost: { wood: 950, clay: 470, iron: 360, crop: 70 } },
+	catapultSpartan:{tribe: 'spartan', speed: 3,  carry: 0,   cost: { wood: 875, clay: 1250, iron: 700, crop: 80 } },
 };
 
 // Wall defense bonus per level: baseMultiplier^level
@@ -61,6 +72,7 @@ export const WALL_MULTIPLIERS = {
 	gaul:     { type: 'Palisade',   base: 1.025 },
 	egyptian: { type: 'Stone Wall', base: 1.025 },
 	hun:      { type: 'Makeshift',  base: 1.020 },
+	spartan:  { type: 'Defensive',  base: 1.025 },
 	natar:    { type: 'City Wall',  base: 1.030 },
 };
 
@@ -97,4 +109,7 @@ export const UNIT_T_INDEX = {
 	// Huns
 	mercenary: 1, bowman: 2, spotter: 3, steppeRider: 4, marksman: 5, marauder: 6,
 	logades: 7, ballista: 8,
+	// Spartans
+	hoplite: 1, sentinel: 2, shieldsman: 3, twinsteel: 4, elpidaRider: 5, corinthian: 6,
+	ramSpartan: 7, catapultSpartan: 8,
 };
