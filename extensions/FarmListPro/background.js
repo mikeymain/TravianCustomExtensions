@@ -24,6 +24,81 @@ try {
 	console.warn('[FarmListPro] could not set session access level:', e);
 }
 
+// Hourly BP expiry check — moves targets out of the BP list back into
+// whatever routing fits now that protection has ended.
+chrome.alarms.create('flp:bpCheck', { periodInMinutes: 60, when: Date.now() + 5000 });
+
+function torusDeltaBg(a, b, mapSize) {
+	if (!mapSize || mapSize <= 0) return a - b;
+	const span = 2 * mapSize + 1;
+	let d = a - b;
+	if (d > mapSize) d -= span;
+	if (d < -mapSize) d += span;
+	return d;
+}
+function distanceBg(v1, v2, mapSize) {
+	const dx = torusDeltaBg(v1.x, v2.x, mapSize);
+	const dy = torusDeltaBg(v1.y, v2.y, mapSize);
+	return Math.sqrt(dx * dx + dy * dy);
+}
+
+async function releaseExpiredBp() {
+	const ROOT = 'flp_state_v1';
+	const stored = await chrome.storage.local.get(ROOT);
+	const st = stored[ROOT];
+	if (!st) return;
+	const bpList = Object.values(st.lists).find(
+		l => l.scope === 'global' && l.kind === 'beginnersProtection'
+	);
+	if (!bpList) return;
+	const now = Date.now();
+	const mapSize = st.settings?.mapSize || 200;
+	const released = [];
+	const stillProtected = [];
+	for (const tid of bpList.targetIds) {
+		const t = st.targets[tid];
+		if (!t) continue;
+		if (t.bpEndsAt && t.bpEndsAt <= now) {
+			t.bpEndsAt = null;
+			t.tags = (t.tags || []).filter(x => x !== 'bp');
+			// Route back into distance buckets / oasis for every village
+			for (const village of Object.values(st.villages)) {
+				if (village.isScouter) continue;
+				if (t.type === 'oasis') {
+					const oasisList = Object.values(st.lists).find(
+						l => l.scope === 'village' && l.villageId === village.id && l.kind === 'oasis'
+					);
+					if (oasisList && !oasisList.targetIds.includes(tid)) oasisList.targetIds.push(tid);
+					continue;
+				}
+				const d = distanceBg(village, t, mapSize);
+				const bucket = village.distanceBuckets.find(b =>
+					d >= b.min && d < (b.max == null ? Infinity : b.max)
+				);
+				if (!bucket) continue;
+				const list = Object.values(st.lists).find(
+					l => l.scope === 'village' && l.villageId === village.id && l.kind === 'distance' && l.bucketId === bucket.id
+				);
+				if (list && !list.targetIds.includes(tid)) list.targetIds.push(tid);
+			}
+			released.push(tid);
+		} else {
+			stillProtected.push(tid);
+		}
+	}
+	if (released.length > 0) {
+		bpList.targetIds = stillProtected;
+		st.meta = st.meta || {};
+		st.meta.bpReleasedTodayBadge = [...(st.meta.bpReleasedTodayBadge || []), ...released];
+		await chrome.storage.local.set({ [ROOT]: st });
+		console.log('[FLP] released from BP:', released);
+	}
+}
+
+chrome.alarms.onAlarm.addListener(alarm => {
+	if (alarm.name === 'flp:bpCheck') releaseExpiredBp();
+});
+
 // Injected into a live Travian tab. Reads the sidebar village list from the DOM
 // the same way OasisCalc does. Must be a self-contained function (serialized across).
 function readSidebarVillagesFromDOM() {
@@ -101,11 +176,27 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 			const ROOT = 'flp_state_v1';
 			const st = (await chrome.storage.local.get(ROOT))[ROOT];
 			if (!st) return sendResponse({ ok: false, error: 'no state' });
-			const t = st.targets[msg.targetId];
+			const tid = msg.targetId;
+			const t = st.targets[tid];
 			if (t) {
 				const parsed = Date.parse(msg.untilText.replace(/\./g, '-'));
 				t.bpEndsAt = Number.isFinite(parsed) ? parsed : Date.now() + 7 * 86400000;
 				if (!t.tags.includes('bp')) t.tags.push('bp');
+
+				// Reroute: remove from all non-BP lists (distance buckets, oasis, etc.)
+				// and push into the global Beginner's Protection list.
+				const bpList = Object.values(st.lists).find(
+					l => l.scope === 'global' && l.kind === 'beginnersProtection'
+				);
+				for (const list of Object.values(st.lists)) {
+					if (list === bpList) continue;
+					if (list.targetIds.includes(tid)) {
+						list.targetIds = list.targetIds.filter(id => id !== tid);
+					}
+				}
+				if (bpList && !bpList.targetIds.includes(tid)) {
+					bpList.targetIds.push(tid);
+				}
 			}
 			await chrome.storage.local.set({ [ROOT]: st });
 			sendResponse({ ok: true });
