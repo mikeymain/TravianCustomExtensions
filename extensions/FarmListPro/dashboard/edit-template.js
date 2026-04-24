@@ -2,18 +2,42 @@ import { UNITS } from '../lib/troop-data.js';
 
 export function openEditTemplateModal(state, list) {
 	return new Promise(resolve => {
-		const village = state.villages[list.villageId];
+		const isGlobal = list.scope === 'global';
+		const villages = Object.values(state.villages);
+		if (villages.length === 0) {
+			alert('Add a village first.');
+			resolve(null);
+			return;
+		}
+
+		// Picker state: which village's template are we currently editing?
+		let village = isGlobal
+			? villages[0]
+			: state.villages[list.villageId];
 		if (!village) { resolve(null); return; }
-		const existing = village.troopTemplates?.[list.bucketId] || village.troopTemplates?.[list.kind] || null;
-		const tribe = village.tribe || null;
+
+		const readExisting = () => isGlobal
+			? (list.troopTemplates?.[village.id] || null)
+			: (village.troopTemplates?.[list.bucketId] || village.troopTemplates?.[list.kind] || null);
+
+		let existing = readExisting();
+		let tribe = village.tribe || null;
 
 		const overlay = document.createElement('div');
 		overlay.className = 'modal-overlay';
+		const villagePickerHtml = isGlobal
+			? `<label>Sender village</label>
+			   <select class="village-picker" style="margin-bottom:12px;">
+			     ${villages.map(v => `<option value="${v.id}">${escapeHtml(v.name)}${v.tribe ? ` (${v.tribe})` : ''}</option>`).join('')}
+			   </select>`
+			: '';
+
 		overlay.innerHTML = `
 			<div class="modal">
 				<h3>Troop template — ${escapeHtml(list.name)}</h3>
+				${villagePickerHtml}
 				<div class="tpl-subtitle" style="color:var(--text-tertiary); font-size:11px; margin-bottom:10px;">
-					${tribe ? `Sender: ${escapeHtml(village.name)} (${tribe})` : escapeHtml(village.name)}
+					${isGlobal ? `Configure per-village templates; sender is chosen at send time per target.` : (tribe ? `Sender: ${escapeHtml(village.name)} (${tribe})` : escapeHtml(village.name))}
 				</div>
 				<label>Units (add multiple for mixed sends)</label>
 				<div class="tpl-rows"></div>
@@ -26,13 +50,39 @@ export function openEditTemplateModal(state, list) {
 		document.body.appendChild(overlay);
 		const rowsRoot = overlay.querySelector('.tpl-rows');
 
-		// Normalize existing into array-of-rows form
-		let initialRows;
-		if (existing?.units?.length) initialRows = existing.units.map(u => ({ unitType: u.unitType, count: u.count }));
-		else if (existing?.unitType) initialRows = [{ unitType: existing.unitType, count: existing.count }];
-		else initialRows = [{ unitType: '', count: 0 }];
+		// Cache of edits made per-village during this modal session
+		// (only matters for global lists with the village picker)
+		const pendingByVillage = {};
 
 		const rows = [];
+
+		function readRowsToTemplate() {
+			const result = rows
+				.map(r => ({
+					unitType: r.querySelector('.u').value,
+					count: parseInt(r.querySelector('.c').value, 10) || 0,
+				}))
+				.filter(r => r.unitType && r.count > 0);
+			if (result.length === 0) return null;
+			return result.length === 1
+				? { unitType: result[0].unitType, count: result[0].count }
+				: { units: result };
+		}
+
+		function rebuildRows(template) {
+			rows.length = 0;
+			rowsRoot.innerHTML = '';
+			let initialRows;
+			if (template?.units?.length) initialRows = template.units.map(u => ({ unitType: u.unitType, count: u.count }));
+			else if (template?.unitType) initialRows = [{ unitType: template.unitType, count: template.count }];
+			else initialRows = [{ unitType: '', count: 0 }];
+			for (const r of initialRows) addRow(r);
+			const addBtn = document.createElement('button');
+			addBtn.textContent = '+ Add unit';
+			addBtn.style.marginBottom = '12px';
+			addBtn.addEventListener('click', () => addRow({ unitType: '', count: 0 }));
+			rowsRoot.appendChild(addBtn);
+		}
 
 		function addRow(initial) {
 			const row = document.createElement('div');
@@ -53,28 +103,40 @@ export function openEditTemplateModal(state, list) {
 			});
 		}
 
-		for (const r of initialRows) addRow(r);
+		rebuildRows(existing);
 
-		const addBtn = document.createElement('button');
-		addBtn.textContent = '+ Add unit';
-		addBtn.style.marginBottom = '12px';
-		addBtn.addEventListener('click', () => addRow({ unitType: '', count: 0 }));
-		rowsRoot.appendChild(addBtn);
+		// Village picker (globals only)
+		const picker = overlay.querySelector('.village-picker');
+		if (picker) {
+			picker.addEventListener('change', () => {
+				// Stash current edits under the outgoing village
+				pendingByVillage[village.id] = readRowsToTemplate();
+				// Switch village
+				village = state.villages[picker.value];
+				tribe = village?.tribe || null;
+				existing = pendingByVillage[village.id] !== undefined
+					? pendingByVillage[village.id]
+					: (list.troopTemplates?.[village.id] || null);
+				rebuildRows(existing);
+			});
+		}
 
 		overlay.querySelector('.cancel').addEventListener('click', () => { overlay.remove(); resolve(null); });
 		overlay.querySelector('.confirm').addEventListener('click', () => {
-			const result = rows
-				.map(r => ({
-					unitType: r.querySelector('.u').value,
-					count: parseInt(r.querySelector('.c').value, 10) || 0,
-				}))
-				.filter(r => r.unitType && r.count > 0);
+			// Capture the current editor state under the current village
+			pendingByVillage[village.id] = readRowsToTemplate();
 			overlay.remove();
-			if (result.length === 0) { resolve(null); return; }
-			// Always save as multi-unit shape for consistency, but collapse to single form when only one
-			resolve(result.length === 1
-				? { unitType: result[0].unitType, count: result[0].count }
-				: { units: result });
+			if (isGlobal) {
+				// Return a map of all villages we edited this session
+				const map = { ...(list.troopTemplates || {}) };
+				for (const [vid, tpl] of Object.entries(pendingByVillage)) {
+					if (tpl) map[vid] = tpl;
+					else delete map[vid];
+				}
+				resolve({ __global: true, troopTemplates: map });
+				return;
+			}
+			resolve(pendingByVillage[village.id]);
 		});
 		overlay.addEventListener('click', e => { if (e.target === overlay) { overlay.remove(); resolve(null); } });
 	});

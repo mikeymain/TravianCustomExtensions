@@ -79,18 +79,31 @@ async function autoDiscoverVillages() {
 	}
 	const existing = new Set(Object.keys(app.state.villages));
 	const toAdd = res.villages.filter(v => !existing.has(v.id));
-	if (toAdd.length === 0) {
-		alert(`All ${res.villages.length} villages already added.`);
-		return;
-	}
+	const toUpdate = res.villages.filter(v => existing.has(v.id));
+
 	await mutate(st => {
 		for (const v of toAdd) {
 			const village = makeVillage({ id: v.id, name: v.name, x: v.x, y: v.y, isScouter: false, tribe: v.tribe });
 			st.villages[village.id] = village;
 			seedVillageLists(st, village);
 		}
+		// Refresh mutable fields on existing villages (tribe, coords, name) without
+		// clobbering user edits like isScouter or troopTemplates.
+		for (const v of toUpdate) {
+			const cur = st.villages[v.id];
+			if (!cur) continue;
+			if (v.tribe && !cur.tribe) cur.tribe = v.tribe;
+			if (v.name && !cur.name) cur.name = v.name;
+			cur.x = v.x;
+			cur.y = v.y;
+		}
 	});
-	alert(`Added ${toAdd.length} village${toAdd.length > 1 ? 's' : ''}: ${toAdd.map(v => v.name).join(', ')}`);
+
+	const msg = [
+		toAdd.length ? `Added ${toAdd.length}: ${toAdd.map(v => v.name).join(', ')}` : null,
+		toUpdate.length ? `Refreshed ${toUpdate.length} existing (tribe, coords).` : null,
+	].filter(Boolean).join(' • ');
+	alert(msg || 'No changes.');
 	refresh();
 }
 

@@ -128,10 +128,13 @@ async function fetchTroopsAtVillage(origin, villageId) {
 }
 
 function defaultTemplateFor(list, village) {
-	const v = village.troopTemplates?.[list.bucketId]
+	// Global lists store per-village templates on the list itself.
+	if (list.scope === 'global') {
+		return list.troopTemplates?.[village.id] || null;
+	}
+	return village.troopTemplates?.[list.bucketId]
 		|| village.troopTemplates?.[list.kind]
 		|| null;
-	return v || null;
 }
 
 function normalizeTemplate(template) {

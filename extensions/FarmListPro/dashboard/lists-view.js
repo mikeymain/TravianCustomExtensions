@@ -50,11 +50,18 @@ export function renderList(root, app, { onChange }) {
 		const tpl = await openEditTemplateModal(state, list);
 		if (!tpl) return;
 		await mutate(st => {
-			const v = st.villages[list.villageId];
-			if (!v) return;
-			if (!v.troopTemplates) v.troopTemplates = {};
-			const key = list.bucketId || list.kind;
-			v.troopTemplates[key] = tpl;
+			if (tpl.__global) {
+				// Global list: store per-village templates on the list itself
+				const l = st.lists[list.id];
+				l.troopTemplates = tpl.troopTemplates;
+			} else {
+				// Village-scoped list: store on the village, keyed by bucket/kind
+				const v = st.villages[list.villageId];
+				if (!v) return;
+				if (!v.troopTemplates) v.troopTemplates = {};
+				const key = list.bucketId || list.kind;
+				v.troopTemplates[key] = tpl;
+			}
 		});
 		onChange();
 	});
@@ -199,6 +206,13 @@ function describeTpl(t) {
 }
 
 function describeTemplate(village, list) {
+	// Global list: per-village templates live on the list itself
+	if (list.scope === 'global') {
+		const map = list.troopTemplates || {};
+		const count = Object.keys(map).length;
+		if (count === 0) return null;
+		return `${count} per-village template${count > 1 ? 's' : ''}`;
+	}
 	if (!village) return null;
 	const key = list.bucketId || list.kind;
 	const t = village.troopTemplates?.[key];
