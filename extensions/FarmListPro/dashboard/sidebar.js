@@ -11,7 +11,7 @@ export function renderSidebar(app, { onSelectList, onAddVillage, onAutoDiscover,
 	villagesUl.innerHTML = '';
 
 	// Global lists — Scout first, then the rest in the order defined below.
-	const globalOrder = ['scout', 'failedScout', 'wall', 'defended', 'cranny', 'bigHit', 'beginnersProtection'];
+	const globalOrder = ['scout', 'bigHit', 'beginnersProtection', 'failedScout', 'wall', 'defended', 'cranny', 'banned'];
 	const globals = Object.values(state.lists)
 		.filter(l => l.scope === 'global')
 		.sort((a, b) => {

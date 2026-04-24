@@ -254,21 +254,26 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 						t.type = 'village';
 					}
 
-					// Beginner's Protection: reroute out of all other lists into the global BP list.
+					// BP / banned routing: both are un-raidable, but different lists.
 					if (info.isBp) {
-						if (!t.tags.includes('bp')) t.tags.push('bp');
-						t.bpEndsAt = info.bpEndsAt || t.bpEndsAt || (Date.now() + 7 * 86400000);
-						const bpList = Object.values(st.lists).find(
-							l => l.scope === 'global' && l.kind === 'beginnersProtection'
+						const isBanned = !!info.bannedPlayer;
+						const targetKind = isBanned ? 'banned' : 'beginnersProtection';
+						const tag = isBanned ? 'banned' : 'bp';
+						if (!t.tags.includes(tag)) t.tags.push(tag);
+						if (!isBanned) {
+							t.bpEndsAt = info.bpEndsAt || t.bpEndsAt || (Date.now() + 7 * 86400000);
+						}
+						const targetList = Object.values(st.lists).find(
+							l => l.scope === 'global' && l.kind === targetKind
 						);
 						for (const list of Object.values(st.lists)) {
-							if (list === bpList) continue;
+							if (list === targetList) continue;
 							if (list.targetIds.includes(tid)) {
 								list.targetIds = list.targetIds.filter(id => id !== tid);
 							}
 						}
-						if (bpList && !bpList.targetIds.includes(tid)) {
-							bpList.targetIds.push(tid);
+						if (targetList && !targetList.targetIds.includes(tid)) {
+							targetList.targetIds.push(tid);
 						}
 					}
 				}

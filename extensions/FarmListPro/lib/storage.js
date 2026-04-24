@@ -194,6 +194,7 @@ export function ensureGlobalLists(state) {
 	ensureGlobalList(state, 'defended', 'Defended');
 	ensureGlobalList(state, 'cranny', 'Cranny');
 	ensureGlobalList(state, 'bigHit', 'Big hit');
+	ensureGlobalList(state, 'banned', 'Banned');
 }
 
 // Migration: move village-scoped wall/defended/cranny/bigHit lists into globals.

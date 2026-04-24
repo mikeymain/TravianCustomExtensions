@@ -69,13 +69,26 @@ function parseTileHtml(html) {
 		bpEndsAt: null,
 	};
 
-	// Beginner's Protection: shield icon class OR plain text label.
-	if (/\bbeginners?Protection\b|iBeginnersProtection|beginner[’'`]?s\s+protection/i.test(cleaned)) {
+	// Beginner's Protection: decode common HTML entities so we match &#39;
+	// and look for shield class OR "beginner[ -]?s protection" text.
+	const decoded = cleaned
+		.replace(/&#39;|&apos;/g, "'")
+		.replace(/&quot;/g, '"')
+		.replace(/&amp;/g, '&');
+
+	if (/\bbeginners?Protection\b|iBeginnersProtection|beginner[’'`]?s?\s+protection/i.test(decoded)) {
 		out.isBp = true;
-		// Parse end date from text, e.g. "until 2026-04-30 12:00"
-		const bpDate = cleaned.match(/beginner[’'`]?s\s+protection[\s\S]{0,80}?(\d{4}[\-\/\.]\d{1,2}[\-\/\.]\d{1,2}(?:[\s,]+\d{1,2}:\d{2})?)/i);
+		// Travian shows "until 29.04.26, 04:51" → DD.MM.YY, HH:MM. Parse manually.
+		const bpDate = decoded.match(/beginner[’'`]?s?\s+protection[\s\S]{0,60}?until\s+(\d{1,2})[\.\/-](\d{1,2})[\.\/-](\d{2,4})(?:[\s,]+(\d{1,2}):(\d{2}))?/i);
 		if (bpDate) {
-			const ts = Date.parse(bpDate[1].replace(/\./g, '-').replace(/\//g, '-'));
+			let [, dd, mm, yy, hh, mn] = bpDate;
+			let year = parseInt(yy, 10);
+			if (year < 100) year += 2000; // "26" → 2026
+			const month = parseInt(mm, 10) - 1;
+			const day = parseInt(dd, 10);
+			const hour = hh ? parseInt(hh, 10) : 0;
+			const minute = mn ? parseInt(mn, 10) : 0;
+			const ts = new Date(year, month, day, hour, minute).getTime();
 			if (Number.isFinite(ts)) out.bpEndsAt = ts;
 		}
 	}

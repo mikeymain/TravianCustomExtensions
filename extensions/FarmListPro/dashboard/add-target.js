@@ -51,6 +51,7 @@ export function openAddTargetModal(state) {
 							<option value="global:bigHit">→ Big hit list</option>
 							<option value="global:failedScout">→ Failed scout list</option>
 							<option value="global:beginnersProtection">→ Beginner's protection</option>
+							<option value="global:banned">→ Banned</option>
 						</optgroup>
 					</select>
 				</label>
