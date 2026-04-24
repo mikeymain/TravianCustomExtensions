@@ -1,5 +1,6 @@
 import { mutate } from '../lib/storage.js';
 import { openEditTemplateModal } from './edit-template.js';
+import { sendList } from './send-list.js';
 
 export function renderBulkBar(app, { onChange }) {
 	const existing = document.getElementById('bulk-bar');
@@ -13,12 +14,41 @@ export function renderBulkBar(app, { onChange }) {
 	bar.className = 'bulk-bar';
 	bar.innerHTML = `
 		<span class="bulk-count">${ids.length} list${ids.length > 1 ? 's' : ''} selected</span>
+		<button class="bulk-send primary">Send selected</button>
 		<button class="bulk-template">Set template</button>
 		<button class="bulk-enable-rampage">Enable</button>
 		<button class="bulk-disable-rampage">Disable</button>
 		<button class="bulk-clear">Clear selection</button>
 	`;
 	document.body.appendChild(bar);
+
+	bar.querySelector('.bulk-send').addEventListener('click', async () => {
+		const sendBtn = bar.querySelector('.bulk-send');
+		sendBtn.disabled = true;
+		const originalLabel = sendBtn.textContent;
+		let totalOpened = 0;
+		let skippedLists = [];
+		for (const id of ids) {
+			const list = app.state.lists[id];
+			if (!list) continue;
+			if (list.targetIds.length === 0) { skippedLists.push(`${list.name} (empty)`); continue; }
+			sendBtn.textContent = `Sending ${list.name}…`;
+			try {
+				const res = await sendList(app, list);
+				totalOpened += res.opened || 0;
+				if (res.opened === 0) skippedLists.push(`${list.name} (${res.reason || 'no send'})`);
+			} catch (e) {
+				skippedLists.push(`${list.name} (error: ${e.message})`);
+			}
+		}
+		sendBtn.textContent = originalLabel;
+		sendBtn.disabled = false;
+		const msg = `Opened ${totalOpened} tab${totalOpened !== 1 ? 's' : ''} across ${ids.length} list${ids.length > 1 ? 's' : ''}.`
+			+ (skippedLists.length ? `\nSkipped: ${skippedLists.join(', ')}` : '');
+		alert(msg);
+		app.multiSelectedIds.clear();
+		onChange();
+	});
 
 	bar.querySelector('.bulk-template').addEventListener('click', async () => {
 		// Pick the first selected list to shape the modal (must belong to a village)
