@@ -1,4 +1,5 @@
 import { UNITS, unitsForServer } from '../lib/troop-data.js';
+import { createUnitDropdown } from './unit-dropdown.js';
 
 export function openEditTemplateModal(state, list) {
 	return new Promise(resolve => {
@@ -59,7 +60,7 @@ export function openEditTemplateModal(state, list) {
 		function readRowsToTemplate() {
 			const result = rows
 				.map(r => ({
-					unitType: r.querySelector('.u').value,
+					unitType: r._dropdown?.value || '',
 					count: parseInt(r.querySelector('.c').value, 10) || 0,
 				}))
 				.filter(r => r.unitType && r.count > 0);
@@ -89,12 +90,19 @@ export function openEditTemplateModal(state, list) {
 			row.className = 'tpl-row';
 			row.style.cssText = 'display:flex; gap:8px; margin-bottom:8px; align-items:center;';
 			row.innerHTML = `
-				<select class="u" style="flex:1;">${unitOptions(initial.unitType, tribe, state.settings.serverType)}</select>
+				<div class="u-slot" style="flex:1;"></div>
 				<input type="number" class="c" min="0" value="${initial.count || 0}" style="width: 80px;"/>
 				<button class="rm" title="Remove unit">×</button>
 			`;
 			rowsRoot.appendChild(row);
 			rows.push(row);
+			const dd = createUnitDropdown({
+				tribe,
+				serverType: state.settings.serverType,
+				value: initial.unitType || '',
+			});
+			row.querySelector('.u-slot').appendChild(dd.el);
+			row._dropdown = dd;
 			const countInput = row.querySelector('.c');
 			countInput.addEventListener('focus', () => countInput.select());
 			countInput.addEventListener('click', () => countInput.select());
@@ -185,12 +193,19 @@ export function openPerTargetTemplateModal(state, list, target, initial) {
 			row.className = 'tpl-row';
 			row.style.cssText = 'display:flex; gap:8px; margin-bottom:8px; align-items:center;';
 			row.innerHTML = `
-				<select class="u" style="flex:1;">${unitOptions(initial.unitType, tribe, state.settings.serverType)}</select>
+				<div class="u-slot" style="flex:1;"></div>
 				<input type="number" class="c" min="0" value="${initial.count || 0}" style="width: 80px;"/>
 				<button class="rm" title="Remove unit">×</button>
 			`;
 			rowsRoot.appendChild(row);
 			rows.push(row);
+			const dd = createUnitDropdown({
+				tribe,
+				serverType: state.settings.serverType,
+				value: initial.unitType || '',
+			});
+			row.querySelector('.u-slot').appendChild(dd.el);
+			row._dropdown = dd;
 			const countInput = row.querySelector('.c');
 			countInput.addEventListener('focus', () => countInput.select());
 			countInput.addEventListener('click', () => countInput.select());
@@ -213,7 +228,7 @@ export function openPerTargetTemplateModal(state, list, target, initial) {
 		overlay.querySelector('.confirm').addEventListener('click', () => {
 			const result = rows
 				.map(r => ({
-					unitType: r.querySelector('.u').value,
+					unitType: r._dropdown?.value || '',
 					count: parseInt(r.querySelector('.c').value, 10) || 0,
 				}))
 				.filter(r => r.unitType && r.count > 0);
