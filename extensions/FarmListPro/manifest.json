@@ -24,7 +24,7 @@
 			"matches": ["*://*.travian.com/build.php*"],
 			"js": ["content/content-rallyfill.js", "content/content-senddetect.js"],
 			"run_at": "document_idle"
-		},
+		}
 	],
 	"web_accessible_resources": [
 		{
