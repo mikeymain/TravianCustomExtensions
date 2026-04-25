@@ -394,6 +394,8 @@ button.primary:hover {
 .targets-table .name-link:hover { color: var(--accent-amber); }
 .targets-table .coord-link { color: var(--text-secondary); font-family: "SF Mono", Consolas, monospace; font-size: 11px; font-weight: 400; }
 .targets-table .unknown-name { color: var(--text-tertiary); font-weight: 400; font-style: italic; }
+.targets-table .bp-ends { color: var(--accent-blue); font-variant-numeric: tabular-nums; }
+.targets-table .bp-rel { color: var(--text-tertiary); font-size: 11px; margin-left: 4px; }
 
 .targets-table .tpl-edit-btn {
 	background: transparent;

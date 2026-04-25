@@ -112,9 +112,26 @@ export function renderList(root, app, { onChange }) {
 		return;
 	}
 
+	const isBp = list.scope === 'global' && list.kind === 'beginnersProtection';
+
 	const table = document.createElement('table');
 	table.className = 'targets-table';
-	table.innerHTML = `
+	table.innerHTML = isBp
+		? `
+		<thead>
+			<tr>
+				<th>Name</th>
+				<th>Coords</th>
+				<th>Type</th>
+				<th>Pop</th>
+				<th>Tags</th>
+				<th>BP ends</th>
+				<th></th>
+			</tr>
+		</thead>
+		<tbody></tbody>
+		`
+		: `
 		<thead>
 			<tr>
 				<th>Name</th>
@@ -149,24 +166,37 @@ export function renderList(root, app, { onChange }) {
 			? `<span class="tpl-override" title="per-target override">${escapeHtml(tplDesc)}</span>`
 			: `<span class="tpl-inherit" title="inherits list template">${escapeHtml(tplDesc)}</span>`;
 
-		tr.innerHTML = `
-			<td><a class="name-link" href="#" target="_blank">${displayName}</a></td>
-			<td><a class="coord-link" href="#" target="_blank">(${t.x}|${t.y})</a></td>
-			<td>${t.type}</td>
-			<td>${distCell}</td>
-			<td>${t.population ?? '—'}</td>
-			<td><button class="tpl-edit-btn" title="Edit troops for this target">${tplCell}</button></td>
-			<td>${tagHtml}</td>
-			<td>—</td>
-			<td>—</td>
-			<td>—</td>
-			<td><button class="remove-btn" data-tid="${t.id}" title="Remove from this list">×</button></td>
-		`;
+		if (isBp) {
+			const bpCell = t.bpEndsAt ? formatBpEnd(t.bpEndsAt) : '—';
+			tr.innerHTML = `
+				<td><a class="name-link" href="#" target="_blank">${displayName}</a></td>
+				<td><a class="coord-link" href="#" target="_blank">(${t.x}|${t.y})</a></td>
+				<td>${t.type}</td>
+				<td>${t.population ?? '—'}</td>
+				<td>${tagHtml}</td>
+				<td class="bp-ends">${bpCell}</td>
+				<td><button class="remove-btn" data-tid="${t.id}" title="Remove from this list">×</button></td>
+			`;
+		} else {
+			tr.innerHTML = `
+				<td><a class="name-link" href="#" target="_blank">${displayName}</a></td>
+				<td><a class="coord-link" href="#" target="_blank">(${t.x}|${t.y})</a></td>
+				<td>${t.type}</td>
+				<td>${distCell}</td>
+				<td>${t.population ?? '—'}</td>
+				<td><button class="tpl-edit-btn" title="Edit troops for this target">${tplCell}</button></td>
+				<td>${tagHtml}</td>
+				<td>—</td>
+				<td>—</td>
+				<td>—</td>
+				<td><button class="remove-btn" data-tid="${t.id}" title="Remove from this list">×</button></td>
+			`;
+		}
 		const origin = app.gameOrigin || localStorage.getItem('flp_game_origin') || '';
 		const mapUrl = origin + `/karte.php?x=${t.x}&y=${t.y}`;
 		tr.querySelector('.name-link').href = mapUrl;
 		tr.querySelector('.coord-link').href = mapUrl;
-		tr.querySelector('.tpl-edit-btn').addEventListener('click', async () => {
+		tr.querySelector('.tpl-edit-btn')?.addEventListener('click', async () => {
 			const current = list.troopOverrides?.[t.id] || getListTemplate(village, list) || null;
 			const next = await openPerTargetTemplateModal(state, list, t, current);
 			if (next === undefined) return; // cancelled
@@ -220,6 +250,20 @@ function describeTemplate(village, list) {
 	if (Array.isArray(t.units)) return t.units.map(u => `${u.count} ${u.unitType}`).join(' + ');
 	if (t.unitType) return `${t.count} ${t.unitType}`;
 	return null;
+}
+
+function formatBpEnd(ts) {
+	const ms = ts - Date.now();
+	if (ms <= 0) return 'expired';
+	const d = new Date(ts);
+	const dateStr = d.toLocaleString(undefined, {
+		month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+	});
+	const days = Math.floor(ms / 86400000);
+	const hours = Math.floor((ms % 86400000) / 3600000);
+	const mins = Math.floor((ms % 3600000) / 60000);
+	const rel = days > 0 ? `${days}d ${hours}h` : hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+	return `${dateStr} <span class="bp-rel">(in ${rel})</span>`;
 }
 
 function timeAgo(ts) {
