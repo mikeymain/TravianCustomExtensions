@@ -6,7 +6,7 @@
 //   dd.value = 'phalanx'; // set programmatically
 
 import { iconHtmlFor } from '../lib/unit-icons.js';
-import { unitsForServer } from '../lib/troop-data.js';
+import { unitsForServer, unitDisplayName } from '../lib/troop-data.js';
 
 export function createUnitDropdown({ tribe, serverType, value = '', onChange }) {
 	const wrap = document.createElement('div');
@@ -35,7 +35,7 @@ export function createUnitDropdown({ tribe, serverType, value = '', onChange }) 
 			trigger.innerHTML = `<span class="flp-unit-dd-placeholder">— pick unit —</span><span class="flp-unit-dd-caret">▾</span>`;
 			return;
 		}
-		trigger.innerHTML = `${iconHtmlFor(val)} <span class="flp-unit-dd-label">${val}</span><span class="flp-unit-dd-caret">▾</span>`;
+		trigger.innerHTML = `${iconHtmlFor(val)} <span class="flp-unit-dd-label">${unitDisplayName(val)}</span><span class="flp-unit-dd-caret">▾</span>`;
 	}
 
 	function renderMenu() {
@@ -45,7 +45,7 @@ export function createUnitDropdown({ tribe, serverType, value = '', onChange }) 
 			const item = document.createElement('div');
 			item.className = 'flp-unit-dd-item';
 			if (name === currentValue) item.classList.add('selected');
-			item.innerHTML = `${iconHtmlFor(name)} <span>${name}</span>`;
+			item.innerHTML = `${iconHtmlFor(name)} <span>${unitDisplayName(name)}</span>`;
 			item.addEventListener('click', e => {
 				e.stopPropagation();
 				setValue(name);

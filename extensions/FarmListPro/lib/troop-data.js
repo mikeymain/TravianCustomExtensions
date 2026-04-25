@@ -43,7 +43,7 @@ const UNITS_5T = {
 	phalanx:      { tribe: 'gaul', speed: 7, carry: 35, a:  15, di:  40, dc:  50, crop: 1, cost: { wood:  100, clay:  130, iron:   55, crop:   30 } },
 	swordsman:    { tribe: 'gaul', speed: 6, carry: 45, a:  65, di:  35, dc:  20, crop: 1, cost: { wood:  140, clay:  150, iron:  185, crop:   60 } },
 	pathfinder:   { tribe: 'gaul', speed:17, carry:  0, a:   0, di:  20, dc:  10, crop: 2, cost: { wood:  170, clay:  150, iron:   20, crop:   40 }, scout: true },
-	tTheutates:   { tribe: 'gaul', speed:19, carry: 75, a:  90, di:  25, dc:  40, crop: 2, cost: { wood:  350, clay:  450, iron:  230, crop:   60 } },
+	thunder:	  { tribe: 'gaul', speed:19, carry: 75, a:  90, di:  25, dc:  40, crop: 2, cost: { wood:  350, clay:  450, iron:  230, crop:   60 } },
 	druidrider:   { tribe: 'gaul', speed:16, carry: 35, a:  45, di: 115, dc:  55, crop: 2, cost: { wood:  360, clay:  330, iron:  280, crop:  120 } },
 	haeduan:      { tribe: 'gaul', speed:13, carry: 65, a: 140, di:  50, dc: 165, crop: 3, cost: { wood:  500, clay:  620, iron:  675, crop:  170 } },
 	ramGaul:      { tribe: 'gaul', speed: 4, carry:  0, a:  50, di:  30, dc: 105, crop: 3, cost: { wood:  950, clay:  555, iron:  330, crop:   75 } },
@@ -98,7 +98,7 @@ const UNITS_6T_OVERLAY = {
 	phalanx:      { tribe: 'gaul', speed: 7, carry: 35, a:  15, di:  40, dc:  50, crop: 1, cost: { wood:  100, clay:  130, iron:   55, crop:   30 } },
 	swordsman:    { tribe: 'gaul', speed: 7, carry: 45, a:  70, di:  35, dc:  20, crop: 1, cost: { wood:  140, clay:  150, iron:  185, crop:   60 } },
 	pathfinder:   { tribe: 'gaul', speed:17, carry:  0, a:   0, di:  20, dc:  10, crop: 2, cost: { wood:  170, clay:  150, iron:   20, crop:   40 }, scout: true },
-	tTheutates:   { tribe: 'gaul', speed:19, carry: 75, a: 110, di:  25, dc:  40, crop: 2, cost: { wood:  320, clay:  415, iron:  210, crop:   55 } },
+	thunder:      { tribe: 'gaul', speed:19, carry: 75, a: 110, di:  25, dc:  40, crop: 2, cost: { wood:  320, clay:  415, iron:  210, crop:   55 } },
 	druidrider:   { tribe: 'gaul', speed:16, carry: 35, a:  45, di: 115, dc:  55, crop: 2, cost: { wood:  360, clay:  330, iron:  280, crop:  120 } },
 	haeduan:      { tribe: 'gaul', speed:13, carry: 65, a: 150, di:  65, dc: 165, crop: 3, cost: { wood:  485, clay:  600, iron:  650, crop:  165 } },
 	ramGaul:      { tribe: 'gaul', speed: 4, carry:  0, a:  50, di:  30, dc: 105, crop: 3, cost: { wood:  950, clay:  555, iron:  330, crop:   75 } },
@@ -118,7 +118,7 @@ const UNITS_SPARTAN = {
 	elpidaRider:  { tribe: 'spartan', speed:16, carry: 80, a:  70, di: 110, dc: 120, crop: 2, cost: { wood:  450, clay:  560, iron:  610, crop:  180 } },
 	corinthian:   { tribe: 'spartan', speed:13, carry: 50, a: 140, di:  40, dc: 160, crop: 3, cost: { wood:  700, clay:  620, iron:  675, crop:  170 } },
 	ramSpartan:   { tribe: 'spartan', speed: 4, carry:  0, a:  60, di:  30, dc:  80, crop: 3, cost: { wood:  950, clay:  470, iron:  360, crop:   70 } },
-	catapultSpartan:{tribe:'spartan', speed: 3, carry:  0, a:  60, di:  55, dc:  10, crop: 6, cost: { wood:  875, clay: 1250, iron:  700, crop:   80 } },
+	cataSpartan:{tribe:'spartan', speed: 3, carry:  0, a:  60, di:  55, dc:  10, crop: 6, cost: { wood:  875, clay: 1250, iron:  700, crop:   80 } },
 };
 
 // Resolve the UNITS table for a given server type. Missing entries on
@@ -163,6 +163,40 @@ export function unitSpeed(unitType, serverType) {
 	return unitsForServer(serverType)[unitType]?.speed || 0;
 }
 
+// Internal-key → human display name. Falls back to the key itself.
+// Used by unit-icons / unit-dropdown so tribe-disambiguated keys
+// (ramTeuton, catapultGaul, …) render as just "Ram" / "Catapult".
+export const UNIT_DISPLAY_NAMES = {
+	// Romans
+	legionnaire: 'Legionnaire', praetorian: 'Praetorian', imperian: 'Imperian',
+	eqLegatus: 'Equites Legati', eqImperatoris: 'Equites Imperatoris', eqCaesaris: 'Equites Caesaris',
+	ram: 'Ram', catapult: 'Catapult',
+	// Teutons
+	clubswinger: 'Clubswinger', spearman: 'Spearman', axeman: 'Axeman', scout: 'Scout',
+	paladin: 'Paladin', tKnight: 'Teutonic Knight',
+	ramTeuton: 'Ram', catapultTeuton: 'Catapult',
+	// Gauls
+	phalanx: 'Phalanx', swordsman: 'Swordsman', pathfinder: 'Pathfinder',
+	thunder: 'Theutates Thunder', druidrider: 'Druidrider', haeduan: 'Haeduan',
+	ramGaul: 'Ram', trebuchet: 'Trebuchet',
+	// Egyptians
+	slaveMilitia: 'Slave Militia', ashWarden: 'Ash Warden', khopeshWarrior: 'Khopesh Warrior',
+	sopduExplorer: 'Sopdu Explorer', anhurGuard: 'Anhur Guard', reshephChariot: 'Resheph Chariot',
+	ramEgyptian: 'Ram', stonethrower: 'Stone Catapult',
+	// Huns
+	mercenary: 'Mercenary', bowman: 'Bowman', spotter: 'Spotter',
+	steppeRider: 'Steppe Rider', marksman: 'Marksman', marauder: 'Marauder',
+	logades: 'Logades', ballista: 'Ballista',
+	// Spartans
+	hoplite: 'Hoplite', sentinel: 'Sentinel', shieldsman: 'Shieldsman',
+	twinsteel: 'Twinsteel Therion', elpidaRider: 'Elpida Rider', corinthian: 'Corinthian Crusher',
+	ramSpartan: 'Ram', cataSpartan: 'Catapult',
+};
+
+export function unitDisplayName(unitType) {
+	return UNIT_DISPLAY_NAMES[unitType] || unitType;
+}
+
 // Map internal unit name → Travian's tN index within the tribe (1-10).
 // Server-type independent — Travian's troop[tN] field indices don't change
 // between 5-tribe and 6-tribe.
@@ -174,7 +208,7 @@ export const UNIT_T_INDEX = {
 	legionnaire: 1, praetorian: 2, imperian: 3, eqLegatus: 4, eqImperatoris: 5, eqCaesaris: 6,
 	ram: 7, catapult: 8,
 	// Gauls
-	phalanx: 1, swordsman: 2, pathfinder: 3, tTheutates: 4, druidrider: 5, haeduan: 6,
+	phalanx: 1, swordsman: 2, pathfinder: 3, thunder: 4, druidrider: 5, haeduan: 6,
 	ramGaul: 7, trebuchet: 8,
 	// Egyptians
 	slaveMilitia: 1, ashWarden: 2, khopeshWarrior: 3, sopduExplorer: 4, anhurGuard: 5, reshephChariot: 6,
@@ -184,5 +218,5 @@ export const UNIT_T_INDEX = {
 	logades: 7, ballista: 8,
 	// Spartans
 	hoplite: 1, sentinel: 2, shieldsman: 3, twinsteel: 4, elpidaRider: 5, corinthian: 6,
-	ramSpartan: 7, catapultSpartan: 8,
+	ramSpartan: 7, cataSpartan: 8,
 };

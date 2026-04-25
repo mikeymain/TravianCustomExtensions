@@ -3,6 +3,7 @@ import { distance } from '../lib/distance.js';
 import { sendList } from './send-list.js';
 import { openEditTemplateModal, openPerTargetTemplateModal } from './edit-template.js';
 import { iconHtmlFor } from '../lib/unit-icons.js';
+import { unitDisplayName } from '../lib/troop-data.js';
 
 export function renderPlaceholder(root, state) {
 	const vCount = Object.keys(state.villages).length;
@@ -236,8 +237,8 @@ function getListTemplate(village, list) {
 
 function describeTpl(t) {
 	if (!t) return null;
-	if (Array.isArray(t.units)) return t.units.map(u => `${u.count} ${u.unitType}`).join(' + ');
-	if (t.unitType) return `${t.count} ${t.unitType}`;
+	if (Array.isArray(t.units)) return t.units.map(u => `${u.count} ${unitDisplayName(u.unitType)}`).join(' + ');
+	if (t.unitType) return `${t.count} ${unitDisplayName(t.unitType)}`;
 	return null;
 }
 
@@ -248,7 +249,7 @@ function describeTplWithIcons(t) {
 		const txt = `${u.count}`;
 		return icon
 			? `<span class="tpl-unit">${icon}<span class="tpl-count">${txt}</span></span>`
-			: `<span class="tpl-unit">${escapeHtml(u.count + ' ' + u.unitType)}</span>`;
+			: `<span class="tpl-unit">${escapeHtml(u.count + ' ' + unitDisplayName(u.unitType))}</span>`;
 	};
 	if (Array.isArray(t.units)) return t.units.map(fmt).join(' ');
 	if (t.unitType) return fmt(t);
