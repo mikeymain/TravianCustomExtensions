@@ -475,7 +475,13 @@ button.primary:hover {
 	height: 30px;
 	margin-top: 4px;
 }
-.modal .tpl-rows input[type="number"].c { height: 30px; }
+.modal .tpl-rows input[type="number"].c {
+	height: 30px;
+	padding: 0 8px;
+	margin-bottom: 0;
+	width: 80px;
+	box-sizing: border-box;
+}
 .tpl-unit {
 	display: inline-flex;
 	align-items: center;
