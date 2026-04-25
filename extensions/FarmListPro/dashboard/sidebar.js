@@ -41,11 +41,17 @@ export function renderSidebar(app, { onSelectList, onAddVillage, onAutoDiscover,
 		label.textContent = village.name + (village.isScouter ? ' ⚑' : '');
 		header.appendChild(caret);
 		header.appendChild(label);
-		header.addEventListener('click', () => {
+		const toggleCollapse = () => {
 			wrap.classList.toggle('collapsed');
 			if (wrap.classList.contains('collapsed')) collapsed.add(village.id);
 			else collapsed.delete(village.id);
 			saveCollapsed(collapsed);
+		};
+		header.addEventListener('click', toggleCollapse);
+		// Also collapse when the user clicks the empty space inside the wrap
+		// (left of the nested list-rows, or the wrap padding itself), not on a list row.
+		wrap.addEventListener('click', (e) => {
+			if (e.target === wrap || e.target === inner) toggleCollapse();
 		});
 		wrap.appendChild(header);
 
