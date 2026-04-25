@@ -397,6 +397,22 @@ button.primary:hover {
 .targets-table .bp-ends { color: var(--accent-blue); font-variant-numeric: tabular-nums; }
 .targets-table .bp-rel { color: var(--text-tertiary); font-size: 11px; margin-left: 4px; }
 
+/* Unit icons */
+.flp-unit-icon {
+	width: 16px;
+	height: 16px;
+	vertical-align: middle;
+	image-rendering: -webkit-optimize-contrast;
+}
+.tpl-unit {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	margin-right: 6px;
+}
+.tpl-unit:last-child { margin-right: 0; }
+.tpl-count { font-variant-numeric: tabular-nums; }
+
 .targets-table .tpl-edit-btn {
 	background: transparent;
 	border: 1px solid transparent;

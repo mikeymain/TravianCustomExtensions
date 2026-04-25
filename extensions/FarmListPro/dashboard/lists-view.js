@@ -2,6 +2,7 @@ import { mutate } from '../lib/storage.js';
 import { distance } from '../lib/distance.js';
 import { sendList } from './send-list.js';
 import { openEditTemplateModal, openPerTargetTemplateModal } from './edit-template.js';
+import { loadIconCache, iconHtmlFor } from '../lib/unit-icons.js';
 
 export function renderPlaceholder(root, state) {
 	const vCount = Object.keys(state.villages).length;
@@ -11,13 +12,14 @@ export function renderPlaceholder(root, state) {
 	root.innerHTML = `<div id="placeholder">${msg}</div>`;
 }
 
-export function renderList(root, app, { onChange }) {
+export async function renderList(root, app, { onChange }) {
 	const { state, selectedListId } = app;
 	const list = state.lists[selectedListId];
 	if (!list) { renderPlaceholder(root, state); return; }
 
 	const village = list.villageId ? state.villages[list.villageId] : null;
 	const mapSize = state.settings.mapSize;
+	const iconCache = await loadIconCache();
 
 	root.innerHTML = '';
 
@@ -44,8 +46,12 @@ export function renderList(root, app, { onChange }) {
 
 	// Troop template (shown + editable)
 	const tplTxt = describeTemplate(village, list);
+	const tpl = village ? getListTemplate(village, list) : null;
+	const tplWithIcons = tpl ? describeTplWithIcons(tpl, iconCache) : null;
 	const tplBtn = document.createElement('button');
-	tplBtn.textContent = tplTxt ? `Troops: ${tplTxt}` : 'Set troop template…';
+	tplBtn.innerHTML = tplWithIcons
+		? `Troops: ${tplWithIcons}`
+		: (tplTxt ? `Troops: ${escapeHtml(tplTxt)}` : 'Set troop template…');
 	tplBtn.addEventListener('click', async () => {
 		const tpl = await openEditTemplateModal(state, list);
 		if (!tpl) return;
@@ -161,10 +167,11 @@ export function renderList(root, app, { onChange }) {
 
 		const displayName = t.name ? escapeHtml(t.name) : `<span class="unknown-name">unknown</span>`;
 		const override = list.troopOverrides?.[t.id];
-		const tplDesc = describeTpl(override) || describeTpl(getListTemplate(village, list)) || '—';
+		const effectiveTpl = override || getListTemplate(village, list);
+		const tplDesc = describeTplWithIcons(effectiveTpl, iconCache) || '—';
 		const tplCell = override
-			? `<span class="tpl-override" title="per-target override">${escapeHtml(tplDesc)}</span>`
-			: `<span class="tpl-inherit" title="inherits list template">${escapeHtml(tplDesc)}</span>`;
+			? `<span class="tpl-override" title="per-target override">${tplDesc}</span>`
+			: `<span class="tpl-inherit" title="inherits list template">${tplDesc}</span>`;
 
 		if (isBp) {
 			const bpCell = t.bpEndsAt ? formatBpEnd(t.bpEndsAt) : '—';
@@ -232,6 +239,20 @@ function describeTpl(t) {
 	if (!t) return null;
 	if (Array.isArray(t.units)) return t.units.map(u => `${u.count} ${u.unitType}`).join(' + ');
 	if (t.unitType) return `${t.count} ${t.unitType}`;
+	return null;
+}
+
+function describeTplWithIcons(t, iconCache) {
+	if (!t) return null;
+	const fmt = (u) => {
+		const icon = iconHtmlFor(u.unitType, iconCache);
+		const txt = `${u.count}`;
+		return icon
+			? `<span class="tpl-unit">${icon}<span class="tpl-count">${txt}</span></span>`
+			: `<span class="tpl-unit">${escapeHtml(u.count + ' ' + u.unitType)}</span>`;
+	};
+	if (Array.isArray(t.units)) return t.units.map(fmt).join(' ');
+	if (t.unitType) return fmt(t);
 	return null;
 }
 
