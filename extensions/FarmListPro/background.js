@@ -151,35 +151,6 @@ async function findGameTab() {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-	if (msg?.type === 'flp:cacheUnitIcons') {
-		(async () => {
-			const ICON_KEY = 'flp_unit_icons_v1';
-			const stored = (await chrome.storage.local.get(ICON_KEY))[ICON_KEY] || {};
-			let added = 0;
-			for (const { uid, src } of (msg.captures || [])) {
-				if (stored[uid]) continue;
-				try {
-					const res = await fetch(src);
-					if (!res.ok) continue;
-					const blob = await res.blob();
-					const dataUrl = await new Promise((resolve, reject) => {
-						const r = new FileReader();
-						r.onloadend = () => resolve(r.result);
-						r.onerror = reject;
-						r.readAsDataURL(blob);
-					});
-					stored[uid] = dataUrl;
-					added++;
-				} catch { /* skip */ }
-			}
-			if (added > 0) {
-				await chrome.storage.local.set({ [ICON_KEY]: stored });
-				console.log('[FLP] cached', added, 'unit icons; total:', Object.keys(stored).length);
-			}
-			sendResponse({ ok: true, added, total: Object.keys(stored).length });
-		})();
-		return true;
-	}
 	if (msg?.type === 'flp:raidArmed') {
 		// Content script confirms troop field is filled; no-op for now (telemetry hook)
 		console.log('[FLP] raid armed on target', msg.targetId, msg.raidId);

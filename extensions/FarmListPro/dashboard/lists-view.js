@@ -2,7 +2,7 @@ import { mutate } from '../lib/storage.js';
 import { distance } from '../lib/distance.js';
 import { sendList } from './send-list.js';
 import { openEditTemplateModal, openPerTargetTemplateModal } from './edit-template.js';
-import { loadIconCache, iconHtmlFor } from '../lib/unit-icons.js';
+import { iconHtmlFor } from '../lib/unit-icons.js';
 
 export function renderPlaceholder(root, state) {
 	const vCount = Object.keys(state.villages).length;
@@ -12,14 +12,13 @@ export function renderPlaceholder(root, state) {
 	root.innerHTML = `<div id="placeholder">${msg}</div>`;
 }
 
-export async function renderList(root, app, { onChange }) {
+export function renderList(root, app, { onChange }) {
 	const { state, selectedListId } = app;
 	const list = state.lists[selectedListId];
 	if (!list) { renderPlaceholder(root, state); return; }
 
 	const village = list.villageId ? state.villages[list.villageId] : null;
 	const mapSize = state.settings.mapSize;
-	const iconCache = await loadIconCache();
 
 	root.innerHTML = '';
 
@@ -47,7 +46,7 @@ export async function renderList(root, app, { onChange }) {
 	// Troop template (shown + editable)
 	const tplTxt = describeTemplate(village, list);
 	const tpl = village ? getListTemplate(village, list) : null;
-	const tplWithIcons = tpl ? describeTplWithIcons(tpl, iconCache) : null;
+	const tplWithIcons = tpl ? describeTplWithIcons(tpl) : null;
 	const tplBtn = document.createElement('button');
 	tplBtn.innerHTML = tplWithIcons
 		? `Troops: ${tplWithIcons}`
@@ -168,7 +167,7 @@ export async function renderList(root, app, { onChange }) {
 		const displayName = t.name ? escapeHtml(t.name) : `<span class="unknown-name">unknown</span>`;
 		const override = list.troopOverrides?.[t.id];
 		const effectiveTpl = override || getListTemplate(village, list);
-		const tplDesc = describeTplWithIcons(effectiveTpl, iconCache) || '—';
+		const tplDesc = describeTplWithIcons(effectiveTpl) || '—';
 		const tplCell = override
 			? `<span class="tpl-override" title="per-target override">${tplDesc}</span>`
 			: `<span class="tpl-inherit" title="inherits list template">${tplDesc}</span>`;
@@ -242,10 +241,10 @@ function describeTpl(t) {
 	return null;
 }
 
-function describeTplWithIcons(t, iconCache) {
+function describeTplWithIcons(t) {
 	if (!t) return null;
 	const fmt = (u) => {
-		const icon = iconHtmlFor(u.unitType, iconCache);
+		const icon = iconHtmlFor(u.unitType);
 		const txt = `${u.count}`;
 		return icon
 			? `<span class="tpl-unit">${icon}<span class="tpl-count">${txt}</span></span>`

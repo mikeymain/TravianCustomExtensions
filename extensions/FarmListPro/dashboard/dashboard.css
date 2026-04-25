@@ -397,12 +397,16 @@ button.primary:hover {
 .targets-table .bp-ends { color: var(--accent-blue); font-variant-numeric: tabular-nums; }
 .targets-table .bp-rel { color: var(--text-tertiary); font-size: 11px; margin-left: 4px; }
 
-/* Unit icons */
+/* Unit icons (CSS sprite from bundled icons/units/<tribe>_small.png) */
 .flp-unit-icon {
+	display: inline-block;
 	width: 16px;
 	height: 16px;
 	vertical-align: middle;
+	background-repeat: no-repeat;
+	background-size: 16px auto;
 	image-rendering: -webkit-optimize-contrast;
+	flex-shrink: 0;
 }
 .tpl-unit {
 	display: inline-flex;

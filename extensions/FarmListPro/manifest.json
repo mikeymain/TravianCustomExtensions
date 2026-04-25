@@ -25,11 +25,6 @@
 			"js": ["content/content-rallyfill.js", "content/content-senddetect.js"],
 			"run_at": "document_idle"
 		},
-		{
-			"matches": ["*://*.travian.com/*"],
-			"js": ["content/content-icon-grabber.js"],
-			"run_at": "document_idle"
-		}
 	],
 	"web_accessible_resources": [
 		{
