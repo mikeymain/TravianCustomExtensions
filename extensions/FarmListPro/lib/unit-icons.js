@@ -32,9 +32,15 @@ export async function loadIconCache() {
 
 export function iconHtmlFor(unitType, cache) {
 	const uid = unitUid(unitType);
-	if (!uid || !cache) return '';
+	if (!uid || !cache) {
+		console.log('[FLP icon] miss: no uid for', unitType, 'cache?', !!cache);
+		return '';
+	}
 	const dataUrl = cache[uid] || cache[String(uid)];
-	if (!dataUrl) return '';
+	if (!dataUrl) {
+		console.log('[FLP icon] miss:', unitType, '→ uid', uid, 'cached uids:', Object.keys(cache));
+		return '';
+	}
 	return `<img class="flp-unit-icon" src="${dataUrl}" alt="${unitType}" title="${unitType}"/>`;
 }
 
