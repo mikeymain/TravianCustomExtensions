@@ -49,8 +49,9 @@ export function renderList(root, app, { onChange }) {
 	const tpl = village ? getListTemplate(village, list) : null;
 	const tplWithIcons = tpl ? describeTplWithIcons(tpl) : null;
 	const tplBtn = document.createElement('button');
+	tplBtn.className = 'tpl-btn';
 	tplBtn.innerHTML = tplWithIcons
-		? `Troops: ${tplWithIcons}`
+		? `<span class="tpl-btn-label">Troops:</span> ${tplWithIcons}`
 		: (tplTxt ? `Troops: ${escapeHtml(tplTxt)}` : 'Set troop template…');
 	tplBtn.addEventListener('click', async () => {
 		const tpl = await openEditTemplateModal(state, list);
