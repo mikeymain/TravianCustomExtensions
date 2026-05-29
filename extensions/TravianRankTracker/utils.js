@@ -57,6 +57,26 @@ function cleanSmartNum(str) {
 	return digits ? parseInt(digits, 10) : null;
 }
 
+/**
+ * Format an elapsed-time duration (ms) into a compact human label.
+ *   >= 1 day  -> "Xd Yh"
+ *   >= 1 hour -> "Yh Zm"
+ *   else      -> "Zm"   (floored, never negative)
+ *
+ * @param {number} ms - Elapsed milliseconds.
+ * @returns {string}
+ */
+function formatDuration(ms) {
+	if (!(ms > 0)) return "0m";
+	const totalMin = Math.floor(ms / 60000);
+	const days = Math.floor(totalMin / 1440);
+	const hours = Math.floor((totalMin % 1440) / 60);
+	const mins = totalMin % 60;
+	if (days > 0) return `${days}d ${hours}h`;
+	if (hours > 0) return `${hours}h ${mins}m`;
+	return `${mins}m`;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    §2  HTML → DATA EXTRACTORS
    ═══════════════════════════════════════════════════════════════════════ */
