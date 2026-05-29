@@ -1,5 +1,14 @@
 # Travian Rank Tracker v5.0 — Refactor Changelog
 
+## v4.6.0 — Playtime
+
+- **New:** Header now shows playtime — elapsed time since the first recorded
+  snapshot for the current server (e.g. `⏱ 4d 6h`).
+- Anchored to a never-trimmed `firstSeen_{origin}` key written once in
+  `saveToHistory`, so it stays correct past the ~41-day history cap.
+
+---
+
 ## 🐛 Bug Fix: Data Gap During Sleep
 
 ### Root Cause
