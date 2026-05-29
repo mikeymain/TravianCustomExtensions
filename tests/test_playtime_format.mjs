@@ -18,16 +18,27 @@ const utilsCode = readFileSync(
 
 let passed = 0;
 let failed = 0;
+const _queue = [];
 function test(name, fn) {
-	try {
-		fn();
-		passed++;
-		console.log(`  ✓ ${name}`);
-	} catch (e) {
-		failed++;
-		console.log(`  ✗ ${name}`);
-		console.log(`    ${e.message}`);
+	_queue.push({ name, fn });
+}
+
+async function runAll() {
+	for (const { name, fn } of _queue) {
+		try {
+			await fn();
+			passed++;
+			console.log(`  ✓ ${name}`);
+		} catch (e) {
+			failed++;
+			console.log(`  ✗ ${name}`);
+			console.log(`    ${e.message}`);
+		}
 	}
+	console.log(
+		`\n${passed + failed} tests: ${passed} passed, ${failed} failed\n`,
+	);
+	process.exit(failed > 0 ? 1 : 0);
 }
 
 const MIN = 60 * 1000;
@@ -51,5 +62,51 @@ test("4d 6h", () =>
 	assert.equal(formatDuration(4 * DAY + 6 * HOUR + 30 * MIN), "4d 6h"));
 test("negative clamps to 0m", () => assert.equal(formatDuration(-5000), "0m"));
 
-console.log(`\n${passed + failed} tests: ${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+// --- saveToHistory firstSeen anchor ------------------------------------
+
+function makeApi(initial = {}) {
+	const store = { ...initial };
+	const norm = (keys) => (Array.isArray(keys) ? keys : [keys]);
+	return {
+		__store: store,
+		storage: {
+			local: {
+				async get(keys) {
+					const out = {};
+					for (const k of norm(keys)) if (k in store) out[k] = store[k];
+					return out;
+				},
+				async set(obj) {
+					Object.assign(store, obj);
+				},
+			},
+		},
+	};
+}
+
+const KEY = "history_https://ts1.travian.com";
+const FS = "firstSeen_https://ts1.travian.com";
+
+console.log("\nsaveToHistory firstSeen anchor:");
+
+test("new server: anchor = first snapshot timestamp", async () => {
+	const api = makeApi();
+	await saveToHistory({ timestamp: 1000 }, api, KEY);
+	assert.equal(api.__store[FS], 1000);
+});
+
+test("existing history: anchor backfills from oldest entry", async () => {
+	const api = makeApi({
+		[KEY]: [{ timestamp: 500 }, { timestamp: 99999 }],
+	});
+	await saveToHistory({ timestamp: 5_000_000 }, api, KEY);
+	assert.equal(api.__store[FS], 500);
+});
+
+test("anchor is set once and never advanced", async () => {
+	const api = makeApi({ [FS]: 1000, [KEY]: [{ timestamp: 1000 }] });
+	await saveToHistory({ timestamp: 9_000_000 }, api, KEY);
+	assert.equal(api.__store[FS], 1000);
+});
+
+runAll();

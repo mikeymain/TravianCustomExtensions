@@ -426,6 +426,17 @@ async function saveToHistory(current, api, storageKey) {
 	// Trim oldest entries to stay within cap
 	while (hist.length > MAX_HISTORY_LEN) hist.shift();
 
+	// Playtime anchor: snapshot the start time ONCE into a never-trimmed key.
+	// Derive `firstSeen_{origin}` from the `history_{origin}` storage key.
+	const firstSeenKey = `firstSeen_${storageKey.slice("history_".length)}`;
+	const fsRes = await api.storage.local.get([firstSeenKey]);
+	if (fsRes[firstSeenKey] == null) {
+		// Prefer the oldest retained snapshot (backfills pre-existing users);
+		// fall back to the current snapshot for a brand-new server.
+		const anchor = hist.length > 0 ? hist[0].timestamp : current.timestamp;
+		await api.storage.local.set({ [firstSeenKey]: anchor });
+	}
+
 	await api.storage.local.set({ [storageKey]: hist });
 	return hist;
 }
