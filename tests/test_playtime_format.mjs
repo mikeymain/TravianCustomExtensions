@@ -22,9 +22,19 @@ const _queue = [];
 function test(name, fn) {
 	_queue.push({ name, fn });
 }
+// Queue a section header so it prints in order with the tests below it
+// (test bodies run later, inside runAll).
+function section(name) {
+	_queue.push({ section: name });
+}
 
 async function runAll() {
-	for (const { name, fn } of _queue) {
+	for (const item of _queue) {
+		if (item.section) {
+			console.log(`\n${item.section}:`);
+			continue;
+		}
+		const { name, fn } = item;
 		try {
 			await fn();
 			passed++;
@@ -45,7 +55,7 @@ const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-console.log("\nformatDuration:");
+section("formatDuration");
 
 test("zero → 0m", () => assert.equal(formatDuration(0), "0m"));
 test("sub-minute floors to 0m", () =>
@@ -87,7 +97,7 @@ function makeApi(initial = {}) {
 const KEY = "history_https://ts1.travian.com";
 const FS = "firstSeen_https://ts1.travian.com";
 
-console.log("\nsaveToHistory firstSeen anchor:");
+section("saveToHistory firstSeen anchor");
 
 test("new server: anchor = first snapshot timestamp", async () => {
 	const api = makeApi();
