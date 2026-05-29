@@ -109,6 +109,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 		await fetchAndRender(serverOrigin, storageKey);
 	}
 
+	await updatePlaytime(serverOrigin);
+
 	// ── Backup / Restore ──
 	initBackupRestore();
 
@@ -185,6 +187,32 @@ function initZoomControls(savedZoom) {
 function setUpdateStatus(text) {
 	const el = document.getElementById("last-update");
 	if (el) el.innerText = text;
+}
+
+/**
+ * Render the playtime label: elapsed time since the first recorded snapshot
+ * for `serverOrigin`. Reads the never-trimmed `firstSeen_{origin}` anchor,
+ * falling back to the oldest retained history entry. Hidden when unknown.
+ */
+async function updatePlaytime(serverOrigin) {
+	const el = document.getElementById("playtime");
+	if (!el || !serverOrigin) return;
+
+	const firstSeenKey = `firstSeen_${serverOrigin}`;
+	const histKey = `history_${serverOrigin}`;
+	const res = await api.storage.local.get([firstSeenKey, histKey]);
+
+	let anchor = res[firstSeenKey];
+	if (anchor == null) {
+		const hist = res[histKey] || [];
+		anchor = hist.length > 0 ? hist[0].timestamp : null;
+	}
+
+	if (anchor == null) {
+		el.textContent = "";
+		return;
+	}
+	el.textContent = `⏱ ${formatDuration(Date.now() - anchor)}`;
 }
 
 /**
@@ -294,6 +322,8 @@ async function loadFromStorage(storageKey, serverOrigin) {
 	const data =
 		res[latestKey] || (hist.length > 0 ? hist[hist.length - 1] : { top10: [] });
 	if (data.timestamp) renderUI(data, hist);
+
+	await updatePlaytime(serverOrigin);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
