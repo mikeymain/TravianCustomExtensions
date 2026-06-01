@@ -2,6 +2,35 @@
  * Travian NPC Resource Helper v3.0 Styles
  */
 
+/* Per-resource lock toggle injected next to each NPC desired input. */
+button._npc-lock-btn {
+  display: inline-block !important;
+  vertical-align: middle !important;
+  margin-left: 4px !important;
+  padding: 2px 6px !important;
+  border: 1px solid #d8a93b !important;
+  background: #fff4d4 !important;
+  color: #000 !important;
+  border-radius: 4px !important;
+  cursor: pointer !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  opacity: 1 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35) !important;
+  transition: transform 0.1s ease, background-color 0.15s ease !important;
+}
+button._npc-lock-btn:hover {
+  background: #ffe79c !important;
+  transform: translateY(-1px);
+}
+button._npc-lock-btn._npc-lock-on {
+  background: #ffb84d !important;
+  border-color: #b97515 !important;
+}
+input[name^="desired"][readonly] {
+  background: #fff4d4 !important;
+}
+
 /* Smooth transitions for resource rows */
 ._r-resource {
   transition:
@@ -79,7 +108,7 @@
   background: rgba(255, 255, 255, 0.3);
 }
 ._r-tab.active {
-  color: #3d6b1c;
+  color: #228B22;
   border-bottom-color: #5a9e2f;
   background: rgba(255, 255, 255, 0.5);
 }
@@ -318,7 +347,7 @@
   font-weight: 700;
 }
 ._r-highlight {
-  color: #3d6b1c;
+  color: #228B22;
   font-size: 12px;
 }
 
@@ -338,7 +367,7 @@
   font-size: 11px;
 }
 ._r-ok {
-  color: #3d6b1c;
+  color: #228B22;
 }
 ._r-warn {
   color: #c07020;
@@ -395,7 +424,7 @@
 ._r-copy-btn._r-copy-ok {
   background: #edf7dc;
   border-color: #5a9e2f;
-  color: #3d6b1c;
+  color: #228B22;
 }
 ._r-btn._r-send-ok {
   background: linear-gradient(to bottom, #5cb85c, #3d8b3d);
@@ -457,7 +486,7 @@
   word-break: break-word;
 }
 ._r-unit-item.active span {
-  color: #3d6b1c;
+  color: #228B22;
 }
 
 /* ---- Resource sprite icon sizing ---- */
@@ -476,7 +505,7 @@
   border-radius: 4px;
   margin-top: 6px;
   font-size: 11px;
-  color: #3d6b1c;
+  color: #228B22;
 }
 ._r-info-block.warn {
   background: #fff8ee;

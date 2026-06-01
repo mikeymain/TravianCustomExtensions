@@ -14,7 +14,7 @@ function addControls() {
 
 	Object.assign(div.style, {
 		position: "fixed",
-		top: "20px",
+		top: "260px",
 		right: "20px",
 		zIndex: "9999",
 		padding: "15px",
@@ -57,32 +57,167 @@ function addControls() {
 
 	const backgroundToggle = createCheckbox("Open in background");
 
-	const divConc = document.createElement("div");
-	divConc.style.display = "flex";
-	divConc.style.alignItems = "center";
-	divConc.style.gap = "10px";
-	const lblConc = document.createElement("label");
-	lblConc.textContent = "Tabs at once:";
-	const inpConc = document.createElement("input");
-	inpConc.type = "number";
-	inpConc.min = "1";
-	inpConc.max = "15";
-	inpConc.value = "3";
-	inpConc.style.width = "50px";
-	divConc.appendChild(lblConc);
-	divConc.appendChild(inpConc);
-
 	settingsDiv.appendChild(backgroundToggle.label);
-	settingsDiv.appendChild(divConc);
+
+	// Auto-add each opened village to the in-game farm list (off by default).
+	const autoFarmToggle = createCheckbox("Add opened villages to farm list", false);
+	settingsDiv.appendChild(autoFarmToggle.label);
+
+	const mkSelect = () => {
+		const s = document.createElement("select");
+		Object.assign(s.style, {
+			padding: "4px",
+			border: "1px solid #ccc",
+			borderRadius: "4px",
+			fontSize: "12px",
+		});
+		return s;
+	};
+	const mkSelectRow = (labelText, select) => {
+		const row = document.createElement("label");
+		row.style.display = "flex";
+		row.style.flexDirection = "column";
+		row.style.gap = "3px";
+		const span = document.createElement("span");
+		span.textContent = labelText;
+		row.appendChild(span);
+		row.appendChild(select);
+		return row;
+	};
+
+	const villageSelect = mkSelect();
+	const listSelect = mkSelect();
+	settingsDiv.appendChild(mkSelectRow("Village:", villageSelect));
+	settingsDiv.appendChild(mkSelectRow("Farm list:", listSelect));
+
+	const refreshBtn = document.createElement("button");
+	refreshBtn.textContent = "↻ Refresh lists";
+	Object.assign(refreshBtn.style, {
+		padding: "6px",
+		backgroundColor: "#555",
+		color: "white",
+		border: "none",
+		borderRadius: "4px",
+		cursor: "pointer",
+		fontSize: "12px",
+	});
+	settingsDiv.appendChild(refreshBtn);
+
+	let farmData = { villages: [], lists: [] };
+
+	const fillVillages = (preselectDid) => {
+		villageSelect.innerHTML = "";
+		for (const v of farmData.villages) {
+			const o = document.createElement("option");
+			o.value = v.did;
+			o.textContent = v.name;
+			villageSelect.appendChild(o);
+		}
+		if (preselectDid) villageSelect.value = String(preselectDid);
+	};
+
+	const fillLists = (preselectId) => {
+		const did = villageSelect.value;
+		listSelect.innerHTML = "";
+		const lists = farmData.lists.filter(
+			(l) => !did || !l.villageDid || l.villageDid === did,
+		);
+		if (lists.length === 0) {
+			const o = document.createElement("option");
+			o.value = "";
+			o.textContent = "(no lists)";
+			listSelect.appendChild(o);
+			return;
+		}
+		for (const l of lists) {
+			const o = document.createElement("option");
+			o.value = l.id;
+			o.textContent = l.name;
+			listSelect.appendChild(o);
+		}
+		if (preselectId) listSelect.value = String(preselectId);
+	};
+
+	const persistFarmSettings = () => {
+		const opt = listSelect.selectedOptions[0];
+		browser.storage.local.set({
+			autoFarmEnabled: autoFarmToggle.checkbox.checked,
+			autoFarmVillageDid: villageSelect.value || "",
+			autoFarmListId: listSelect.value || "",
+			autoFarmListLabel: opt ? opt.textContent : "",
+		});
+	};
+
+	autoFarmToggle.checkbox.addEventListener("change", persistFarmSettings);
+	villageSelect.addEventListener("change", () => {
+		fillLists();
+		persistFarmSettings();
+	});
+	listSelect.addEventListener("change", persistFarmSettings);
+
+	refreshBtn.addEventListener("click", async () => {
+		const host = getServerDomain();
+		if (!host) {
+			if (statusDiv) {
+				statusDiv.textContent = "Open this from a Travian map link so I know the server.";
+				statusDiv.style.color = "#dc2626";
+			}
+			return;
+		}
+		const prev = refreshBtn.textContent;
+		refreshBtn.disabled = true;
+		refreshBtn.textContent = "Loading lists...";
+		try {
+			const res = await browser.runtime.sendMessage({ type: "GET_FARM_LISTS", host });
+			if (!res?.ok) {
+				if (statusDiv) {
+					statusDiv.textContent = "Couldn't load lists: " + (res?.error || "unknown");
+					statusDiv.style.color = "#dc2626";
+				}
+				return;
+			}
+			farmData = { villages: res.villages || [], lists: res.lists || [] };
+			browser.storage.local.set({ autoFarmCache: farmData });
+			fillVillages();
+			fillLists();
+			persistFarmSettings();
+			if (statusDiv) {
+				statusDiv.textContent = `Loaded ${farmData.lists.length} farm list(s).`;
+				statusDiv.style.color = "#2e86de";
+			}
+		} catch (e) {
+			if (statusDiv) {
+				statusDiv.textContent = "Error loading lists: " + e.message;
+				statusDiv.style.color = "#dc2626";
+			}
+		} finally {
+			refreshBtn.disabled = false;
+			refreshBtn.textContent = prev;
+		}
+	});
 
 	// --- Restore Settings ---
 	browser.storage.local
-		.get(["settingBackground", "settingConcurrency"])
+		.get([
+			"settingBackground",
+			"autoFarmEnabled",
+			"autoFarmVillageDid",
+			"autoFarmListId",
+			"autoFarmCache",
+		])
 		.then((res) => {
 			if (res.settingBackground !== undefined)
 				backgroundToggle.checkbox.checked = res.settingBackground;
-			if (res.settingConcurrency !== undefined)
-				inpConc.value = res.settingConcurrency;
+			if (res.autoFarmEnabled !== undefined)
+				autoFarmToggle.checkbox.checked = res.autoFarmEnabled;
+			if (res.autoFarmCache && (res.autoFarmCache.villages || res.autoFarmCache.lists)) {
+				farmData = {
+					villages: res.autoFarmCache.villages || [],
+					lists: res.autoFarmCache.lists || [],
+				};
+				fillVillages(res.autoFarmVillageDid);
+				fillLists(res.autoFarmListId);
+			}
 		});
 
 	const btnContainer = document.createElement("div");
@@ -107,13 +242,13 @@ function addControls() {
 
 		const settings = {
 			openInBackground: backgroundToggle.checkbox.checked,
-			concurrency: parseInt(inpConc.value) || 3,
+			autoFarm: autoFarmToggle.checkbox.checked,
 		};
 
 		browser.storage.local.set({
 			settingBackground: settings.openInBackground,
-			settingConcurrency: settings.concurrency,
 		});
+		persistFarmSettings();
 
 		beginCollection(settings);
 	};
@@ -142,6 +277,56 @@ function addControls() {
 	btnContainer.appendChild(startBtn);
 	btnContainer.appendChild(stopBtn);
 
+	// --- Send all listed villages to FarmList Pro (non-destructive) ---
+	const farmlistBtn = document.createElement("button");
+	farmlistBtn.textContent = "Send all to FarmList Pro";
+	Object.assign(farmlistBtn.style, {
+		padding: "10px",
+		backgroundColor: "#16a34a",
+		color: "white",
+		border: "none",
+		borderRadius: "4px",
+		fontWeight: "bold",
+		cursor: "pointer",
+	});
+	farmlistBtn.onclick = async () => {
+		await browser.storage.local.remove("collectionState");
+		const settings = { openInBackground: backgroundToggle.checkbox.checked };
+		browser.storage.local.set({ settingBackground: settings.openInBackground });
+		beginCollection(settings, "farmlist");
+	};
+
+	// --- Sort by population (reorders the current results page) ---
+	const sortBtn = document.createElement("button");
+	let popSortDesc = true;
+	const updateSortLabel = () => {
+		sortBtn.textContent = popSortDesc
+			? "Sort by Population ↓"
+			: "Sort by Population ↑";
+	};
+	Object.assign(sortBtn.style, {
+		padding: "10px",
+		backgroundColor: "#555",
+		color: "white",
+		border: "none",
+		borderRadius: "4px",
+		fontWeight: "bold",
+		cursor: "pointer",
+	});
+	updateSortLabel();
+	sortBtn.onclick = () => {
+		const sorted = sortVillagesByPopulation(popSortDesc);
+		if (!sorted) {
+			if (statusDiv) {
+				statusDiv.textContent = "No results table to sort.";
+				statusDiv.style.color = "#dc2626";
+			}
+			return;
+		}
+		popSortDesc = !popSortDesc;
+		updateSortLabel();
+	};
+
 	statusDiv = document.createElement("div");
 	statusDiv.id = "is-automator-status";
 	statusDiv.style.marginTop = "10px";
@@ -152,19 +337,52 @@ function addControls() {
 
 	div.appendChild(settingsDiv);
 	div.appendChild(btnContainer);
+	div.appendChild(farmlistBtn);
+	div.appendChild(sortBtn);
 	div.appendChild(statusDiv);
 	document.body.appendChild(div);
 }
 
 // --- LOGIC ---
 
-async function beginCollection(settings) {
+// The results table shows population history across the last five date columns
+// (e.g. "31-05" ... "27-05"). The most recent date holds current population.
+// Returns the cell index of that column, or -1 if not found.
+function getPopulationColumnIndex(table) {
+	const ths = Array.from(table.querySelectorAll("thead th"));
+	return ths.findIndex((th) => /^\d{1,2}-\d{1,2}$/.test(th.textContent.trim()));
+}
+
+// Reorder the visible result rows by current population. Returns false when
+// there is no results table on the page. Note: only the current page is
+// reordered — the site paginates server-side.
+function sortVillagesByPopulation(descending = true) {
+	const table = document.querySelector("table.table-inactives");
+	if (!table) return false;
+	const tbody = table.querySelector("tbody");
+	const colIdx = getPopulationColumnIndex(table);
+	if (!tbody || colIdx < 0) return false;
+
+	const rows = Array.from(tbody.querySelectorAll(":scope > tr"));
+	if (rows.length === 0) return false;
+
+	// parseInt reads the leading population number and stops at the whitespace
+	// before the change badge (e.g. "8" from "8<span>+8</span>").
+	const popOf = (row) => parseInt(row.children[colIdx]?.textContent, 10) || 0;
+
+	rows.sort((a, b) => (descending ? popOf(b) - popOf(a) : popOf(a) - popOf(b)));
+	rows.forEach((row) => tbody.appendChild(row));
+	return true;
+}
+
+async function beginCollection(settings, mode = "open") {
 	if (statusDiv) statusDiv.textContent = "Initializing...";
 
 	const initialState = {
 		isCollecting: true,
 		collectedUrls: [],
 		settings,
+		mode,
 		pageNum: 1,
 	};
 
@@ -212,11 +430,21 @@ async function processCurrentPage() {
 	});
 
 	state.collectedUrls = Array.from(existingSet);
+	await browser.storage.local.set({ collectionState: state });
 
 	if (statusDiv) {
 		statusDiv.textContent = `Page ${state.pageNum}: Found ${newCount} new. Total: ${state.collectedUrls.length}`;
 		statusDiv.style.color = "#2e86de";
 	}
+
+	// Hide every village on this page before paging onward. Skipped for the
+	// FarmList Pro export so the user's InactiveSearch list is left intact.
+	if (state.mode !== "farmlist") {
+		await hideAllVillagesOnPage(state.pageNum);
+	}
+
+	const stillCollecting = await browser.storage.local.get("collectionState");
+	if (!stillCollecting.collectionState?.isCollecting) return;
 
 	const nextBtn = findNextButton();
 
@@ -245,12 +473,59 @@ async function finishCollection(state) {
 		return;
 	}
 
+	if (state.mode === "farmlist") {
+		const targets = coordsFromUrls(state.collectedUrls);
+		if (statusDiv)
+			statusDiv.textContent = `Sending ${targets.length} villages to FarmList Pro...`;
+		browser.runtime.sendMessage({
+			type: "SEND_TO_FARMLIST",
+			host: getServerDomain(),
+			targets,
+		});
+		return;
+	}
+
+	// When auto-add-to-farm-list is on, mark each tab so farm_adder.js knows to
+	// run the Add-to-farm-list dialog on it (and leave normal map browsing alone).
+	const urls = state.settings.autoFarm
+		? state.collectedUrls.map((u) => u + "#flpfarm")
+		: state.collectedUrls;
+
 	browser.runtime.sendMessage({
 		type: "START_QUEUE",
-		urls: state.collectedUrls,
+		urls,
 		openInBackground: state.settings.openInBackground,
-		concurrency: state.settings.concurrency,
 	});
+}
+
+// Pull {x, y} pairs out of the collected karte.php URLs.
+function coordsFromUrls(urls) {
+	const out = [];
+	for (const u of urls) {
+		const m = u.match(/[?&]x=(-?\d+)&y=(-?\d+)/);
+		if (m) out.push({ x: parseInt(m[1], 10), y: parseInt(m[2], 10) });
+	}
+	return out;
+}
+
+async function hideAllVillagesOnPage(pageNum) {
+	const buttons = Array.from(document.querySelectorAll(".remove-village[data-vid]"));
+	if (buttons.length === 0) return 0;
+
+	let done = 0;
+	for (const el of buttons) {
+		const checkData = await browser.storage.local.get("collectionState");
+		if (!checkData.collectionState?.isCollecting) return done;
+
+		if (statusDiv) {
+			statusDiv.textContent = `Page ${pageNum}: Hiding ${done + 1} / ${buttons.length}...`;
+			statusDiv.style.color = "#2e86de";
+		}
+		el.click();
+		done++;
+		await new Promise((r) => setTimeout(r, 20));
+	}
+	return done;
 }
 
 function scrapeVillagesGlobal(serverDomain) {
@@ -341,6 +616,22 @@ browser.runtime.onMessage.addListener((msg) => {
 		if (msg.done) {
 			statusDiv.textContent = "Done! All villages processed.";
 			statusDiv.style.color = "#71d000";
+		}
+	}
+
+	if (msg.type === "FARMLIST_RESULT" && statusDiv) {
+		if (msg.ok) {
+			const r = msg.res || {};
+			statusDiv.textContent = `Sent to FarmList Pro: ${r.added} new (${r.total} total).`;
+			statusDiv.style.color = "#71d000";
+			if (r.villageCount === 0) {
+				statusDiv.textContent +=
+					" ⚠ No sender village in FarmList Pro for this server yet — add one so they route into lists.";
+				statusDiv.style.color = "#e0a800";
+			}
+		} else {
+			statusDiv.textContent = `FarmList Pro error: ${msg.error || msg.res?.error || "unreachable — is it installed & enabled?"}`;
+			statusDiv.style.color = "#dc2626";
 		}
 	}
 });

@@ -684,14 +684,14 @@ async function fetchAllEndpoints(serverOrigin, api, storageKey, options = {}) {
  * falls into Iron.
  */
 const RANK_TIERS = [
-	{ name: "immortal", maxPct: 0.003, color: "#a50512" },
-	{ name: "ascended", maxPct: 0.01, color: "#e668a5" },
-	{ name: "diamond", maxPct: 0.03, color: "hsl(250, 71%, 66%)" },
-	{ name: "emerald", maxPct: 0.08, color: "#13b958" },
-	{ name: "platinum", maxPct: 0.15, color: "#7ac3e0" },
-	{ name: "gold", maxPct: 0.25, color: "#ffb020" },
-	{ name: "silver", maxPct: 0.45, color: "#acacac" },
-	{ name: "bronze", maxPct: 0.75, color: "#cd7f32" },
+	{ name: "immortal", maxPct: 0.01, color: "#a50512" },
+	{ name: "ascended", maxPct: 0.03, color: "#e668a5" },
+	{ name: "diamond", maxPct: 0.1, color: "hsl(250, 71%, 66%)" },
+	{ name: "emerald", maxPct: 0.15, color: "#13b958" },
+	{ name: "platinum", maxPct: 0.20, color: "#7ac3e0" },
+	{ name: "gold", maxPct: 0.40, color: "#ffb020" },
+	{ name: "silver", maxPct: 0.6, color: "#acacac" },
+	{ name: "bronze", maxPct: 0.85, color: "#cd7f32" },
 	{ name: "iron", maxPct: 1.0, color: "#ffffff" },
 ];
 

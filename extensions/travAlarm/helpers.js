@@ -8,16 +8,19 @@ function parseSmartDuration(input) {
   if (!input) return null;
   let str = input.toString().trim();
 
-  // Handle 12h clock: "10pm", "10:30pm", "10am", "10:30am"
-  const ampmMatch = str.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+  // Handle 12h clock: "10pm", "10:30pm", "10:30:15pm", "10am", "10:30am"
+  const ampmMatch = str.match(
+    /^(\d{1,2})(?::(\d{2})(?::(\d{2}))?)?\s*(am|pm)$/i,
+  );
   if (ampmMatch) {
     let hours = parseInt(ampmMatch[1], 10);
     const minutes = ampmMatch[2] ? parseInt(ampmMatch[2], 10) : 0;
-    const period = ampmMatch[3].toLowerCase();
-    if (period === "pm" && hours !== 12) hours += 12;
+    const seconds = ampmMatch[3] ? parseInt(ampmMatch[3], 10) : 0;
+    const period = ampmMatch[4].toLowerCase();
+    if (period === "pm" && hours < 12) hours += 12;
     if (period === "am" && hours === 12) hours = 0;
     const targetDate = new Date();
-    targetDate.setHours(hours, minutes, 0, 0);
+    targetDate.setHours(hours, minutes, seconds, 0);
     if (targetDate.getTime() <= Date.now())
       targetDate.setDate(targetDate.getDate() + 1);
     return targetDate.getTime() - Date.now();

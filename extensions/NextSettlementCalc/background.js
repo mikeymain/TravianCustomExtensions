@@ -431,8 +431,10 @@ async function fetchServerData(baseUrl) {
 		await api.storage.local.set({ [key]: { ...data, ...updates } });
 		api.action.setBadgeText({ text: "" });
 		return true;
-	} catch (err) {
-		void err;
+	} catch {
+		// Network failure, parser regex miss, or storage write rejection.
+		// We don't surface these — the next periodic fetch will retry,
+		// and stale data in storage is better than crashing the worker.
 		api.action.setBadgeText({ text: "" });
 		return false;
 	}

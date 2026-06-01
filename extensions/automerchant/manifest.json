@@ -15,10 +15,17 @@
 				"resource-parser.js",
 				"troop-calculator.js",
 				"observers.js",
+				"hero-puller.js",
 				"ui.js",
 				"main.js"
 			],
 			"css": ["styles.css"],
+			"run_at": "document_end"
+		},
+		{
+			"matches": ["*://*.travian.com/*"],
+			"js": ["page-lock.js", "hero-bridge.js"],
+			"world": "MAIN",
 			"run_at": "document_end"
 		}
 	]

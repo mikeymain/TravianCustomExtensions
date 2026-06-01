@@ -4,12 +4,74 @@
 	<meta charset="UTF-8">
 	<title>FarmList Pro — Settings</title>
 	<link rel="stylesheet" href="../dashboard/dashboard.css">
+	<style>
+		body { padding: 0; }
+		.opts-wrap { max-width: 720px; margin: 0 auto; padding: 20px 24px 60px; }
+		.opts-section { margin-bottom: 28px; }
+		.opts-section h2 { font-size: 14px; margin: 0 0 8px; color: var(--text-primary); }
+		.opts-section p { color: var(--text-secondary); font-size: 12px; margin: 0 0 12px; }
+		.profiles-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+		.profiles-table th, .profiles-table td {
+			text-align: left;
+			padding: 8px 10px;
+			border-bottom: 1px solid var(--border-subtle);
+		}
+		.profiles-table th { color: var(--text-secondary); font-weight: 500; }
+		.profiles-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+		.profiles-table .active-dot { color: var(--accent-emerald); }
+		.opts-btn {
+			background: var(--bg-raised);
+			color: var(--text-secondary);
+			border: 1px solid var(--border-subtle);
+			border-radius: 4px;
+			padding: 5px 10px;
+			cursor: pointer;
+			font: inherit;
+			font-size: 12px;
+			margin-right: 4px;
+		}
+		.opts-btn:hover { color: var(--text-primary); border-color: var(--border-visible); }
+		.opts-btn.danger:hover { color: var(--accent-red); border-color: var(--accent-red); }
+	</style>
 </head>
 <body>
-	<div id="topbar"><span class="brand">FarmList Pro — Settings</span></div>
-	<main style="padding:16px;">
-		<p>Settings UI coming in a later phase.</p>
+	<div id="topbar">
+		<span class="brand">FarmList Pro — Settings</span>
+		<div class="topbar-actions">
+			<button id="btn-back">← Back to dashboard</button>
+		</div>
+	</div>
+	<main class="opts-wrap">
+		<section class="opts-section">
+			<h2>Bridges to other extensions</h2>
+			<p>Paste the OasisCalc extension ID (find it on <code>chrome://extensions</code>) so the per-village Oasis lists can pull known-oasis coords from OasisCalc within a radius.</p>
+			<label style="display:flex; gap:8px; align-items:center; font-size:12px;">
+				<span style="min-width:140px;">OasisCalc extension ID:</span>
+				<input id="oasiscalc-id" type="text" placeholder="bgkjbpchcjpdmijhgkpgnmbnghpinhfh" style="flex:1; max-width:340px; background:var(--bg-raised); color:var(--text-primary); border:1px solid var(--border-subtle); border-radius:4px; padding:5px 8px; font:inherit; font-size:12px;">
+				<button id="btn-test-oasiscalc" class="opts-btn">Test</button>
+				<button id="btn-save-bridges" class="opts-btn">Save</button>
+			</label>
+			<div id="bridge-status" style="font-size:11px; color:var(--text-tertiary); margin-top:6px;"></div>
+		</section>
+
+		<section class="opts-section">
+			<h2>Report scanning</h2>
+			<p>FarmList Pro periodically opens your in-game report inbox in a background tab to harvest new battle reports. Pause it here if you'd rather it never open report tabs on its own — manual "Fetch all" still works.</p>
+			<button id="btn-toggle-scan" class="opts-btn">Stop scanning reports</button>
+			<span id="scan-status" style="font-size:11px; color:var(--text-tertiary); margin-left:8px;"></span>
+		</section>
+		<section class="opts-section">
+			<h2>Profiles</h2>
+			<p>Each Travian server you use has its own profile. The dashboard auto-selects the profile matching the active Travian tab. Use this view to switch, reset, or remove profiles manually.</p>
+			<div id="profiles"></div>
+		</section>
+		<section class="opts-section">
+			<h2>Danger zone</h2>
+			<p>Permanent. No undo.</p>
+			<button id="btn-reset-active" class="opts-btn danger">Reset active profile</button>
+			<button id="btn-clear-all" class="opts-btn danger">Clear all FarmList Pro data</button>
+		</section>
 	</main>
-	<script src="options.js"></script>
+	<script type="module" src="options.js"></script>
 </body>
 </html>

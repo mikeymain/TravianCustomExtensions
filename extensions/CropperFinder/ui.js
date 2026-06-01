@@ -13,6 +13,10 @@ const CropUI = (function () {
   let _greyZone = "all";
   let _minBonus = 0;
   let _lastSeenBlocks = [];
+  let _bulkChecking = false;
+  // "x|y" keys for rechecks in flight — persists across render() so the
+  // busy spinner can be re-applied to still-pending rows after each rebuild.
+  const _pendingRechecks = new Set();
 
   function _saveSettings() {
     CropStorage.saveSettings({
@@ -105,6 +109,7 @@ const CropUI = (function () {
       </div>
       <div class="_cffooter">
         <button class="_cfbtn _cfrescan" id="_cfrescan">Re-scan</button>
+        <button class="_cfbtn _cfcheckfree" id="_cfcheckfree">Check Free</button>
         <button class="_cfbtn _cfclear" id="_cfclear">Clear data</button>
       </div>
     `;
@@ -142,6 +147,12 @@ const CropUI = (function () {
         return;
       }
 
+      if (e.target.closest("#_cfcheckfree")) {
+        if (_bulkChecking) _stopBulkCheck();
+        else _startBulkCheck();
+        return;
+      }
+
       if (e.target.closest("#_cfclear")) {
         CropScanner.clear();
         CropStorage.clear();
@@ -158,6 +169,21 @@ const CropUI = (function () {
         if (seenDiv) seenDiv.style.display = "none";
         if (seenText) seenText.textContent = "0 tiles seen";
         render();
+        return;
+      }
+
+      const recheckBtn = e.target.closest("._cfrecheck");
+      if (recheckBtn) {
+        e.stopPropagation();
+        const rcRow = recheckBtn.closest("._cfrow");
+        if (rcRow) {
+          CropBridge.requestTileCheck(
+            parseInt(rcRow.dataset.x, 10),
+            parseInt(rcRow.dataset.y, 10),
+          );
+          _pendingRechecks.add(rcRow.dataset.x + "|" + rcRow.dataset.y);
+          recheckBtn.classList.add("_cfrecheck-busy");
+        }
         return;
       }
 
@@ -240,6 +266,21 @@ const CropUI = (function () {
           "&zoom=2";
       });
 
+    document.addEventListener("_cf_tile_checked", function (e) {
+      var coord;
+      try {
+        coord = JSON.parse(e.detail);
+      } catch (_) {
+        return;
+      }
+      _pendingRechecks.delete(coord.x + "|" + coord.y);
+      if (_bulkChecking && _pendingRechecks.size === 0) {
+        _bulkChecking = false;
+      }
+      _updateBulkBtn();
+      render();
+    });
+
     _createToggleButton();
   }
 
@@ -282,6 +323,44 @@ const CropUI = (function () {
       var mb = document.getElementById("_cfminbonus");
       if (mb) mb.value = _minBonus;
     }
+  }
+
+  function _updateBulkBtn() {
+    var btn = document.getElementById("_cfcheckfree");
+    if (!btn) return;
+    if (_bulkChecking) {
+      btn.textContent = "Stop (" + _pendingRechecks.size + ")";
+      btn.classList.add("_cfcheck-active");
+    } else {
+      btn.textContent = "Check Free";
+      btn.classList.remove("_cfcheck-active");
+    }
+  }
+
+  function _startBulkCheck() {
+    // Recheck free croppers within the current filter view
+    var targets = CropScanner.getCroppers({
+      filter: _filterType,
+      freeOnly: true,
+      greyZone: _greyZone,
+      minBonus: _minBonus,
+    });
+    if (!targets.length) return;
+    for (var i = 0; i < targets.length; i++) {
+      _pendingRechecks.add(targets[i].x + "|" + targets[i].y);
+      CropBridge.requestTileCheck(targets[i].x, targets[i].y);
+    }
+    _bulkChecking = true;
+    _updateBulkBtn();
+    render();
+  }
+
+  function _stopBulkCheck() {
+    CropBridge.cancelTileChecks();
+    _bulkChecking = false;
+    _pendingRechecks.clear();
+    _updateBulkBtn();
+    render();
   }
 
   function toggle(show) {
@@ -363,8 +442,9 @@ const CropUI = (function () {
           "<td>" +
           distStr +
           "</td>" +
-          "<td>" +
+          '<td class="_cfstatuscell">' +
           status +
+          '<button class="_cfbtn _cfrecheck" title="Re-check status">↻</button>' +
           "</td>" +
           "</tr>",
       );
@@ -377,6 +457,21 @@ const CropUI = (function () {
         '<tr><td colspan="5" class="_cfmore">... and ' +
         (croppers.length - maxRows) +
         " more</td></tr>";
+    }
+
+    // Re-apply the busy spinner to rows whose recheck is still in flight —
+    // innerHTML rebuild above wipes the class off pending rows otherwise.
+    if (_pendingRechecks.size > 0) {
+      _pendingRechecks.forEach(function (key) {
+        var parts = key.split("|");
+        var row = _tbody.querySelector(
+          '._cfrow[data-x="' + parts[0] + '"][data-y="' + parts[1] + '"]',
+        );
+        if (row) {
+          var btn = row.querySelector("._cfrecheck");
+          if (btn) btn.classList.add("_cfrecheck-busy");
+        }
+      });
     }
 
     if (_lastSeenBlocks.length > 0) {

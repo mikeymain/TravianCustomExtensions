@@ -17,6 +17,13 @@ const ATTACK_CLEANUP_SCANS = 15; // consecutive scan cycles with no attacks befo
 let _villageLockHolders = 0;
 let _villageLockOrigDid = null;
 let _villageLockRestoreTimer = null;
+// True while the final restore fetch is in flight (after holders hit 0 but
+// before the server has acknowledged the restore). Refreshes during this
+// window must still fire the pagehide beacon — otherwise the server's active
+// village stays on the last `newdid=` we sent (the attacked village), and the
+// page reload lands there. See pagehide handler below.
+let _villageLockRestoreInFlight = false;
+let _villageLockRestoreDid = null;
 // Sticky last-known-good DID. Updated whenever a valid DID is observed from
 // any source; survives transient DOM re-renders where `.active` is momentarily
 // absent. Read as the last-resort fallback so capture never returns null when
@@ -34,6 +41,16 @@ function _readDidFromSidebar() {
 	if (el) {
 		const m = el.href.match(/newdid=(\d+)/);
 		if (m) return m[1];
+	}
+	// Travian removed `newdid=` from sidebar hrefs; the vid is now on `data-did`
+	// of the active <li>. Without this fallback, _captureActiveVillageDid() returns
+	// null and withVillageLock() REFUSES to run, silently killing all rally fetches.
+	const activeLi = document.querySelector(
+		".villageList .listEntry.active, #sidebarBoxVillagelist .listEntry.active",
+	);
+	if (activeLi) {
+		const did = activeLi.getAttribute("data-did");
+		if (did && /^\d+$/.test(did)) return did;
 	}
 	return null;
 }
@@ -139,12 +156,54 @@ async function withVillageLock(asyncFn) {
 		if (_villageLockHolders === 0) {
 			const did = _villageLockOrigDid;
 			_villageLockOrigDid = null;
-			_villageLockRestoreTimer = setTimeout(() => {
-				_villageLockRestoreTimer = null;
-				if (_villageLockHolders === 0) _doRestoreActiveVillage(did);
-			}, 250);
+			// Restore IMMEDIATELY — the previous 250ms debounce created a window
+			// where a user refresh between fetch-completion and restore-firing
+			// would land them on the rally-point village (the last newdid= we sent).
+			// Coalesce optimization isn't worth the refresh-race risk.
+			//
+			// Track the restore separately so pagehide can still fire the beacon
+			// if the user hits F5 between holders→0 and the server ack'ing the
+			// restore. Without this, refreshing while a rally fetch is finishing
+			// lands the user on the attacked village.
+			_villageLockRestoreInFlight = true;
+			_villageLockRestoreDid = did;
+			try {
+				await _doRestoreActiveVillage(did);
+			} finally {
+				_villageLockRestoreInFlight = false;
+				_villageLockRestoreDid = null;
+			}
 		}
 	}
+}
+
+// Safety net: if the page is being unloaded (refresh, navigation, tab close)
+// while a village-switching fetch is in flight or just completed, fire a
+// synchronous beacon so the server's active village is restored before the
+// next page load reads it.
+if (typeof window !== "undefined") {
+	window.addEventListener("pagehide", () => {
+		// Prefer the in-flight restore target, then the active orig DID, then
+		// the sticky last-known DID — covers all three race windows:
+		//   1. fetch in flight (holders > 0)
+		//   2. final restore fetch in flight (holders == 0, but server hasn't
+		//      yet processed the restore — without this branch, refresh lands
+		//      on the last `newdid=` we sent, e.g. the attacked village)
+		//   3. neither, but we have a last-known good DID
+		const did =
+			_villageLockRestoreDid || _villageLockOrigDid || _lastKnownActiveDid;
+		const inFlight =
+			_villageLockHolders > 0 ||
+			_villageLockRestoreInFlight ||
+			_villageLockRestoreTimer !== null;
+		if (inFlight && did) {
+			try {
+				navigator.sendBeacon(`/dorf1.php?newdid=${did}`);
+			} catch {
+				/* unload — nothing we can do */
+			}
+		}
+	});
 }
 
 /**
@@ -695,8 +754,12 @@ function scanForSidebarAttacksAndFetch() {
 			const match = link.href.match(/newdid=(\d+)/);
 			if (match) vid = match[1];
 		}
+		// Travian moved the village id off the sidebar href (now just `dorf1.php#`)
+		// onto a `data-did` attribute on the <li>. Without this fallback, every
+		// non-active attacked village fails vid lookup and skips the rally-point fetch.
+		if (!vid) vid = entry.getAttribute("data-did") || null;
 
-		// 2. QUEUE FETCH (Aggressive)
+		// 2. QUEUE FETCH (cooldown enforced below)
 		if (vid) {
 			villagesToFetch.add(vid);
 		} else if (isActive) {
@@ -715,11 +778,16 @@ function scanForSidebarAttacksAndFetch() {
 	});
 
 	// 4. EXECUTE FETCHES (For Trackers)
+	// Cooldown is generous (60s) — each rally fetch opens a window where
+	// Travian's server-side active village briefly points at the attacked
+	// village, and a refresh during that window lands the user on the wrong
+	// village. 60s detection delay for new waves is the cost we pay for not
+	// thrashing the active village.
 	const now = Date.now();
 	if (
 		villagesToFetch.size > 0 &&
 		!isFetchingRally &&
-		now - lastRallyFetchTime > 5000
+		now - lastRallyFetchTime > 60000
 	) {
 		lastRallyFetchTime = now;
 
@@ -776,6 +844,22 @@ function scanForSidebarAttacksAndFetch() {
 	}
 }
 
+// Parses `@ HH:MM:SS` from a tracker name into an absolute millisecond
+// timestamp. Returns null when no such marker is present. Handles midnight
+// rollover: if the parsed HH:MM:SS is more than 1 hour earlier than `now`,
+// assume the impact is on the following day.
+function parseImpactTimeFromName(name) {
+	const m = name && name.match(/ @ (\d{2}):(\d{2}):(\d{2})/);
+	if (!m) return null;
+	const now = new Date();
+	const t = new Date(now);
+	t.setHours(parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), 0);
+	if (t.getTime() < now.getTime() - 3600 * 1000) {
+		t.setDate(t.getDate() + 1);
+	}
+	return t.getTime();
+}
+
 // Fetcher Function (Strictly for Trackers ⚠️)
 async function fetchAndParseRallyPoint(vid) {
 	isFetchingRally = true;
@@ -793,10 +877,11 @@ async function fetchAndParseRallyPoint(vid) {
 		const foundAlarms = [];
 		const infoBodies = doc.querySelectorAll("tbody.infos");
 
+		// 1) Collect all attacks
+		const attacks = [];
 		infoBodies.forEach((infoBody) => {
 			const timer = infoBody.querySelector(".timer");
 			if (!timer) return;
-
 			const seconds = parseInt(timer.getAttribute("value"), 10);
 			if (isNaN(seconds) || seconds <= 0) return;
 
@@ -810,14 +895,108 @@ async function fetchAndParseRallyPoint(vid) {
 				}
 				sibling = sibling.previousElementSibling;
 			}
+			attacks.push({ headlineText, seconds });
+		});
 
-			const trackerName = `⚠️ ${headlineText} ${serverTag}`;
-			const trackerExists = currentAlarms.some((a) => a.name === trackerName);
+		// A "wave" is defined by IMPACT proximity, not detection proximity:
+		// attacks of the same headline whose impacts land within WAVE_WINDOW_S
+		// of each other are real cata-wave patterns and collapse into one
+		// alarm. Anything spaced further apart in impact time stays as
+		// distinct alarms (even if they were detected in the same fetch).
+		attacks.sort((a, b) => a.seconds - b.seconds);
+		const WAVE_WINDOW_S = 5;
+		const clusters = [];
+		attacks.forEach((atk) => {
+			const last = clusters[clusters.length - 1];
+			if (
+				last &&
+				last.headlineText === atk.headlineText &&
+				atk.seconds - last.lastSeconds <= WAVE_WINDOW_S
+			) {
+				last.count++;
+				last.lastSeconds = atk.seconds;
+			} else {
+				clusters.push({
+					headlineText: atk.headlineText,
+					firstSeconds: atk.seconds,
+					lastSeconds: atk.seconds,
+					count: 1,
+				});
+			}
+		});
 
-			if (!trackerExists) {
+		// 3) Emit alarms per cluster. Dedup is by ABSOLUTE impact time parsed
+		//    from existing alarm names — stable across refreshes even when the
+		//    20s dodge lead clamps near impact (which makes scheduledTime
+		//    drift relative to the original schedule). Each cluster also gets
+		//    a sibling `🚨` detection alarm that fires immediately so the
+		//    user hears a sound on first sighting AND again 20s before impact.
+		const pad = (n) => String(n).padStart(2, "0");
+		const nowMs = Date.now();
+		clusters.forEach(({ headlineText, firstSeconds, count }) => {
+			const seconds = firstSeconds;
+			const impactMs = nowMs + seconds * 1000;
+			const impactDate = new Date(impactMs);
+			const impactStr = `${pad(impactDate.getHours())}:${pad(impactDate.getMinutes())}:${pad(impactDate.getSeconds())}`;
+			const waveLabel = count > 1 ? ` (wave ×${count})` : "";
+			// Tracker is the "Attack Imminent" warning that fires 20s before
+			// impact. Background creates a follow-up `💥 Attack Landing` alarm
+			// when this one fires (scheduled for actual impact time).
+			const uniquePrefix = `⚠️ Attack Imminent: ${headlineText}${waveLabel} @ ${impactStr}`;
+
+			const headlinePrefix = `⚠️ Attack Imminent: ${headlineText} `;
+			// Tolerance is tight (2s) so two attacks impacting 1-3s apart
+			// stay as distinct alarms. Re-detections of the SAME attack
+			// drift by <1s between fetches, so they still dedup correctly.
+			const DEDUP_TOLERANCE_MS = 2000;
+			const trackerExists = currentAlarms.some((a) => {
+				if (!a.name.startsWith(headlinePrefix)) return false;
+				if (!a.name.endsWith(serverTag)) return false;
+				const existingImpact = parseImpactTimeFromName(a.name);
+				if (existingImpact != null)
+					return Math.abs(existingImpact - impactMs) < DEDUP_TOLERANCE_MS;
+				return (
+					Math.abs((a.scheduledTime || 0) - impactMs) < DEDUP_TOLERANCE_MS
+				);
+			});
+
+			const DODGE_LEAD_MS = 20000;
+			// Imminent alarm is the "20 seconds left" warning — only meaningful
+			// when there's actually >=20s of lead time. If detected closer than
+			// that, skip the imminent alarm entirely (detection siren already
+			// warned the user; cascading a 1s-delayed warning is just noise).
+			if (!trackerExists && seconds * 1000 > DODGE_LEAD_MS) {
+				const detectedAt = new Date().toLocaleTimeString([], {
+					hour: "2-digit",
+					minute: "2-digit",
+					hour12: false,
+				});
+				const h = Math.floor(seconds / 3600);
+				const m = Math.floor((seconds % 3600) / 60);
+				const s = seconds % 60;
+				const transit =
+					h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+				const trackerName = `${uniquePrefix} (${transit} · detected ${detectedAt}) ${serverTag}`;
+				const leadDelay = seconds * 1000 - DODGE_LEAD_MS;
 				foundAlarms.push({
 					name: trackerName,
-					delay: seconds * 1000,
+					delay: leadDelay,
+					customType: "attack",
+				});
+			}
+
+			// Per-wave detection siren — keyed by impact time so it's unique
+			// to this wave. Background dedups by name + preserves notified
+			// state so it only sounds ONCE per wave (not on every refresh).
+			const village =
+				(headlineText.match(/(?:attacks|raids)\s+(.+)/i) || [])[1] ||
+				headlineText;
+			const sirenName = `🚨 Attack on ${village} @ ${impactStr} ${serverTag}`;
+			const sirenExists = currentAlarms.some((a) => a.name === sirenName);
+			if (!sirenExists) {
+				foundAlarms.push({
+					name: sirenName,
+					delay: 100,
 					customType: "attack",
 				});
 			}
@@ -929,6 +1108,10 @@ async function fetchHeroData() {
 		// Hero always returns home — use homeVillage for all alarms
 		const villagePart = homeVillage ? ` | ${homeVillage}` : "";
 
+		// Target village name (only set when hero is travelling to a village,
+		// e.g. attacks/raids). status.onWayTo.village.name is the destination.
+		const targetVillage = status.onWayTo?.village?.name || "";
+
 		let actionLabel;
 		switch (status.status) {
 			case HERO_STATUS.TRAVEL_ADVENTURE:
@@ -945,7 +1128,9 @@ async function fetchHeroData() {
 				break;
 			case HERO_STATUS.TRAVEL_RAID:
 			case HERO_STATUS.TRAVEL_ATTACK:
-				actionLabel = "Attacking";
+				actionLabel = targetVillage
+					? `Attacking ${targetVillage}`
+					: "Attacking";
 				break;
 			default:
 				actionLabel = "Returning";

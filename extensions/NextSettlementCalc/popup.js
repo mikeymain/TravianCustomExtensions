@@ -533,6 +533,17 @@ function calculate() {
 				timeLeft += duration;
 			}
 
+			// The in-game timer counts down to the END of the LAST queued
+			// celebration. Queuing a second celebration back-to-back makes
+			// timerSeconds span multiple durations — but we model celebrations as
+			// repeating every `duration`, so only the soonest upcoming completion
+			// is the queue head; the simulation re-queues the rest. Fold the span
+			// down so a multi-celebration queue isn't mistaken for one long
+			// celebration (which pushed the next reward far into the future).
+			while (duration > 0 && timeLeft > duration) {
+				timeLeft -= duration;
+			}
+
 			// Queue the next (repeating) celebration
 			eventQueue.push({
 				secondsFromNow: timeLeft,
@@ -642,8 +653,10 @@ function calculate() {
 			minute: "2-digit",
 		});
 		dom["timeRemaining"].textContent = formatDuration(simTime);
-	} catch (err) {
-		void err;
+	} catch {
+		// The simulation loop runs once per second — a single bad frame
+		// (e.g. mid-render race during a server switch) shouldn't crash it.
+		// We swallow and try again on the next tick.
 	}
 }
 

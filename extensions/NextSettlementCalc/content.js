@@ -41,9 +41,10 @@ api.runtime.onMessage.addListener((request, _sender, sendResponse) => {
 			alarmAudio = new Audio(api.runtime.getURL("alarm.mp3"));
 			alarmAudio.loop = true;
 		}
-		alarmAudio.play().catch((err) => {
-			void err;
-		});
+		// .play() rejects under Chrome's autoplay policy until the page has
+		// had a user gesture. Swallow the rejection silently — the player
+		// will hear the alarm the next time they interact with the tab.
+		alarmAudio.play().catch(() => {});
 	} else if (request.action === "STOP_ALARM") {
 		if (alarmAudio) {
 			alarmAudio.pause();
@@ -184,18 +185,21 @@ if (document.readyState === "loading") {
 	scanPage();
 }
 
-// Re-scan when user clicks graph tabs (Travian loads data via AJAX)
+// Re-scan when the user clicks one of the graph tabs. Travian loads the new
+// data for that tab via AJAX, so we wait ~700ms for the DOM to settle before
+// rescanning. A fixed delay is sufficient — the click is user-initiated and
+// not on a polling loop, so it never gets repetitive enough to need throttling.
 document.addEventListener("click", (e) => {
 	if (
 		e.target.closest(".legendTabs .tab") ||
 		e.target.closest(".dataSwitchButtons .iconButton")
 	) {
-		setTimeout(scanPage, Math.round(700 * (0.7 + Math.random() * 0.8)));
+		setTimeout(scanPage, 700);
 	}
 });
 
+// Stop any alarm audio when the player navigates away.
 window.addEventListener("pagehide", () => {
-	clearInterval(_tspInterval);
 	if (alarmAudio) {
 		alarmAudio.pause();
 		alarmAudio.src = "";

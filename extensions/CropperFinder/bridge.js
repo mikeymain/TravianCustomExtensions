@@ -26,6 +26,12 @@ const CropBridge = (function () {
           if (_onData) _onData(msg.data);
         } else if (msg.type === "navProgress") {
           if (_onNavProgress) _onNavProgress(msg.data);
+        } else if (msg.type === "tileChecked") {
+          document.dispatchEvent(
+            new CustomEvent("_cf_tile_checked", {
+              detail: JSON.stringify(msg.data),
+            }),
+          );
         }
       } catch (_) {}
     });
@@ -33,6 +39,26 @@ const CropBridge = (function () {
 
   function requestScan() {
     document.dispatchEvent(new CustomEvent(_ch + "_scan"));
+  }
+
+  /**
+   * Request a fresh status check for a single tile (user-initiated recheck).
+   * @param {number} x
+   * @param {number} y
+   */
+  function requestTileCheck(x, y) {
+    document.dispatchEvent(
+      new CustomEvent(_ch + "_checkTile", {
+        detail: JSON.stringify({ x: x, y: y }),
+      }),
+    );
+  }
+
+  /**
+   * Cancel all pending (not yet started) tile rechecks.
+   */
+  function cancelTileChecks() {
+    document.dispatchEvent(new CustomEvent(_ch + "_cancelChecks"));
   }
 
   /**
@@ -55,6 +81,8 @@ const CropBridge = (function () {
   return {
     init: init,
     requestScan: requestScan,
+    requestTileCheck: requestTileCheck,
+    cancelTileChecks: cancelTileChecks,
     seedSeenBlocks: seedSeenBlocks,
     clearSeenBlocks: clearSeenBlocks,
   };

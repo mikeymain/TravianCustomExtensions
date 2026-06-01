@@ -2,9 +2,7 @@
 // Returns { name, population, tribe, owner, isOasis, isInactive, wallLevel } or null.
 // Service-worker safe — no DOMParser.
 
-const BIDI = /[‎‏‪-‮⁦-⁩]/g;
-// Travian sometimes HTML-encodes the same bidi characters we normally strip.
-const BIDI_ENTITIES = /&#x(200e|200f|202a|202b|202c|202d|202e|2066|2067|2068|2069);/gi;
+import { stripTags, stripBidi } from './html-utils.js';
 
 export async function fetchTileDetails(origin, x, y) {
 	try {
@@ -34,27 +32,10 @@ export async function fetchTileDetails(origin, x, y) {
 	}
 }
 
-// Strip HTML tags → text. Regex-only; service-worker safe.
-function stripTags(s) {
-	return s.replace(/<script[\s\S]*?<\/script>/gi, '')
-		.replace(/<style[\s\S]*?<\/style>/gi, '')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/&nbsp;/g, ' ')
-		.replace(/&amp;/g, '&')
-		.replace(/&#39;|&apos;/g, "'")
-		.replace(/&quot;/g, '"')
-		.replace(/&lt;/g, '<')
-		.replace(/&gt;/g, '>')
-		.replace(/&minus;|&#8722;|−/g, '-')
-		.replace(/\s+/g, ' ')
-		.trim();
-}
-
 // Regex-based parsing (no DOMParser in service workers).
 function parseTileHtml(html) {
 	if (!html) return null;
-	// Strip both raw bidi chars AND their HTML-entity encoded form
-	const cleaned = html.replace(BIDI, '').replace(BIDI_ENTITIES, '');
+	const cleaned = stripBidi(html);
 	const text = stripTags(cleaned);
 
 	const out = {
@@ -65,6 +46,8 @@ function parseTileHtml(html) {
 		alliance: null,
 		isOasis: false,
 		isInactive: false,
+		isNatar: false,
+		oasisBonus: null,
 		wallLevel: null,
 		isBp: false,
 		bpEndsAt: null,
@@ -105,6 +88,28 @@ function parseTileHtml(html) {
 	// Oasis detection
 	if (/unoccupied\s*oasis|class="[^"]*\boasis\b/i.test(cleaned)) {
 		out.isOasis = true;
+	}
+
+	// Oasis resource bonus → human label ("Crop", "Wood + Crop"). Each boosted
+	// resource carries an rN tag (r1 wood, r2 clay, r3 iron, r4 crop) next to a
+	// percentage. Travian renders this two ways depending on the response:
+	//   - icon form:   <i class="r4"></i> … 25%   (rendered tile-details HTML)
+	//   - token form:  {a:r4} {a.r4} 25%          (raw map tile template)
+	// Collect boosted resources in document order; the percentage confirms the
+	// rN is a real bonus (not some unrelated layout class).
+	if (out.isOasis) {
+		const RES = { 1: 'Wood', 2: 'Clay', 3: 'Iron', 4: 'Crop' };
+		const order = [];
+		const add = (n) => { const r = RES[n]; if (r && !order.includes(r)) order.push(r); };
+		const collect = (re) => {
+			for (const m of cleaned.matchAll(re)) add(Number(m[1]));
+		};
+		// Token form (very specific — no percentage needed to be safe).
+		collect(/\{a[:.]r([1-4])\}/g);
+		// Icon form: an rN icon class followed within a short window by a percent,
+		// allowing the percentage to sit in an adjacent cell/tag.
+		collect(/<i[^>]*\br([1-4])\b[^>]*>[\s\S]{0,80}?\d{1,3}\s*%/gi);
+		if (order.length) out.oasisBonus = order.join(' + ');
 	}
 
 	// --- Name extraction: try many shapes, first hit wins ----------------
@@ -149,6 +154,13 @@ function parseTileHtml(html) {
 		}
 	}
 
+	// Travian's Natarian (NPC) villages embed their coordinates in the village
+	// name (e.g. "Natars 19|47"). Strip a trailing "x|y" coordinate so the
+	// dashboard doesn't render the coords twice (name + its own coord column).
+	if (out.name) {
+		out.name = out.name.replace(/\s*\(?\s*-?\d+\s*[|/]\s*-?\d+\s*\)?\s*$/, '').trim();
+	}
+
 	// Owner (player name) — look for "Player" label followed by an anchor
 	const ownerMatch =
 		cleaned.match(/<th[^>]*>\s*Player\s*<\/th>\s*<td[^>]*>\s*<a[^>]*>([\s\S]*?)<\/a>/i)
@@ -177,8 +189,11 @@ function parseTileHtml(html) {
 	// Inactive / natars
 	if (/inactive|natar/i.test(cleaned)) out.isInactive = true;
 
+	// Natarian (NPC) villages — owner/name is "Natars". Routed to the per-village
+	// Natars list (sendable, like oases) rather than normal distance buckets.
+	if (/^natars?$/i.test((out.owner || '').trim()) || /^\s*natars?\b/i.test(out.name || '')) {
+		out.isNatar = true;
+	}
+
 	return out;
 }
-
-// Exported for debugging from the dashboard
-export function _debugParse(html) { return parseTileHtml(html); }

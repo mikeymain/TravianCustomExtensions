@@ -86,8 +86,14 @@ function analyzeTiles(tiles, cX, cY, radius) {
       (tile.uid && tile.uid > 0) ||
       text.includes("Player:") ||
       text.includes("Alliance:")
-    )
+    ) {
+      // Authoritative: oasis is no longer wild. Drop stale animal history
+      // so the Results tab does not display old counts for an oasis a player
+      // has settled. Distinct from the empty-animal branch below (NOT
+      // authoritative — see learnings.md 2026-04-21).
+      resultsMap.delete(key);
       return;
+    }
 
     const unitsFound = [];
     let match;

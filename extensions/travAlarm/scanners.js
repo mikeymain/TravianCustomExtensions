@@ -87,6 +87,12 @@ function scan() {
       tryScan(fetchTrainingData);
     }
 
+    // Settler/Chieftain training on-page trigger (Residence/Palace only —
+    // expansion units never appear on the troops training statistics page)
+    if (window.location.pathname.includes("build.php")) {
+      tryScan(scanSettlerTraining, activeVillage);
+    }
+
     // Celebrations on-page trigger
     const isCpPage =
       window.location.href.includes("/village/statistics/culturepoints") ||
@@ -448,6 +454,9 @@ function scanVillages() {
       const match = link.href.match(/newdid=(\d+)/);
       if (match) vid = match[1];
     }
+    // Fallback: Travian sidebar now exposes vid via `data-did` on the <li>
+    // rather than `newdid=` in the href.
+    if (!vid) vid = item.getAttribute("data-did") || null;
     if (nameNode && vid) {
       const vName = cleanText(nameNode.innerText);
       globalVillageMap[vid] = vName;
@@ -549,6 +558,50 @@ const NON_BUILDING_EMOJIS = [
   "🔩",
   "🎓",
 ];
+
+// Settler/Chieftain ("expansion units") training only appears on the
+// Residence/Palace build page, inside `.trainExpansionUnits` — never on the
+// troops training statistics page that fetchTrainingData() reads. Scan the
+// on-page queue directly and emit a 🎓 alarm so it groups with the other
+// training alarms in the popup. Uses customType "settler" (not "training") so
+// the stats page's CLEAR_STALE_TRAINING can't wipe it.
+function scanSettlerTraining(activeVillage) {
+  const wrapper = document.querySelector(".trainExpansionUnits");
+  if (!wrapper) return;
+
+  const alarmName = `🎓 Settlers (${activeVillage}) ${serverTag}`;
+
+  // Each queued batch row carries a cumulative .timer (seconds until that batch
+  // finishes); the largest one is the whole queue's completion time.
+  let maxSeconds = 0;
+  wrapper.querySelectorAll("table.under_progress .timer").forEach((t) => {
+    const s = parseInt(t.getAttribute("value"), 10) || 0;
+    if (s > maxSeconds) maxSeconds = s;
+  });
+
+  if (maxSeconds > 0) {
+    api.runtime.sendMessage({
+      type: "REFRESH_ALARMS",
+      buildings: [
+        { name: alarmName, delay: maxSeconds * 1000, customType: "settler" },
+      ],
+    });
+    return;
+  }
+
+  // Empty queue on this village's Residence/Palace → drop a stale future alarm
+  // for this village only (can't see other villages from here). Leave already-
+  // fired alarms for the user to dismiss, matching the training cleanup.
+  const now = Date.now();
+  const existing = currentAlarms.find((a) => a.name === alarmName);
+  if (existing && existing.scheduledTime - now > 10000) {
+    api.runtime.sendMessage({
+      type: "DELETE_ALARM",
+      id: existing.id,
+      name: existing.name,
+    });
+  }
+}
 
 function handleQueueCleanup(matchedIds, activeVillage) {
   const now = Date.now();

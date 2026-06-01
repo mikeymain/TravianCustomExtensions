@@ -141,8 +141,14 @@ button.primary:hover {
 	background: var(--bg-surface);
 	border-right: 1px solid var(--border-subtle);
 	overflow-y: auto;
+	overflow-x: hidden;
 	padding: 12px 0 24px;
 	scrollbar-width: thin;
+}
+#sidebar li > span:first-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .sidebar-section { margin-bottom: 18px; }
@@ -179,7 +185,7 @@ button.primary:hover {
 	text-align: right;
 	min-width: 24px;
 	color: var(--text-tertiary);
-	font-size: 11px;
+	font-size: 12px;
 	font-weight: 500;
 }
 
@@ -199,7 +205,9 @@ button.primary:hover {
 }
 
 /* Village group */
-.village-group { padding: 0; cursor: default; }
+/* display:block overrides the `#sidebar li { display:flex }` rule so the
+   header and the nested list <ul> stack vertically instead of side-by-side. */
+.village-group { padding: 0; cursor: default; display: block; }
 .village-group:hover { background: transparent; }
 .village-header {
 	padding: 4px 0px 0px;
@@ -217,6 +225,7 @@ button.primary:hover {
 	transition: color 0.15s;
 	text-shadow: 0 0 10px rgba(245, 166, 35, 0.2);
 }
+#sidebar li.village-group { display: block; padding: 0; }
 .village-group:first-of-type .village-header { border-top: none; }
 .village-header:hover { color: var(--accent-hover); }
 .village-header .caret {
@@ -229,14 +238,55 @@ button.primary:hover {
 .village-group.collapsed .village-lists { display: none; }
 .village-group > ul { padding-left: 0; }
 
-/* Nested list rows inside a village group */
-#sidebar .village-lists li.list-row {
-	padding: 5px 16px 5px 18px;
-	line-height: 1.3;
-	font-size: 12.5px;
-	color: var(--text-secondary);
+/* Infantry / Cavalry groups — clickable header + nested list rows.
+   display:block overrides `#sidebar li { display:flex }` so the header and
+   the nested list <ul> stack vertically instead of side-by-side. */
+.branch-group { padding: 0; display: block; }
+.branch-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 4px 16px 4px 16px;
+	margin-right: -16px;
+	font-weight: 600;
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--text-tertiary);
+	cursor: pointer;
+	user-select: none;
 	border-left: 2px solid transparent;
 	transition: all 0.1s;
+}
+.branch-header:hover { color: var(--text-secondary); background: var(--bg-hover); }
+.branch-header.active {
+	color: var(--accent-amber);
+	background: var(--accent-amber-dim);
+	border-left: 2px solid var(--accent-amber);
+}
+.branch-header .caret {
+	display: inline-block;
+	transition: transform 0.15s;
+	font-size: 9px;
+	opacity: 0.6;
+	margin-right: 2px;
+}
+.branch-header .branch-name { margin-right: auto; }
+.branch-group.collapsed .branch-header .caret { transform: rotate(-90deg); }
+.branch-group.collapsed .branch-lists { display: none; }
+.branch-lists { padding-left: 0; }
+#sidebar .branch-lists li.list-row { padding-left: 30px; }
+#sidebar .branch-lists li.list-row.active { padding-left: 30px; }
+
+/* Nested list rows inside a village group */
+#sidebar .village-lists li.list-row {
+	padding: 4px 16px 6px 18px;
+    line-height: 1.3;
+    font-size: 13px;
+    color: var(--text-secondary);
+    border-left: 2px solid transparent;
+    transition: all 0.1s;
+    margin-right: -16px;
 }
 #sidebar .village-lists li.list-row:hover {
 	color: var(--text-primary);
@@ -336,13 +386,26 @@ button.primary:hover {
 	align-items: center;
 	gap: 16px;
 	color: var(--text-secondary);
-	font-size: 12px;
+	font-size: 11px;
 	background: var(--bg-surface);
 	padding: 10px 14px;
 	border-radius: 10px;
 	border: 1px solid var(--border-subtle);
 }
 .list-meta .primary { margin-left: auto; }
+.list-meta button { font-size: 11px; }
+/* Unified vertical rhythm — every interactive control in the meta bar shares
+   the same vertical padding and line-height so buttons, selects, and inputs
+   line up on a single baseline regardless of their other styles. */
+.list-meta button,
+.list-meta select,
+.list-meta input {
+	padding-top: 4px;
+	padding-bottom: 4px;
+	line-height: 1.4;
+	box-sizing: border-box;
+	vertical-align: middle;
+}
 
 .empty-list {
 	color: var(--text-tertiary);
@@ -516,6 +579,12 @@ button.tpl-btn .tpl-btn-label { line-height: 1; }
 }
 .tpl-override { color: var(--accent-emerald); font-weight: 600; }
 .tpl-inherit { color: var(--text-tertiary); }
+.tpl-skip {
+	color: var(--text-tertiary);
+	font-style: italic;
+	text-decoration: line-through;
+	opacity: 0.75;
+}
 
 .remove-btn {
 	padding: 2px 8px;
@@ -625,4 +694,456 @@ button.tpl-btn .tpl-btn-label { line-height: 1; }
 	display: flex;
 	justify-content: flex-end;
 	gap: 8px;
+}
+
+/* === Reports view ====================================================== */
+
+.reports-filterbar {
+	display: flex;
+	gap: 10px;
+	margin: 12px 0 18px;
+	align-items: center;
+	flex-wrap: wrap;
+	padding: 10px 12px;
+	background: var(--bg-glass);
+	border: 1px solid var(--border-subtle);
+	border-radius: 8px;
+}
+.reports-filterbar select,
+.reports-filterbar input[type="search"] {
+	background: var(--bg-raised);
+	color: var(--text-primary);
+	border: 1px solid var(--border-subtle);
+	border-radius: 4px;
+	padding: 5px 8px;
+	font: inherit;
+	font-size: 12px;
+}
+.reports-filterbar input[type="search"] {
+	flex: 1 1 220px;
+	min-width: 160px;
+}
+.reports-filterbar button {
+	background: var(--bg-raised);
+	color: var(--text-secondary);
+	border: 1px solid var(--border-subtle);
+	border-radius: 4px;
+	padding: 5px 10px;
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+.reports-filterbar button:hover { color: var(--text-primary); border-color: var(--border-visible); }
+
+.list-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--text-secondary);
+	font-size: 11px;
+}
+.list-sort select {
+	background: var(--bg-raised);
+	color: var(--text-primary);
+	border: 1px solid var(--border-subtle);
+	border-radius: 4px;
+	padding: 3px 6px;
+	font: inherit;
+	font-size: 11px;
+}
+.list-sort-dir {
+	background: var(--bg-raised);
+	color: var(--text-secondary);
+	border: 1px solid var(--border-subtle);
+	border-radius: 4px;
+	padding: 3px 8px;
+	font: inherit;
+	font-size: 11px;
+	cursor: pointer;
+	min-width: 26px;
+}
+.list-sort-dir:hover { color: var(--text-primary); border-color: var(--border-visible); }
+.targets-table th.sortable { user-select: none; }
+.targets-table th.sortable:hover { color: var(--text-primary); }
+
+.reports-empty {
+	color: var(--text-secondary);
+	padding: 20px 4px;
+	font-size: 13px;
+}
+
+#content > div > div > button.btn-fetch-troops {
+	margin-left: -12px;
+}
+
+#content > div > div > button:nth-child(11) {
+	margin-right: 26px;
+    margin-left: 6px;
+}	
+
+.reports-table {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	margin-top: 8px;
+}
+.reports-table th {
+	text-align: left;
+	font-weight: 500;
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--text-tertiary);
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--border-visible);
+	white-space: nowrap;
+}
+.reports-table td {
+	padding: 9px 12px;
+	border-bottom: 1px solid var(--border-subtle);
+	vertical-align: middle;
+}
+.reports-table tbody tr:hover td { background: var(--bg-hover); }
+.reports-table tbody tr:last-child td { border-bottom: none; }
+.reports-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.reports-table .muted { color: var(--text-tertiary); }
+.reports-table th.num { text-align: right; }
+.reports-table tbody tr td:first-child { color: var(--text-secondary); white-space: nowrap; }
+
+.r-kind {
+	display: inline-block;
+	font-size: 11px;
+	padding: 2px 7px;
+	border-radius: 3px;
+	border: 1px solid var(--border-subtle);
+	background: var(--bg-raised);
+	white-space: nowrap;
+}
+.r-kind-hit       { color: var(--accent-emerald); border-color: var(--accent-emerald-dim); background: var(--accent-emerald-dim); }
+.r-kind-cranny    { color: var(--accent-amber);   border-color: var(--accent-amber-dim);   background: var(--accent-amber-dim); }
+.r-kind-defended  { color: var(--accent-red); }
+.r-kind-scout     { color: var(--accent-blue); }
+.r-kind-failed    { color: var(--accent-red); }
+.r-kind-unknown   { color: var(--text-tertiary); }
+
+.r-actions { white-space: nowrap; text-align: right; }
+.r-act {
+	display: inline-block;
+	background: transparent;
+	color: var(--text-secondary);
+	border: 1px solid var(--border-subtle);
+	border-radius: 4px;
+	padding: 3px 9px;
+	margin-left: 5px;
+	cursor: pointer;
+	text-decoration: none;
+	font-size: 12px;
+	line-height: 1.3;
+	min-width: 22px;
+	text-align: center;
+}
+.r-act:hover { color: var(--text-primary); border-color: var(--border-visible); }
+.r-delete:hover { color: var(--accent-red); border-color: var(--accent-red); }
+
+.r-unread-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--text-secondary);
+	font-size: 12px;
+	user-select: none;
+	cursor: pointer;
+}
+.reports-table tr.r-unread td:first-child {
+	box-shadow: inset 3px 0 0 var(--accent-amber);
+}
+.list-count.list-count-unread {
+	color: var(--accent-amber);
+	font-weight: 600;
+}
+
+.village-header .village-name { flex: 0 1 auto; }
+.village-header .village-coords {
+	color: var(--text-tertiary);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	margin-left: 6px;
+	flex: 1 1 auto;
+}
+.village-header .village-remove {
+	background: transparent;
+	border: 1px solid transparent;
+	color: var(--text-tertiary);
+	cursor: pointer;
+	font-size: 14px;
+	line-height: 1;
+	padding: 0 6px;
+	border-radius: 3px;
+	opacity: 0;
+	transition: opacity 80ms ease, color 80ms ease, border-color 80ms ease;
+}
+.village-header:hover .village-remove { opacity: 1; }
+.village-header .village-remove:hover {
+	color: var(--accent-red);
+	border-color: var(--accent-red);
+}
+
+.oasiscalc-import {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-left: 4px;
+	color: var(--text-secondary);
+	font-size: 12px;
+}
+.oasiscalc-import input[type="number"] {
+	background: var(--bg-raised);
+	color: var(--text-primary);
+	border: 1px solid var(--border-subtle);
+	border-radius: 3px;
+	padding: 3px 5px;
+	font: inherit;
+	font-size: 12px;
+}
+.oasiscalc-import button {
+	background: var(--bg-raised);
+	color: var(--text-secondary);
+	border: 1px solid var(--border-subtle);
+	border-radius: 3px;
+	padding: 3px 8px;
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+.oasiscalc-import button:hover { color: var(--text-primary); border-color: var(--border-visible); }
+.oasiscalc-import button:disabled { opacity: 0.6; cursor: progress; }
+
+.targets-table td.row-actions {
+	white-space: nowrap;
+	text-align: right;
+}
+.targets-table td.row-actions > * {
+	margin-left: 4px;
+	vertical-align: middle;
+}
+.targets-table .send-one-btn {
+	background: transparent;
+	color: var(--accent-emerald);
+	border: 1px solid transparent;
+	border-radius: 3px;
+	padding: 2px 8px;
+	cursor: pointer;
+	font-size: 14px;
+	line-height: 1;
+}
+.targets-table .send-one-btn:hover {
+	color: var(--text-primary);
+	border-color: var(--accent-emerald);
+	background: transparent;
+}
+.targets-table .send-one-btn:disabled {
+	opacity: 0.6;
+	cursor: progress;
+}
+
+/* Target multi-select */
+.targets-table tbody tr { cursor: default; user-select: none; }
+/* Re-enable text selection inside cells the user might want to copy from */
+.targets-table tbody tr a,
+.targets-table tbody tr input,
+.targets-table tbody tr textarea { user-select: auto; }
+.targets-table tbody tr.multi-selected td {
+	background: rgba(255, 255, 255, 0.16);
+}
+.targets-table tbody tr.multi-selected td:first-child {
+	box-shadow: inset 2px 0 0 var(--accent-amber);
+}
+.targets-table tbody tr.multi-selected:hover td {
+	background: rgba(255, 255, 255, 0.20);
+}
+
+/* Disabled target rows — visibly inert, skipped by send/open flows */
+.targets-table tbody tr.target-disabled td {
+	opacity: 0.45;
+	text-decoration: line-through;
+	background: repeating-linear-gradient(
+		45deg,
+		rgba(255, 255, 255, 0.02),
+		rgba(255, 255, 255, 0.02) 8px,
+		rgba(255, 255, 255, 0.06) 8px,
+		rgba(255, 255, 255, 0.06) 16px
+	);
+}
+.targets-table tbody tr.target-disabled td:first-child {
+	box-shadow: inset 3px 0 0 #888;
+}
+.targets-table tbody tr.target-disabled .row-actions button {
+	text-decoration: none;
+}
+.targets-table tbody tr.target-disabled:hover td {
+	opacity: 0.6;
+}
+.toggle-disabled-btn {
+	font-size: 12px;
+}
+
+.village-troops-box {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 10px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 6px;
+	background: rgba(255, 255, 255, 0.04);
+	font-size: 11px;
+}
+.village-troops-box .vt-label {
+	color: var(--text-tertiary);
+	font-weight: 600;
+}
+.village-troops-box .village-troops-unit {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+}
+.village-troops-box .vt-count {
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+}
+.village-troops-box .vt-when {
+	color: var(--text-tertiary);
+	font-size: 10px;
+}
+.village-troops-empty {
+	color: var(--text-tertiary);
+	font-style: italic;
+}
+
+/* Second bulk bar (target-level) — stack above the list-level one if both visible */
+.bulk-bar-targets {
+	bottom: 80px;
+}
+
+.last-sent-timer {
+	font-variant-numeric: tabular-nums;
+}
+
+.targets-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.targets-table .muted { color: var(--text-tertiary); }
+.targets-table .profit-pos { color: var(--accent-emerald); }
+.targets-table .profit-neg { color: var(--accent-red); }
+
+/* Reports multi-select — mirror targets-table */
+.reports-table tbody tr { cursor: default; user-select: none; }
+.reports-table tbody tr a,
+.reports-table tbody tr input,
+.reports-table tbody tr textarea { user-select: auto; }
+.reports-table tbody tr.multi-selected td {
+	background: rgba(255, 255, 255, 0.16);
+}
+.reports-table tbody tr.multi-selected:hover td {
+	background: rgba(255, 255, 255, 0.20);
+}
+
+.targets-table .animals-cell {
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	white-space: normal;
+	line-height: 1.4;
+}
+.targets-table .animals-cell .animals-unit {
+	display: inline-block;
+	margin-right: 6px;
+}
+.targets-table .animals-cell .animals-empty { color: var(--text-tertiary); font-style: italic; }
+.targets-table .animals-cell .animals-when { color: var(--text-tertiary); font-size: 10px; }
+.targets-table .profit-windows {
+	display: block;
+	font-size: 11px;
+	margin-top: 2px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.targets-table .profit-win-zero { color: var(--text-tertiary); }
+.targets-table .profit-windows .profit-win-val,
+.targets-table .profit-windows .profit-win-zero { margin: 0 3px; }
+.list-profit-summary {
+	display: inline-flex;
+	gap: 10px;
+	align-items: baseline;
+	padding: 4px 10px;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	background: var(--bg-elev-1, rgba(255,255,255,0.04));
+	border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+	border-radius: 6px;
+}
+.list-profit-summary .lps-label {
+	color: var(--text-tertiary);
+	font-size: 11px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+.list-profit-summary .profit-win-zero { color: var(--text-tertiary); }
+.targets-table .last-hit-cell { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+
+/* Topbar troop strip */
+.troops-strip {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	padding: 0 12px;
+	font-size: 12px;
+	color: var(--text-secondary);
+	white-space: nowrap;
+}
+.troops-strip .troops-village {
+	color: var(--accent-amber);
+	font-weight: 600;
+	letter-spacing: 0.02em;
+}
+.troops-strip .troop-cell {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+}
+.troops-strip .troop-count {
+	font-variant-numeric: tabular-nums;
+	color: var(--text-primary);
+	font-weight: 500;
+}
+.troops-strip .troops-total {
+	margin-left: auto;
+	color: var(--text-tertiary);
+	font-variant-numeric: tabular-nums;
+	border-left: 1px solid var(--border-subtle);
+	padding-left: 10px;
+}
+.troops-strip .troops-empty,
+.troops-strip .troops-uid {
+	color: var(--text-tertiary);
+	font-style: italic;
+}
+.troops-strip .flp-unit-icon {
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	background-repeat: no-repeat;
+	flex-shrink: 0;
+}
+.btn-fetch-troops {
+	padding: 4px 9px;
+	font-size: 12px;
+	line-height: 1;
+}
+.btn-fetch-troops.spinning {
+	animation: troops-spin 0.8s linear infinite;
+	display: inline-block;
+}
+@keyframes troops-spin {
+	from { transform: rotate(0deg); }
+	to { transform: rotate(360deg); }
 }

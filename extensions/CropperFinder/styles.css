@@ -4,8 +4,8 @@
   position: fixed;
   top: 90px;
   right: 20px;
-  width: 450px;
-  max-height: 70vh;
+  width: 485px;
+  max-height: 660px;
   background: rgb(26, 26, 26);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
@@ -267,6 +267,10 @@
   background: rgba(255, 255, 255, 0.06);
 }
 
+#_cftbody {
+  font-size: 11px;
+}
+
 ._cfrow td {
   padding: 5px 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.03);
@@ -274,7 +278,7 @@
 
 ._cftype {
   font-weight: 700;
-  font-size: 11px;
+  font-size: 10px;
 }
 
 ._cfrow._cf15 ._cftype {
@@ -288,7 +292,7 @@
 /* Bonus column colors */
 ._cfbonus {
   font-weight: 600;
-  font-size: 11px;
+  font-size: 10px;
 }
 
 ._cfbonus-high {
@@ -321,6 +325,36 @@
   vertical-align: bottom;
 }
 
+._cfstatuscell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+._cfrecheck {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: #888;
+  cursor: pointer;
+  font-size: 10px;
+  line-height: 1.2;
+  transition: all 0.15s;
+}
+
+._cfrecheck:hover {
+  border-color: #4ade80;
+  color: #4ade80;
+}
+
+._cfrecheck-busy {
+  color: #4ade80;
+  animation: _cfpulse 1.2s ease-in-out infinite;
+}
+
 ._cfmore {
   text-align: center;
   color: #666;
@@ -337,6 +371,7 @@
 }
 
 ._cfrescan,
+._cfcheckfree,
 ._cfclear {
   flex: 1;
   padding: 5px 10px;
@@ -349,9 +384,20 @@
   transition: all 0.15s;
 }
 
-._cfrescan:hover {
+._cfrescan:hover,
+._cfcheckfree:hover {
   border-color: #4ade80;
   color: #4ade80;
+}
+
+._cfcheckfree._cfcheck-active {
+  border-color: #facc15;
+  color: #facc15;
+}
+
+._cfcheckfree._cfcheck-active:hover {
+  border-color: #f87171;
+  color: #f87171;
 }
 
 ._cfclear:hover {

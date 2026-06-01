@@ -174,7 +174,28 @@ function startLoops() {
     _rafId = requestAnimationFrame(loop);
   };
   _rafId = requestAnimationFrame(loop);
-  _scanObserver = new MutationObserver(() => scan());
+  // Ignore mutations whose target lives inside our own widget — otherwise the
+  // re-render scan() performs (innerHTML writes inside #_tw-w) triggers this
+  // observer, which fires scan(), which re-renders the widget … a render loop
+  // that thrashes the section-body scroll position whenever the user tries to
+  // scroll inside a category.
+  _scanObserver = new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      let n = m.target;
+      let internal = false;
+      while (n && n !== document.body) {
+        if (n.id === "_tw-w" || n.id === "_tw-tt") {
+          internal = true;
+          break;
+        }
+        n = n.parentNode;
+      }
+      if (!internal) {
+        scan();
+        return;
+      }
+    }
+  });
   _scanObserver.observe(document.body, { childList: true, subtree: true });
 
   scan();

@@ -156,11 +156,31 @@ NPC.HeroPageObserver = {
     }
     if (neededList.length === 0) return;
 
+    // Load saved position (if any). Coordinates are stored as top/left in px.
+    // Clamp to current viewport in case the window shrank since last save —
+    // otherwise an off-screen panel can't be dragged back into view.
+    let savedPos = null;
+    try {
+      const raw = localStorage.getItem(NPC.STORAGE_KEYS.INDICATOR_POS);
+      if (raw) {
+        const p = JSON.parse(raw);
+        savedPos = {
+          top: Math.max(0, Math.min(window.innerHeight - 20, p.top | 0)),
+          left: Math.max(-240, Math.min(window.innerWidth - 20, p.left | 0)),
+        };
+      }
+    } catch (e) {}
+
+    const POS_STYLE = savedPos
+      ? `top:${savedPos.top}px;left:${savedPos.left}px;`
+      : "bottom:165px;right:512px;";
+
     const INDICATOR_STYLE =
-      "position:fixed;bottom:165px;right:512px;" +
+      `position:fixed;${POS_STYLE}` +
       "background:linear-gradient(135deg,#5a9e2f,#3a6d12);color:#fff;" +
       "padding:12px 16px;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.25);" +
-      "z-index:10000;font-family:Verdana,sans-serif;font-size:12px;max-width:260px;";
+      "z-index:10000;font-family:Verdana,sans-serif;font-size:12px;max-width:260px;" +
+      "user-select:none;";
     const BTN_STYLE =
       "margin-top:6px;padding:5px 10px;" +
       "background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);" +
@@ -178,6 +198,8 @@ NPC.HeroPageObserver = {
       dec: "_d" + sfx,
       inc: "_i" + sfx,
       val: "_v" + sfx,
+      pull: "_p" + sfx,
+      pullDiv: "_pd" + sfx,
     };
 
     let split = 1;
@@ -195,7 +217,9 @@ NPC.HeroPageObserver = {
 
     const total = NPC.PullDialogObserver.loadNeededRemain();
     const renderRows = () => {
-      let html = `<div style="font-weight:700;margin-bottom:${village?.name ? 2 : 6}px;">Resources Needed</div>`;
+      // Title doubles as the drag handle — `_npc-drag` class is what the
+      // mousedown listener checks via closest(). cursor:move telegraphs it.
+      let html = `<div class="_npc-drag" title="Drag to move" style="font-weight:700;cursor:move;margin-bottom:${village?.name ? 2 : 6}px;">⠿ Resources Needed</div>`;
       if (village?.name) {
         html += `<div style="font-size:10px;opacity:0.75;margin-bottom:6px;">for ${village.name} (${total})</div>`;
       }
@@ -223,6 +247,20 @@ NPC.HeroPageObserver = {
         `<span id="${ID.val}" style="font-weight:700;min-width:14px;text-align:center;">${split}</span>` +
         `<button id="${ID.inc}" style="${STEPPER_BTN_STYLE}" ${split >= 9 ? "disabled" : ""}>+</button>` +
         `</div></div>`;
+
+      // Pull buttons — drive the hero inventory popups directly
+      const PULL_BTN_STYLE =
+        "margin-top:6px;padding:6px 10px;" +
+        "background:rgba(255,255,255,0.22);border:1px solid rgba(255,255,255,0.5);" +
+        "border-radius:4px;color:#fff;cursor:pointer;width:100%;font-size:11px;" +
+        "font-weight:700;font-family:inherit;";
+      // ÷4 uses the NPC dialog's actual deficit (shown as the negative
+      // number in parens next to the village name) — not the sum of
+      // per-resource needs, since current surpluses can offset those.
+      const deficit = Math.abs(total);
+      const perResForNpc = Math.floor(deficit / split / 4);
+      html += `<button id="${ID.pull}" style="${PULL_BTN_STYLE}" title="Pull each needed resource from hero inventory">⤓ Pull exact amounts</button>`;
+      html += `<button id="${ID.pullDiv}" style="${PULL_BTN_STYLE}" title="Pull ${NPC.Utils.formatNumber(perResForNpc)} of each resource (total ${NPC.Utils.formatNumber(perResForNpc * 4)}) — for NPC trade after">⤓ Pull ÷4 for NPC (${NPC.Utils.formatNumber(perResForNpc)} ×4)</button>`;
 
       html += `<button id="${ID.close}" style="${BTN_STYLE}margin-top:8px;">Dismiss</button>`;
       return html;
@@ -258,10 +296,257 @@ NPC.HeroPageObserver = {
         localStorage.removeItem(NPC.PullDialogObserver.STORAGE_KEY);
         indicator.remove();
       });
+
+      indicator.querySelector("#" + ID.pull).addEventListener("click", () => {
+        const amounts = [0, 0, 0, 0];
+        neededList.forEach((r) => {
+          const idx = NPC.RESOURCE_NAMES.indexOf(r.name);
+          if (idx >= 0) amounts[idx] = Math.floor(r.amount / split);
+        });
+        NPC.HeroPuller.requestPull(amounts, "exact");
+      });
+
+      indicator.querySelector("#" + ID.pullDiv).addEventListener("click", () => {
+        const deficit = Math.abs(total);
+        const per = Math.floor(deficit / split / 4);
+        if (per <= 0) return;
+        NPC.HeroPuller.requestPull([per, per, per, per], "divided");
+      });
     };
+
+    // Drag-to-move. Delegated on the indicator so it survives rebind()
+    // tearing down innerHTML. Drag starts only when the mousedown lands on
+    // an element with the `_npc-drag` class (the title bar).
+    let dragState = null;
+    indicator.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      if (!e.target.closest("._npc-drag")) return;
+      e.preventDefault();
+      const rect = indicator.getBoundingClientRect();
+      // Pin to top/left for the rest of the lifetime so dragging from a
+      // bottom/right-anchored starting position doesn't jump on first move.
+      indicator.style.top = rect.top + "px";
+      indicator.style.left = rect.left + "px";
+      indicator.style.bottom = "auto";
+      indicator.style.right = "auto";
+      dragState = {
+        offX: e.clientX - rect.left,
+        offY: e.clientY - rect.top,
+      };
+    });
+
+    const onMove = (e) => {
+      if (!dragState) return;
+      const w = indicator.offsetWidth;
+      const h = indicator.offsetHeight;
+      // Keep at least 20px of the panel inside the viewport on every edge
+      const minX = 20 - w;
+      const minY = 0;
+      const maxX = window.innerWidth - 20;
+      const maxY = window.innerHeight - 20;
+      const left = Math.max(minX, Math.min(maxX, e.clientX - dragState.offX));
+      const top = Math.max(minY, Math.min(maxY, e.clientY - dragState.offY));
+      indicator.style.left = left + "px";
+      indicator.style.top = top + "px";
+    };
+
+    const onUp = () => {
+      if (!dragState) return;
+      dragState = null;
+      try {
+        localStorage.setItem(
+          NPC.STORAGE_KEYS.INDICATOR_POS,
+          JSON.stringify({
+            top: parseInt(indicator.style.top, 10) || 0,
+            left: parseInt(indicator.style.left, 10) || 0,
+          }),
+        );
+      } catch (e) {}
+    };
+
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
 
     rebind();
     document.body.appendChild(indicator);
+  },
+};
+
+// ---- Resource Transfer Dialog Observer ----
+// Watches Travian's native hero→village resource transfer dialog
+// (`.resourceTransferDialog`) and injects two running totals:
+//   - Needed: snapshot of the values Travian pre-fills when the dialog opens
+//     (= deficit between village stock and the requested target threshold)
+//   - Selected: live sum of whatever the user currently has typed in
+// This lets the user see at a glance how their adjustments compare to the
+// originally-requested pull without manually adding the four boxes.
+NPC.TransferDialogObserver = {
+  observer: null,
+  _injected: new WeakSet(),
+  // Latest { target:[l,c,i,cr], ts } captured from openResourceTransfer by the
+  // MAIN-world bridge (hero-bridge.js). Travian calls that with the full cost
+  // just before the dialog renders, so this holds the real per-resource target
+  // for whichever dialog is about to open — regardless of how it was opened.
+  _lastTarget: null,
+  _onTarget: null,
+
+  start() {
+    this._onTarget = (e) => {
+      if (e.detail && Array.isArray(e.detail.target)) this._lastTarget = e.detail;
+    };
+    document.addEventListener("npc:transfer-target", this._onTarget);
+
+    this.observer = new MutationObserver((mutations) => {
+      for (const mut of mutations) {
+        for (const node of mut.addedNodes) {
+          if (node.nodeType !== Node.ELEMENT_NODE) continue;
+          const dlg = node.matches?.(".resourceTransferDialog")
+            ? node
+            : node.querySelector?.(".resourceTransferDialog");
+          if (dlg) this._inject(dlg);
+        }
+      }
+    });
+    this.observer.observe(document.body, { childList: true, subtree: true });
+    // Catch the dialog if it's already in the DOM at script start
+    document
+      .querySelectorAll(".resourceTransferDialog")
+      .forEach((d) => this._inject(d));
+  },
+
+  stop() {
+    this.observer?.disconnect();
+    if (this._onTarget) {
+      document.removeEventListener("npc:transfer-target", this._onTarget);
+    }
+  },
+
+  _inject(dlg) {
+    if (this._injected.has(dlg)) return;
+    const names = ["lumber", "clay", "iron", "crop"];
+    const inputs = names.map((n) => dlg.querySelector(`input[name="${n}"]`));
+    if (inputs.some((i) => !i)) return;
+    this._injected.add(dlg);
+
+    // Per-resource target cost for this dialog, [lumber, clay, iron, crop],
+    // captured from openResourceTransfer by the bridge (see _lastTarget). The
+    // dialog's pre-filled boxes are only the *clamped* deficits
+    // max(0, target_i - stock_i), which discard any surplus, so the real
+    // targets can't be recovered from the DOM — we rely on the capture.
+    const cap = this._lastTarget;
+    const targets =
+      cap && Array.isArray(cap.target) && Date.now() - cap.ts < 10000
+        ? cap.target.map((v) => parseInt(v, 10) || 0)
+        : null;
+
+    // How much the hero needs to transfer in TOTAL, snapshotted once at
+    // injection time so later edits to the inputs don't move the goalpost.
+    //
+    // For a gold NPC trade only the TOTAL volume matters: the merchant
+    // redistributes the village's combined resources into any split, so a
+    // surplus in one resource covers a deficit in another. When we know the
+    // targets the real shortfall is
+    //   max(0, sum(target) - sum(villageStock))   [stock from #l1..#l4,
+    // the same source ui.js reads] — far less than summing Travian's clamped
+    // per-resource deficits, which discards those surpluses. For natively-
+    // opened dialogs (no targets) we fall back to that clamped sum.
+    const neededTotal = (() => {
+      if (targets) {
+        const targetTotal = targets.reduce((a, b) => a + b, 0);
+        const stockTotal = [1, 2, 3, 4].reduce(
+          (sum, n) =>
+            sum +
+            (NPC.Utils.parseNumber(
+              document.querySelector("#l" + n)?.textContent,
+            ) || 0),
+          0,
+        );
+        return Math.max(0, targetTotal - stockTotal);
+      }
+      return inputs
+        .map((i) => NPC.Utils.parseNumber(i.value) || 0)
+        .reduce((a, b) => a + b, 0);
+    })();
+
+    const totalsEl = document.createElement("div");
+    totalsEl.className = "_npc-transfer-totals";
+    totalsEl.style.cssText =
+      "display:flex;justify-content:space-between;gap:12px;" +
+      "margin:8px 0;padding:6px 10px;" +
+      "background:rgba(0,0,0,0.04);border-radius:4px;" +
+      "font-size:13px;font-weight:400;" +
+      "font-family:Arial,Helvetica,Verdana,sans-serif;";
+
+    const fmt = (n) => NPC.Utils.formatNumber(n);
+    // Match Travian's native pattern (.limit rows): labels regular (400),
+    // numeric values bold (700), and use the dialog's native green.
+    // Green once the transferred total covers the need — for an NPC trade
+    // exceeding it is harmless, so there's no "too much" warning.
+    const render = (selectedTotal) => {
+      const color = selectedTotal >= neededTotal ? "#228B22" : "#888";
+      totalsEl.innerHTML =
+        `<span>Needed: <b>${fmt(neededTotal)}</b></span>` +
+        `<span style="color:${color};">Selected: <b>${fmt(selectedTotal)}</b></span>`;
+    };
+
+    const recompute = () => {
+      const sel = inputs.reduce(
+        (sum, i) => sum + (NPC.Utils.parseNumber(i.value) || 0),
+        0,
+      );
+      render(sel);
+    };
+
+    inputs.forEach((i) => {
+      i.addEventListener("input", recompute);
+      i.addEventListener("change", recompute);
+      i.addEventListener("keyup", recompute);
+    });
+    // Travian's stepper/slider updates the input.value programmatically,
+    // which does not fire input/change/keyup. Poll while the dialog is in
+    // the DOM and stop as soon as it's removed.
+    const poll = setInterval(() => {
+      if (!document.body.contains(dlg)) {
+        clearInterval(poll);
+        return;
+      }
+      recompute();
+    }, 250);
+
+    // Place totals just above the Transfer button (the .actionButton sits
+    // after the four .resourceRow entries inside .contentV2). Falls back to
+    // appending at the end of contentV2 if the layout ever changes.
+    const content = dlg.querySelector(".contentV2") || dlg;
+    const actionBtn = content.querySelector(".actionButton");
+    if (actionBtn) {
+      content.insertBefore(totalsEl, actionBtn);
+    } else {
+      content.appendChild(totalsEl);
+    }
+
+    // Surface the per-resource amount needed in front of Travian's green
+    // "after-pull" number in each row header (.resourceRowHeader span.limit),
+    // so the user can compare what they'll have against what each resource
+    // needs. Only when we know the targets (extension-opened pull).
+    if (targets) {
+      inputs.forEach((inp, i) => {
+        const row = inp.closest(".resourceRow");
+        const green = row?.querySelector(".resourceRowHeader span.limit");
+        if (
+          !green ||
+          green.previousElementSibling?.classList.contains("_npc-need")
+        ) {
+          return;
+        }
+        const need = document.createElement("span");
+        need.className = "_npc-need";
+        need.textContent = `(${fmt(targets[i])})`;
+        need.style.cssText = "color:#d9a441;font-weight:700;margin:0 4px;";
+        green.parentNode.insertBefore(need, green);
+      });
+    }
+
+    recompute();
   },
 };
 
@@ -317,6 +602,13 @@ NPC.NPCObserver = {
     if (npc && !document.querySelector("#_rh-ui")) {
       NPC.PullDialogObserver.updateNeededAmounts();
       this._watchDesiredInputs();
+      // Only render the menu when the NPC dialog was opened from a specific
+      // troop row — i.e. the click handler in _setupExchangeButtonListener
+      // captured a unit id into PENDING_TROOP. Any other NPC dialog (building
+      // upgrade, generic marketplace NPC, etc.) leaves PENDING_TROOP empty
+      // and we stay out of the way entirely.
+      if (!this._hasFreshPendingTroop()) return;
+      // Lock toggles are owned by page-lock.js (runs in MAIN world via manifest).
       setTimeout(
         () => {
           NPC.UIManager.createUI();
@@ -324,6 +616,28 @@ NPC.NPCObserver = {
         },
         NPC._rand(80, 180),
       );
+    }
+  },
+
+  // Window after a troop-row "exchange" click during which we still trust
+  // the captured unit id. 30s is generous — the page navigates almost
+  // immediately. Stale entries are ignored so re-opening a non-troop NPC
+  // dialog hours later doesn't accidentally re-trigger the menu.
+  _PENDING_TROOP_TTL_MS: 30 * 1000,
+
+  _hasFreshPendingTroop() {
+    try {
+      const raw = sessionStorage.getItem(NPC.STORAGE_KEYS.PENDING_TROOP);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      if (!data || !data.unitId) return false;
+      if (Date.now() - (data.time || 0) > this._PENDING_TROOP_TTL_MS) {
+        sessionStorage.removeItem(NPC.STORAGE_KEYS.PENDING_TROOP);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      return false;
     }
   },
 

@@ -23,26 +23,21 @@ NPC.UIManager = {
 
     this.containerEl = document.createElement("div");
     this.containerEl.id = "_rh-ui";
+    // Single-purpose panel: Troop Calc only. The old "Needs" tab was
+    // removed entirely — the panel itself only mounts when the user clicked
+    // an NPC trade row for a specific unit, so a needs view here is
+    // redundant.
     this.containerEl.innerHTML = `
             <div class="_r-panel">
-                <div class="_r-tabs">
-                    <button type="button" class="_r-tab active" data-tab="needs">Needs</button>
-                    <button type="button" class="_r-tab" data-tab="troops">Troop Calc</button>
-                </div>
-
-                <!-- Needs Tab (read-only display) -->
-                <div class="_r-tab-content" id="_r-tab-needs">
-                    <div class="_r-summary" id="_rh-summary"></div>
-                </div>
-
-                <!-- Troop Calculator Tab -->
-                <div class="_r-tab-content" id="_r-tab-troops" style="display:none;">
+                <!-- Troop Calculator -->
+                <div class="_r-tab-content" id="_r-tab-troops">
                     <div class="_r-troop-calc">
                         <div class="_r-tribe-selector-row">
                             <select id="_r-tribe-select" class="_r-select _r-tribe-select"></select>
                             <select id="_r-server-type" class="_r-select _r-server-type-select">
-                                <option value="classic">Classic (3 tribes)</option>
-                                <option value="rebalanced">Rebalanced (6 tribes)</option>
+                                <option value="classic">3 Tribes Classic</option>
+                                <option value="fivetribe">5 Tribe</option>
+                                <option value="rebalanced">6 Tribe Rebalanced</option>
                             </select>
                         </div>
                         <div id="_r-troop-body"></div>
@@ -60,11 +55,6 @@ NPC.UIManager = {
     } else {
       npcTable.parentNode.appendChild(this.containerEl);
     }
-
-    // Tab switching
-    this.containerEl.querySelectorAll("._r-tab").forEach((tab) => {
-      tab.addEventListener("click", () => this._switchTab(tab.dataset.tab));
-    });
 
     // Populate tribe selector
     this._buildTribeSelector(detectedFaction);
@@ -116,8 +106,7 @@ NPC.UIManager = {
     for (const [key, data] of tribes) {
       const opt = document.createElement("option");
       opt.value = key;
-      opt.textContent =
-        key === detectedFaction ? `${data.name} (detected)` : data.name;
+      opt.textContent = data.name;
       select.appendChild(opt);
     }
 
@@ -156,30 +145,18 @@ NPC.UIManager = {
       return;
     }
 
-    let unitListHTML = "";
-    factionData.troops.forEach((troop, idx) => {
-      unitListHTML += `<div class="_r-unit-item" data-idx="${idx}">
-                ${NPC.Utils.unitIcon(troop.unit)}
-                <span>${troop.name}</span>
-            </div>`;
-    });
-
+    // The unit-picker list was removed — the panel now only mounts when an
+    // NPC trade row click captured a specific unit into PENDING_TROOP, so
+    // _autoSelectTroopFromContext already knows the right troop. Cost,
+    // capacity and preview blocks stay hidden until that auto-select fires.
     body.innerHTML = `
-            <div class="_r-field">
-                <div class="_r-unit-section-header">
-                    <label class="_r-label">Choose a unit</label>
-                    <span class="_r-unit-hint">click to select</span>
-                </div>
-                <div class="_r-unit-list" id="_r-unit-list">${unitListHTML}</div>
-            </div>
-
             <div id="_r-troop-cost" style="display:none;"></div>
             <div id="_r-can-build" style="display:none;"></div>
 
             <div class="_r-field" id="_r-build-wrap" style="display:none;">
                 <label class="_r-label">Build amount</label>
                 <div class="_r-build-row">
-                    <input type="number" id="_r-build-count" class="_r-input" min="0" value="0" />
+                    <input type="number" id="_r-build-count" class="_r-input" min="0" value="20" />
                     <button type="button" id="_r-build-max" class="_r-btn _r-btn-small" title="Set to max buildable">Max</button>
                 </div>
             </div>
@@ -187,13 +164,17 @@ NPC.UIManager = {
             <div id="_r-resource-preview" style="display:none;"></div>
         `;
 
-    // Attach events
-    body.querySelectorAll("._r-unit-item").forEach((item) => {
-      item.addEventListener("click", () => this._selectTroop(item.dataset.idx));
+    const buildCount = document.querySelector("#_r-build-count");
+    buildCount.addEventListener("input", () => this._updatePreview());
+    // Click-to-select: a single click on the build amount selects the current
+    // value (e.g. the default 0) so the user can immediately type over it
+    // without an extra triple-click or backspace. `focus` alone fires on tab
+    // navigation too — `click` keeps it specifically to mouse interaction.
+    // The setTimeout(0) waits one tick so the browser's own click handling
+    // (which sets caret position) finishes first, then we override with select.
+    buildCount.addEventListener("click", () => {
+      setTimeout(() => buildCount.select(), 0);
     });
-    document
-      .querySelector("#_r-build-count")
-      .addEventListener("input", () => this._updatePreview());
     document
       .querySelector("#_r-build-max")
       .addEventListener("click", () => this._setMaxTroops());
@@ -212,7 +193,6 @@ NPC.UIManager = {
           const idx = troops.findIndex((t) => t.unit === "u" + unitId);
           if (idx >= 0) {
             sessionStorage.removeItem(NPC.STORAGE_KEYS.PENDING_TROOP);
-            this._switchTab("troops");
             this._selectTroop(idx);
             return;
           }
@@ -251,7 +231,6 @@ NPC.UIManager = {
           speed > 0 &&
           pairs.every((p) => (p.c === 0 ? p.v === 0 : p.v / p.c === speed))
         ) {
-          this._switchTab("troops");
           this._selectTroop(i);
           return;
         }
@@ -265,14 +244,11 @@ NPC.UIManager = {
       );
   },
 
+  // Legacy multi-tab switcher. With the Needs tab removed there is only one
+  // panel, so this is now a thin compatibility shim — kept so older callers
+  // (and any future re-introduction of tabs) don't break. Only "troops"
+  // does anything meaningful; everything else is a no-op.
   _switchTab(tabName) {
-    this.containerEl
-      .querySelectorAll("._r-tab")
-      .forEach((t) => t.classList.toggle("active", t.dataset.tab === tabName));
-    document.querySelector("#_r-tab-needs").style.display =
-      tabName === "needs" ? "" : "none";
-    document.querySelector("#_r-tab-troops").style.display =
-      tabName === "troops" ? "" : "none";
     if (tabName === "troops") this._refreshTroopInfo();
   },
 
@@ -320,8 +296,11 @@ NPC.UIManager = {
     this._refreshTroopInfo();
 
     document.querySelector("#_r-build-wrap").style.display = "";
-    document.querySelector("#_r-build-count").value = 0;
-    document.querySelector("#_r-resource-preview").style.display = "none";
+    // Default build amount is 20 — covers the common "queue a small batch"
+    // case without making the user type anything. _updatePreview renders the
+    // cost grid and the Send/Pull buttons immediately based on that value.
+    document.querySelector("#_r-build-count").value = 20;
+    this._updatePreview();
   },
 
   _refreshTroopInfo() {
@@ -340,24 +319,17 @@ NPC.UIManager = {
     const maxTheoretical =
       totalCostPerUnit > 0 ? Math.floor(totalPool / totalCostPerUnit) : 0;
 
-    let html = `<div class="_r-buildinfo">`;
-    html += `<div class="_r-buildinfo-row">
-                    <span>Total NPC pool</span>
-                    <span class="_r-buildinfo-val">${NPC.Utils.formatNumber(totalPool)}</span>
-                  </div>`;
-    html += `<div class="_r-buildinfo-row">
-                    <span>Max buildable (optimal split)</span>
-                    <span class="_r-buildinfo-val _r-highlight">${NPC.Utils.formatNumber(maxTheoretical)}</span>
-                  </div>`;
-    if (hasDesired) {
-      const canBuildDesired = NPC.TroopCalculator.maxBuildable(troop, desired);
-      html += `<div class="_r-buildinfo-row">
-                        <span>Buildable (current desired)</span>
-                        <span class="_r-buildinfo-val">${NPC.Utils.formatNumber(canBuildDesired)}</span>
-                      </div>`;
-    }
-    html += `</div>`;
-    canBuildEl.innerHTML = html;
+    // Trimmed down to just the max-buildable headline. "Total NPC pool" and
+    // "Buildable (current desired)" rows were removed — the optimal-split
+    // max is the only number the user wanted visible here.
+    canBuildEl.innerHTML = `
+      <div class="_r-buildinfo">
+        <div class="_r-buildinfo-row">
+          <span>Max buildable (optimal split)</span>
+          <span class="_r-buildinfo-val _r-highlight">${NPC.Utils.formatNumber(maxTheoretical)}</span>
+        </div>
+      </div>
+    `;
   },
 
   _setMaxTroops() {
@@ -416,11 +388,14 @@ NPC.UIManager = {
             `;
     }
     html += `</div>`;
-    html += `<button type="button" id="_r-send-indicator" class="_r-btn _r-btn-primary _r-btn-full" style="margin-top:8px;">&#x2192; Send to Indicator</button>`;
-
-    if (!canAfford) {
-      html += `<div class="_r-preview-warn">\u26a0 Not enough total resources for ${NPC.Utils.formatNumber(count)} troops</div>`;
-    }
+    // Two equal-width actions: Send to Indicator (persist the deficit for
+    // the floating pull indicator) and Pull (open Travian's native in-place
+    // hero transfer dialog with the same deficit pre-filled). flex:1 1 0 on
+    // both buttons keeps them exactly half-width regardless of label length.
+    html += `<div class="_r-action-row" style="display:flex;gap:6px;margin-top:8px;">`;
+    html += `<button type="button" id="_r-send-indicator" class="_r-btn _r-btn-primary" style="flex:1 1 0;min-width:0;">&#x2192; Send to Indicator</button>`;
+    html += `<button type="button" id="_r-pull-hero" class="_r-btn _r-btn-primary" style="flex:1 1 0;min-width:0;">&#x2913; Pull from Hero</button>`;
+    html += `</div>`;
 
     previewEl.innerHTML = html;
 
@@ -438,19 +413,36 @@ NPC.UIManager = {
       });
     });
 
+    // Build-outright deficit per resource: how much MORE of each resource
+    // the village needs to construct the requested unit count without doing
+    // any NPC trading. Reads stock straight from the top-bar amounts
+    // (#l1..#l4) — those reflect the actual village warehouse and are
+    // independent of whatever the NPC dialog's #org cells might show. The
+    // NPC-divided alternative (totalDeficit / 4) is the wrong number here
+    // because it assumes a follow-up gold NPC trade; we want enough per
+    // resource to recruit immediately.
+    const readVillageStock = () => {
+      return [0, 1, 2, 3].map((i) => {
+        const el = document.querySelector("#l" + (i + 1));
+        return NPC.Utils.parseNumber(el?.textContent);
+      });
+    };
+    const computeDeficitAmounts = () => {
+      const troop = NPC.TroopCalculator.selectedTroop;
+      if (!troop) return null;
+      const buildCount =
+        parseInt(document.querySelector("#_r-build-count").value) || 0;
+      if (buildCount <= 0) return null;
+      const cost = NPC.TroopCalculator.resourcesForTroops(troop, buildCount);
+      const stock = readVillageStock();
+      return cost.map((c, i) => Math.max(0, c - (stock[i] || 0)));
+    };
+
     const sendBtn = previewEl.querySelector("#_r-send-indicator");
     if (sendBtn) {
       sendBtn.addEventListener("click", () => {
-        const troop = NPC.TroopCalculator.selectedTroop;
-        if (!troop) return;
-        const buildCount =
-          parseInt(document.querySelector("#_r-build-count").value) || 0;
-        if (buildCount <= 0) return;
-        const cost = NPC.TroopCalculator.resourcesForTroops(troop, buildCount);
-        const npcData = NPC.ResourceParser.parseNPCDialog();
-        const amounts = cost.map((c, i) =>
-          Math.max(0, c - (npcData.current[i] || 0)),
-        );
+        const amounts = computeDeficitAmounts();
+        if (!amounts) return;
         const village = NPC.PullDialogObserver._getCurrentVillageInfo();
         NPC.PullDialogObserver.saveNeededAmounts(amounts, village);
         const origHTML = sendBtn.innerHTML;
@@ -462,6 +454,31 @@ NPC.UIManager = {
           sendBtn.classList.remove("_r-send-ok");
           sendBtn.disabled = false;
         }, 1500);
+      });
+    }
+
+    // Pull button: opens Travian's native in-place hero transfer dialog
+    // pre-filled to bring village stock up to the full cost. The native API's
+    // `targetResourceAmount` is a THRESHOLD — Travian computes
+    // max(0, target - villageStock) itself and pre-fills the popup with that.
+    // So we pass the FULL COST (not the pre-computed deficit) for the native
+    // path; otherwise Travian subtracts village stock twice and the popup
+    // opens empty. The legacy /hero/inventory fallback fills inputs directly
+    // from the saved amounts, so it still receives the deficit.
+    const pullBtn = previewEl.querySelector("#_r-pull-hero");
+    if (pullBtn) {
+      pullBtn.addEventListener("click", () => {
+        const troop = NPC.TroopCalculator.selectedTroop;
+        if (!troop) return;
+        const buildCount =
+          parseInt(document.querySelector("#_r-build-count").value) || 0;
+        if (buildCount <= 0) return;
+        const cost = NPC.TroopCalculator.resourcesForTroops(troop, buildCount);
+        const deficit = computeDeficitAmounts();
+        if (!deficit) return;
+        NPC.HeroPuller.requestPull(deficit, "exact", null, {
+          targetThreshold: cost,
+        });
       });
     }
   },
@@ -508,7 +525,7 @@ NPC.UIManager = {
       ? `<div style="margin-bottom:4px;color:#666;font-size:11px;">for ${village.name}</div>`
       : "";
 
-    let html = `<div style="margin-bottom:6px;color:#3d6b1c;font-weight:700;">Resources needed:</div>${villageLabel}`;
+    let html = `<div style="margin-bottom:6px;color:#228B22;font-weight:700;">Resources needed:</div>${villageLabel}`;
     neededResources.forEach((res) => {
       html += `<div class="_r-resource partial">
                 <span class="_r-resource-icon">${res.icon}</span>
@@ -516,6 +533,39 @@ NPC.UIManager = {
                 <span class="_r-resource-amounts"><b>${res.diff}</b></span>
             </div>`;
     });
+
+    // Full-automation buttons: hop to hero inventory, open transfer popup,
+    // fill the needed values, click Transfer, return to this NPC dialog page.
+    // ÷4 divides the NPC dialog's actual deficit (`remain` when negative) —
+    // current surpluses offset per-resource needs, so the deficit is smaller
+    // than sum(needed) and is the right total volume to pull for NPC trade.
+    const deficit = Math.abs(npcData.remain || 0);
+    const perForNpc = Math.floor(deficit / 4);
+    html += `<div class="_rh-autopull" style="margin-top:8px;display:flex;flex-direction:column;gap:5px;">`;
+    html += `<button type="button" id="_rh-autopull-exact" class="_r-btn _r-btn-primary _r-btn-full" style="font-size:11px;padding:6px 10px;">⤓ Auto-pull exact &amp; return</button>`;
+    html += `<button type="button" id="_rh-autopull-div" class="_r-btn _r-btn-primary _r-btn-full" style="font-size:11px;padding:6px 10px;" title="Pull ${NPC.Utils.formatNumber(perForNpc)} of each (for NPC trade)">⤓ Auto-pull ÷4 (${NPC.Utils.formatNumber(perForNpc)} ×4) &amp; return</button>`;
+    html += `</div>`;
+
     summary.innerHTML = html;
+
+    const exactBtn = summary.querySelector("#_rh-autopull-exact");
+    if (exactBtn) {
+      exactBtn.addEventListener("click", () => {
+        const amounts = [
+          npcData.needed[0] || 0,
+          npcData.needed[1] || 0,
+          npcData.needed[2] || 0,
+          npcData.needed[3] || 0,
+        ];
+        NPC.HeroPuller.requestPull(amounts, "exact");
+      });
+    }
+    const divBtn = summary.querySelector("#_rh-autopull-div");
+    if (divBtn) {
+      divBtn.addEventListener("click", () => {
+        if (perForNpc <= 0) return;
+        NPC.HeroPuller.requestPull([perForNpc, perForNpc, perForNpc, perForNpc], "divided");
+      });
+    }
   },
 };

@@ -644,7 +644,7 @@
   border-radius: 6px;
   transition: all 0.12s ease;
   font-family: "JetBrains Mono", monospace;
-  font-size: 8px;
+  font-size: 8px !important;
   font-weight: 600;
   letter-spacing: 0.5px;
   text-transform: uppercase;

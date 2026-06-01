@@ -1,16 +1,16 @@
 // --- 1. STYLES ---
+// Inject a single CSS class that pins the grand-total to the right side of
+// the name cell, styled to match Travian's own table typography.
 const style = document.createElement("style");
 style.textContent = `
     ._ov-t {
-        /* KEY CHANGE: Push to the right side of the cell */
+        /* Push to the right side of the cell. */
         float: right !important;
-        /* Add a little padding from the right edge */
-        
         margin-right: 0px !important;
-        
-        /* Visual styling to match Travian */
+
+        /* Visual styling to match Travian's table cells. */
         font-family: Arial, Helvetica, sans-serif !important;
-        font-size: 13px !important; /* 11px fits better than 13px in the list view */
+        font-size: 13px !important;
         color: #e0e2e8 !important;
         cursor: default !important;
     }
@@ -18,107 +18,114 @@ style.textContent = `
 (document.head || document.documentElement).appendChild(style);
 
 // --- 2. CALCULATION LOGIC ---
+// For each village row on the resources/production statistics page,
+// sum wood+clay+iron+crop and inject the total into the name cell.
 function calculateVillageSums() {
-  // --- SAFETY GUARD ---
-  // Only run on resources or production tabs — match the final path segment so
-  // sibling tabs like /statistics/resources/warehouse (which is NOT the
-  // resources summary) don't slip through a substring check.
-  const lastSeg = (window.location.pathname.split("/").filter(Boolean).pop() || "").toLowerCase();
-  const isProduction = lastSeg === "production";
-  const isResources = lastSeg === "resources";
-  if (!isResources && !isProduction) return;
+	// --- SAFETY GUARD ---
+	// Only run on the resources or production tabs. Match the FINAL path
+	// segment, not a substring — sibling routes like
+	// /statistics/resources/warehouse (which is NOT the resources summary)
+	// would otherwise slip through a naive includes() check.
+	const lastSeg = (
+		window.location.pathname.split("/").filter(Boolean).pop() || ""
+	).toLowerCase();
+	const isProduction = lastSeg === "production";
+	const isResources = lastSeg === "resources";
+	if (!isResources && !isProduction) return;
 
-  // Select all rows
-  const rows = document.querySelectorAll("tr");
+	const rows = document.querySelectorAll("tr");
 
-  rows.forEach((row) => {
-    const isSumRow = row.innerText.trim().startsWith("Sum");
+	rows.forEach((row) => {
+		// The production page has a "Sum" footer row that already shows the
+		// grand total — don't double-display on it. The resources page has
+		// no such row, so we don't skip there.
+		const isSumRow = row.innerText.trim().startsWith("Sum");
+		if (isProduction && isSumRow) return;
 
-    // Logic: Skip "Sum" row ONLY if we are on the Production page
-    if (isProduction && isSumRow) return;
+		const cells = row.querySelectorAll("td");
 
-    const cells = row.querySelectorAll("td");
+		// Resource rows have Name + 4 resource columns + others. Anything
+		// with fewer columns isn't a data row (header, separator, etc).
+		if (cells.length < 5) return;
 
-    // Safety: Ensure table has enough columns (Name + 4 Resources + others)
-    if (cells.length >= 5) {
-      let rowSum = 0;
-      let isReady = true;
+		let rowSum = 0;
+		let isReady = true;
 
-      // Loop through columns 1-4 (Wood, Clay, Iron, Crop)
-      for (let i = 1; i <= 4; i++) {
-        const text = cells[i].innerText.trim();
+		// Columns 1-4 are Wood, Clay, Iron, Crop (column 0 is the village name).
+		for (let i = 1; i <= 4; i++) {
+			const text = cells[i].innerText.trim();
 
-        // If data is loading, stop.
-        if (text.includes("...")) {
-          isReady = false;
-          break;
-        }
+			// Travian shows "..." while values are still loading. Bail and
+			// wait for the next observer fire.
+			if (text.includes("...")) {
+				isReady = false;
+				break;
+			}
 
-        const numericText = text.replace(/[^\d]/g, "");
+			const numericText = text.replace(/[^\d]/g, "");
 
-        // If a cell has text but no numbers (like a header), this isn't a resource row. Skip it.
-        if (text.length > 0 && numericText.length === 0) {
-          isReady = false;
-          break;
-        }
+			// A non-empty cell with no digits means we're looking at a header
+			// row that snuck past the column-count check. Skip it.
+			if (text.length > 0 && numericText.length === 0) {
+				isReady = false;
+				break;
+			}
 
-        const value = parseInt(numericText) || 0;
-        rowSum += value;
-      }
+			rowSum += parseInt(numericText) || 0;
+		}
 
-      // Only display if we successfully calculated a sum
-      if (isReady && rowSum > 0) {
-        const nameCell = cells[0];
-        let display = nameCell.querySelector("._ov-t");
+		if (!isReady || rowSum === 0) return;
 
-        if (!display) {
-          display = document.createElement("span");
-          display.className = "_ov-t";
-          nameCell.appendChild(display);
-        }
+		const nameCell = cells[0];
+		let display = nameCell.querySelector("._ov-t");
 
-        const totalString = rowSum.toLocaleString();
+		// Create the display span the first time, reuse it on subsequent updates.
+		if (!display) {
+			display = document.createElement("span");
+			display.className = "_ov-t";
+			nameCell.appendChild(display);
+		}
 
-        if (display.innerText !== totalString) {
-          display.innerText = totalString;
-        }
-      }
-    }
-  });
+		// toLocaleString() respects the player's browser locale, so the
+		// thousands separator matches the rest of the page (1,234,567 / 1.234.567).
+		const totalString = rowSum.toLocaleString();
+		if (display.innerText !== totalString) {
+			display.innerText = totalString;
+		}
+	});
 }
 
-// --- 3. INSTANT DETECTION ---
-
+// --- 3. CHANGE DETECTION ---
+// Run once immediately, then re-run after every relevant DOM mutation.
 calculateVillageSums();
 
-let _debounceTimer = null;
-const _observer = new MutationObserver(() => {
-  clearTimeout(_debounceTimer);
-  _debounceTimer = setTimeout(calculateVillageSums, 150);
+// Debounce so we batch quick bursts of mutations (e.g. all four resource
+// columns updating in the same tick) into a single recalculation.
+let debounceTimer = null;
+const observer = new MutationObserver(() => {
+	clearTimeout(debounceTimer);
+	debounceTimer = setTimeout(calculateVillageSums, 150);
 });
 
-try {
-  _observer.observe(document.body, {
-    childList: true,
-    subtree: true,
-  });
-} catch (e) {
-  window.addEventListener("DOMContentLoaded", () => {
-    _observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-  });
+function start() {
+	// characterData:true is critical here — Travian updates resource values
+	// by mutating existing text nodes (not by swapping cells), so a plain
+	// childList observer misses every in-place update.
+	observer.observe(document.body, {
+		childList: true,
+		subtree: true,
+		characterData: true,
+	});
 }
 
-// Fallback periodic check (less aggressive than 500ms)
-const _ovInterval = setInterval(
-  calculateVillageSums,
-  Math.round(5000 * (0.7 + Math.random() * 0.8)),
-);
+if (document.body) {
+	start();
+} else {
+	window.addEventListener("DOMContentLoaded", start);
+}
 
+// Clean up timers and observer when the player navigates away.
 window.addEventListener("pagehide", () => {
-  _observer.disconnect();
-  clearInterval(_ovInterval);
-  clearTimeout(_debounceTimer);
+	observer.disconnect();
+	clearTimeout(debounceTimer);
 });

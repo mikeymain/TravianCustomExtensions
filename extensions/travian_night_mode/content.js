@@ -502,21 +502,102 @@ tr.hover:hover td{
 
 
 /*resources tab*/
-#ressources > thead > tr > td {
+/* Statistics tables — header + alternating rows + elevated sum row.
+   Scoped to body.village3 so #production/#troops on dorf1 (village1) aren't affected. */
+body.village3 #ressources > thead > tr > td,
+body.village3 #warehouse > thead > tr > td,
+body.village3 #production > thead > tr > td,
+body.village3 #capacity > thead > tr > td,
+:is(body.village3, body.reports) #overview > thead > tr > td,
+body.village3 #culture_points > thead > tr > td,
+body.village3 #troops > thead > tr > td,
+#overview.row_table_data > thead > tr > th {
   background-color: var(--nm-elevated) !important;
   color: var(--nm-white) !important;
 }
 
-#ressources > tbody > tr.hl > td.vil.fc,
-#ressources > tbody > tr.hl > td.lum,
-#ressources > tbody > tr.hl > td.clay,
-#ressources > tbody > tr.hl > td.iron,
-#ressources > tbody > tr.hl > td.crop,
-#ressources > tbody > tr.hl > td.tra.lc {
+body.village3 #ressources > tbody > tr > td,
+body.village3 #warehouse > tbody > tr > td,
+body.village3 #production > tbody > tr > td,
+body.village3 #capacity > tbody > tr > td,
+:is(body.village3, body.reports) #overview > tbody > tr > td,
+body.village3 #culture_points > tbody > tr > td,
+body.village3 #troops > tbody > tr > td {
+  color: var(--nm-white) !important;
+}
+
+body.village3 #ressources > tbody > tr:nth-child(odd):not(.sum) > td,
+body.village3 #warehouse > tbody > tr:nth-child(odd):not(.sum) > td,
+body.village3 #production > tbody > tr:nth-child(odd):not(.sum) > td,
+body.village3 #capacity > tbody > tr:nth-child(odd):not(.sum) > td,
+:is(body.village3, body.reports) #overview > tbody > tr:nth-child(odd):not(.sum) > td,
+body.village3 #culture_points > tbody > tr:nth-child(odd):not(.sum) > td,
+body.village3 #troops > tbody > tr:nth-child(odd):not(.sum) > td {
+  background-color: var(--nm-base) !important;
+}
+
+body.village3 #ressources > tbody > tr:nth-child(even):not(.sum) > td,
+body.village3 #warehouse > tbody > tr:nth-child(even):not(.sum) > td,
+body.village3 #production > tbody > tr:nth-child(even):not(.sum) > td,
+body.village3 #capacity > tbody > tr:nth-child(even):not(.sum) > td,
+:is(body.village3, body.reports) #overview > tbody > tr:nth-child(even):not(.sum) > td,
+body.village3 #culture_points > tbody > tr:nth-child(even):not(.sum) > td,
+body.village3 #troops > tbody > tr:nth-child(even):not(.sum) > td,
+body.village3 #ressources > tbody > tr.sum > td,
+body.village3 #warehouse > tbody > tr.sum > td,
+body.village3 #production > tbody > tr.sum > td,
+body.village3 #capacity > tbody > tr.sum > td,
+:is(body.village3, body.reports) #overview > tbody > tr.sum > td,
+body.village3 #culture_points > tbody > tr.sum > td,
+body.village3 #troops > tbody > tr.sum > td {
   background-color: var(--nm-elevated) !important;
 }
 
-#ressources > tbody > tr.sum > td {
+body.village3 #ressources a,
+body.village3 #warehouse a,
+body.village3 #production a,
+body.village3 #capacity a,
+/* Alliance reports filter buttons + report tables (table itself is silver, shows through cell gaps) */
+.allianceReportFilterButton,
+.allianceReportOwnFilterButton {
+  background-color: var(--nm-base) !important;
+}
+body.alliance #offs,
+body.alliance #defs {
+  background-color: var(--nm-base) !important;
+}
+.reportFilter.offDef,
+.reportFilter.unimportant {
+  background-color: var(--nm-elevated) !important;
+}
+
+:is(body.village3, body.reports) #overview a,
+body.village3 #culture_points a,
+body.village3 #troops a,
+#content.village3Troops table a {
+  color: var(--nm-link) !important;
+}
+
+/* Troop statistics subtabs (support/smithy/hospital/training) — same pattern,
+   tables here have no id, so scope by the page's #content class */
+#content.village3Troops table > thead > tr > td,
+#content.village3Troops table > thead > tr > th {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+}
+#content.village3Troops table > tbody > tr > td,
+#content.village3Troops table > tbody > tr > th,
+#content.village3Troops table > tbody > tr > td *,
+#content.village3Troops table > tbody > tr > th *,
+#content.village3Troops table > thead > tr > td *,
+#content.village3Troops table > thead > tr > th * {
+  color: var(--nm-white) !important;
+}
+#content.village3Troops table > tbody > tr:nth-child(odd):not(.sum) > td {
+  background-color: var(--nm-base) !important;
+}
+#content.village3Troops table > tbody > tr:nth-child(even):not(.sum) > td,
+#content.village3Troops table > tbody > tr.sum > td {
   background-color: var(--nm-elevated) !important;
 }
 
@@ -579,6 +660,13 @@ div.village3 table#overview td.vil.fc {
   background-color: var(--nm-elevated) !important;
   color: var(--nm-white) !important;
   border-color: var(--nm-dim) !important;
+}
+
+/* Native <select> dropdown options (e.g. catapult target picker in #troopSendForm) */
+#content select option,
+#content select optgroup {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
 }
 
 
@@ -683,8 +771,8 @@ body > div.dialogOverlay.enabled.dialogVisible > div > div > div > div {
   border-color: var(--nm-dim) !important;
 }
 
-#paymentWizardContent > div.purchaseStepWrapper * {
-  color: var(--nm-white) !important;
+#paymentWizardContent * {
+  color: var(--nm-base) !important;
 }
 
 .dialog.paymentShopV4 #paymentWizard.prosV2 .contentWrapper * {
@@ -746,20 +834,29 @@ body > div.dialogOverlay.enabled.dialogVisible > div > div > div > div {
 
 
 /* Header and Footer cells */
-thead.includedHeader th, 
-tfoot td, 
+thead.includedHeader th,
+tfoot td,
 tfoot th {
   position: relative;
   isolation: isolate;
 }
+/* When Travian injects a sort/options menu into a header cell, lift the
+   cell's own stacking context above siblings (e.g. .expandCollapse) so the
+   menu is visible. Isolation stays on, so the cell's ::before backdrop
+   continues to mask the beige thead background underneath. */
+thead.includedHeader th:has(.contextMenuWrapper),
+tfoot td:has(.contextMenuWrapper),
+tfoot th:has(.contextMenuWrapper) {
+  z-index: 9999;
+}
 
 thead.includedHeader th::before,
-tfoot td::before, 
+tfoot td::before,
 tfoot th::before {
   content: "";
   position: absolute;
   inset: 0;
-  backdrop-filter: brightness(0.145) hue-rotate(195deg) saturate(2.29);
+  background-color: var(--nm-base);
   z-index: -1;
   pointer-events: none;
 }
@@ -1324,6 +1421,48 @@ button.icon::before {
   background-color: var(--nm-base) !important;
    color: var(--nm-white) !important;}
 
+/* Highlighted farm-list target row — replace pale-green with theme grey */
+#content.buildRallyPointFarmList tr.slot.highlighted > td {
+  background-color: var(--nm-hover) !important;
+}
+
+/* Farm-list sort context menu — grey background, bring above other UI.
+   The wrapper is parented to th.lastRaid. The header-darkening rule above
+   uses :not(:has(.contextMenuWrapper)) so the cell's isolation:isolate drops
+   the moment Travian inserts the menu, letting z-index:2000 stack at the
+   document root. */
+.contextMenuWrapper {
+  z-index: 2000 !important;
+}
+.contextMenu.from.sorting {
+  background-color: var(--nm-card) !important;
+  border-color: var(--nm-dim) !important;
+}
+.contextMenu.from.sorting a:hover {
+  background-color: var(--nm-hover) !important;
+}
+/* Currently-selected sort option — Travian paints this beige by default.
+   The active option is the one whose .sortingArrow is NOT .inactive. */
+.contextMenu.from.sorting a:has(.sortingArrow:not(.inactive)) {
+  background-color: var(--nm-hover) !important;
+  background-image: none !important;
+}
+/* "Sort by" header text — Travian leaves it green-tinted; force theme white. */
+.contextMenu.from.sorting .description {
+  color: var(--nm-white) !important;
+}
+/* Total bounty option: Travian's inline sum (Σ) SVG renders at 0x0 with black
+   fill, so the icon is invisible. Size it to match sibling <i> icons (16x16)
+   and color the path with the theme white. */
+.contextMenu.from.sorting a.totalBounty > svg:not(.sortingArrow) {
+  width: 16px !important;
+  height: 16px !important;
+  display: block !important;
+}
+.contextMenu.from.sorting a.totalBounty > svg:not(.sortingArrow) path {
+  fill: var(--nm-white) !important;
+}
+
 .formV2 label.checkbox input:not([type=checkbox]):not([type=radio]), .formV2 label.checkbox select, .formV2 label.checkbox textarea, .formV2 label.input input:not([type=checkbox]):not([type=radio]), .formV2 label.input select, .formV2 label.input textarea, .formV2 label.radio input:not([type=checkbox]):not([type=radio]), .formV2 label.radio select, .formV2 label.radio textarea, .formV2 label.select input:not([type=checkbox]):not([type=radio]), .formV2 label.select select, .formV2 label.select textarea, .formV2 label.switch input:not([type=checkbox]):not([type=radio]), .formV2 label.switch select, .formV2 label.switch textarea, .formV2 label.textarea input:not([type=checkbox]):not([type=radio]), .formV2 label.textarea select, .formV2 label.textarea textarea {
   background-color: var(--nm-base) !important;
   color: var(--nm-white) !important;
@@ -1438,6 +1577,23 @@ div.alliance .chartHeadline {
   color: var(--nm-white) !important;
 }
 
+#combatSimulatorForm > div.role.reinforcement > div.content {
+  background-color: var(--nm-base) !important;
+}
+
+#farmListTargetForm > div.noticeBox.indeterminateTroopsNotice {
+  --boxBorderColor: var(--nm-base) !important; 
+  --boxBackgroundColor: var(--nm-base) !important;
+
+}
+
+#dialogContent > h1 {
+  color: var(--nm-white) !important;
+}
+
+body > div.dialogOverlay.allowMobileSidebars.dialogVisible > div > div > div > div > form > div.title {
+  background-color: var(--nm-base) !important;
+}
 
 /* Marketplace gold text */
 #npc_market_button > span { color: var(--nm-base) !important; }
@@ -1461,6 +1617,11 @@ div.alliance .chartHeadline {
 #marketplaceSendResources > div > form > div > h3,
 #marketplaceSendResources > div > h3 {
   color: var(--nm-white) !important;
+}
+
+.resourceWrapper.charges .transfer.fillUp {
+  background-color: transparent !important;
+  border-color: var(--nm-gold) !important;
 }
 
 #marketplaceSendResources > div > div.merchantsInformation {
@@ -1501,12 +1662,25 @@ div.alliance .chartHeadline {
   color: var(--nm-white) !important;
 }
 
+div.reports #reportWrapper .animalReport * {
+  color: var(--nm-white) !important;
+  background-color: var(--nm-base) !important;
+}
+
 ._r-cost-val {
   color: var(--nm-white) !important;
 }
 
 #activate > div > div.selection.selectTribe > div.description.tribeDescription * {
   color: var(--nm-base) !important;
+}
+
+#paymentWizardContent > div.contentArea > div > div.purchaseStepWrapper > div.confirmation.billingInformation.specialOffersGoldNotTransferable * {
+  color: var(--nm-base) !important;
+}
+
+#heroV2 > div:nth-child(6) > div.formV2.heroHideSwitch > label > div.label {
+  color: var(--nm-white) !important;
 }
 
 #reportWrapper > div.body > div.role.attacker > table.additionalInformation > tbody > tr > td > div:nth-child(2) > div > div:nth-child(2) > span > span * {
@@ -1596,7 +1770,15 @@ div.cropfinder div.inputWrapper {
 #marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.search > div.label,
 #marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.coordinateX.withCustomValidationRenderElement.valid > div.label.pinned,
 #marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.coordinateY.withCustomValidationRenderElement.valid > div.label.pinned {
-  color: var(--nm-black) !important;
+  color: var(--nm-white) !important;
+  background-color: transparent !important;
+}
+
+/* Pinned (floating) state of search-input label — white pill with base text.
+   Also fires on :focus-within because Travian doesn't add .pinned for empty-but-focused. */
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.search > div.label.pinned,
+#marketplaceSendResources > div > form > div > div > div.targetSelection > div.inputWrapper > label.input.search:focus-within > div.label {
+  color: var(--nm-base) !important;
   background-color: var(--nm-white) !important;
 }
 

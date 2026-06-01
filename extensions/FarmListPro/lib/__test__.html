@@ -18,12 +18,12 @@
 	import {
 		loadState, saveState, mutate,
 		makeVillage, makeTarget, makeList,
-		seedVillageLists, ensureGlobalBpList,
+		ensureBranchList, ensureGlobalBpList,
 		getBytesInUse, getQuotaBytes,
 	} from './storage.js';
 	import { UNITS, wallMultiplier, unitCostSum, unitSpeed } from './troop-data.js';
 	import { parseCoordInput, parseCoordBatch } from './parsers.js';
-	import { torusDelta, distance, bucketFor, routeTarget } from './distance.js';
+	import { torusDelta, distance, bucketForDistance, routeTarget } from './distance.js';
 
 	const out = document.getElementById('out');
 	let passed = 0, failed = 0;
@@ -51,20 +51,30 @@
 		assert('settings seeded', s.settings.staggerDelayMs === 1000);
 		assert('unitCosts populated', !!s.settings.unitCosts.phalanx);
 
-		// Create a village + seed lists
+		// Create a village — distance/oasis lists are created lazily, so a new
+		// village starts with none.
 		await mutate(st => {
 			const v = makeVillage({ id: 'v1', name: 'von', x: 23, y: 20 });
 			st.villages[v.id] = v;
-			seedVillageLists(st, v);
 			ensureGlobalBpList(st);
 		});
 
 		const s2 = await loadState();
 		assert('village stored', !!s2.villages.v1);
 		const listCount = Object.values(s2.lists).filter(l => l.villageId === 'v1').length;
-		assert('village has 12 lists (5 buckets + 7 specials)', listCount === 12, 'got ' + listCount);
+		assert('new village has no lists (lazy)', listCount === 0, 'got ' + listCount);
 		const bp = Object.values(s2.lists).find(l => l.scope === 'global');
 		assert('global BP list exists', !!bp && bp.kind === 'beginnersProtection');
+
+		// ensureBranchList creates a single-branch list on demand and is idempotent.
+		await mutate(st => {
+			ensureBranchList(st, { villageId: 'v1', kind: 'distance', bucketId: 'b-0-7', branch: 'infantry' });
+			ensureBranchList(st, { villageId: 'v1', kind: 'distance', bucketId: 'b-0-7', branch: 'infantry' });
+		});
+		const s2b = await loadState();
+		const v1Lists = Object.values(s2b.lists).filter(l => l.villageId === 'v1');
+		assert('ensureBranchList creates exactly one list', v1Lists.length === 1, 'got ' + v1Lists.length);
+		assert('branch list is single-branch', v1Lists[0].branch === 'infantry');
 
 		// Add a target
 		await mutate(st => {
@@ -115,22 +125,19 @@
 		// Torus wrap: on mapSize=200, distance from x=-200 to x=200 is 1 (wraps)
 		assert('torus wrap x',          Math.abs(distance({x:-200,y:0},{x:200,y:0},M) - 1) < 1e-9);
 
-		const buckets = [
-			{ id: 'b1', min: 0,  max: 5  },
-			{ id: 'b2', min: 5,  max: 10 },
-			{ id: 'b3', min: 10, max: Infinity },
-		];
-		assert('bucketFor 3', bucketFor(3, buckets).id === 'b1');
-		assert('bucketFor 5', bucketFor(5, buckets).id === 'b2');
-		assert('bucketFor 99', bucketFor(99, buckets).id === 'b3');
+		assert('bucketForDistance 3',  bucketForDistance(3).id === 'b-0-7');
+		assert('bucketForDistance 6.9', bucketForDistance(6.9).id === 'b-0-7');
+		assert('bucketForDistance 7',  bucketForDistance(7).id === 'b-7-15');
+		assert('bucketForDistance 15', bucketForDistance(15).id === 'b-15-20');
+		assert('bucketForDistance 47', bucketForDistance(47).id === 'b-45-50');
 
 		const villages = {
 			v1: makeVillage({ id: 'v1', name: 'von', x: 0, y: 0 }),
 			v2: makeVillage({ id: 'v2', name: 'donna', x: 10, y: 10 }),
 		};
 		const route = routeTarget({ x: 3, y: 4 }, villages, M);
-		assert('route: v1 in bucket 0-5',  route.v1.bucketId === 'b-0-5');
-		assert('route: v2 farther',        route.v2.bucketId !== 'b-0-5');
+		assert('route: v1 in bucket 0-7',  route.v1.bucketId === 'b-0-7');
+		assert('route: v2 farther',        route.v2.bucketId !== 'b-0-7');
 
 		const scouter = makeVillage({ id: 'vs', name: 'scout', x: 0, y: 0, isScouter: true });
 		const route2 = routeTarget({ x: 99, y: 99 }, { vs: scouter }, M);

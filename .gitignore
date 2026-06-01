@@ -1,5 +1,6 @@
 .mcp.json
 .chrome_debug_profile/
+.claude-in-chrome/
 .chrome_test_profile/
 .chrome_todolist_profile/
 .chrome_travalarm_profile/
@@ -7,3 +8,5 @@ node_modules/
 **/dev.html
 .chrome_*_profile/
 .screenshots/
+.scratch/
+.claude/worktrees/

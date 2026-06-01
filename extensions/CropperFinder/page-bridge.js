@@ -18,7 +18,10 @@
   const F1_PATTERN = "{k.f1}"; // 3-3-3-9 (9-cropper)
   const F6_PATTERN = "{k.f6}"; // 1-1-1-15 (15-cropper)
   const OCCUPIED_PREFIX = "{k.dt}";
-  const ABANDONED_PREFIX = "{k.vt}";
+  // NOTE: {k.vt} is NOT an abandoned-village marker — it's the wilderness/
+  // untaken-tile marker present on every free tile (croppers included).
+  // Do not use it as a substring test for "village sits here". See learning
+  // 2026-05-17 in .claude/debug-knowledge/learnings.md.
 
   // Oasis crop bonus pattern: {a:r4} or {a.r4} followed by a percentage
   const CROP_BONUS_RE = /\{a[:.]r4\}[^%]*?(\d+)%/;
@@ -71,6 +74,7 @@
           if (title.indexOf(F1_PATTERN) !== -1) type = "9c";
           else if (title.indexOf(F6_PATTERN) !== -1) type = "15c";
           if (type) {
+            // A cropper field is taken iff a village sits on it ({k.dt}).
             var isOccupied = title.indexOf(OCCUPIED_PREFIX) !== -1;
             var player = null;
             if (isOccupied) {
@@ -87,11 +91,8 @@
             continue;
           }
 
-          // Queue occupied or abandoned villages for nav-scan
-          if (
-            title.indexOf(OCCUPIED_PREFIX) !== -1 ||
-            title.indexOf(ABANDONED_PREFIX) !== -1
-          ) {
+          // Queue occupied villages for nav-scan
+          if (title.indexOf(OCCUPIED_PREFIX) !== -1) {
             var player2 = null;
             var m2 = text.match(/\{k\.spieler\}\s*([^<\n]+?)(?:<br|$|\{)/);
             if (m2) player2 = m2[1].trim();
@@ -264,6 +265,16 @@
   var _oasisFetchQueue = [];
   var _oasisFetched = {};
 
+  // Count of extension-initiated map/position requests currently in flight.
+  // The XHR tap uses this to skip responses we already handle ourselves,
+  // which would otherwise re-trigger _queueOasisFetch in a runaway loop.
+  var _extFetchInFlight = 0;
+  function _extFetchDone() {
+    setTimeout(function () {
+      if (_extFetchInFlight > 0) _extFetchInFlight--;
+    }, 0);
+  }
+
   function _queueOasisFetch(croppers) {
     if (!croppers || !croppers.length) return;
     var added = 0;
@@ -288,9 +299,12 @@
 
   function _fetchMapPosition(cx, cy, callback) {
     _trackViewport(cx, cy);
+    _extFetchInFlight++;
     try {
       Travian.api("map/position", {
-        data: { x: cx, y: cy, zoomLevel: _randZoom() },
+        data: {
+          data: { x: cx, y: cy, zoomLevel: _randZoom(), ignorePositions: [] },
+        },
         success: function (data) {
           try {
             if (data && data.tiles) {
@@ -303,13 +317,84 @@
               if (occ.length > 0) _navEnqueue(occ);
             }
           } catch (_) {}
+          _extFetchDone();
           if (callback) callback();
         },
         error: function () {
+          _extFetchDone();
           if (callback) callback();
         },
       });
     } catch (_) {
+      _extFetchDone();
+      if (callback) callback();
+    }
+  }
+
+  /**
+   * Recheck a single known cropper's occupied/player status.
+   * Unlike extractFromTiles, this reads the tile at its exact coords even
+   * when it no longer carries a field-type pattern — an occupied cropper's
+   * title shows the village name ({k.dt} ...) instead of {k.f1}/{k.f6}.
+   */
+  function _recheckTile(tx, ty, callback) {
+    _trackViewport(tx, ty);
+    _extFetchInFlight++;
+    try {
+      Travian.api("map/position", {
+        data: {
+          data: { x: tx, y: ty, zoomLevel: 1, ignorePositions: [] },
+        },
+        success: function (data) {
+          try {
+            if (data && data.tiles) {
+              _recordSeenTiles(data.tiles);
+              var found = extractFromTiles(data.tiles);
+              for (var i = 0; i < data.tiles.length; i++) {
+                var t = data.tiles[i];
+                var x = t.position ? t.position.x : t.x;
+                var y = t.position ? t.position.y : t.y;
+                if (x !== tx || y !== ty) continue;
+                var title = t.title || "";
+                var isFreeCropper =
+                  title.indexOf(F1_PATTERN) !== -1 ||
+                  title.indexOf(F6_PATTERN) !== -1;
+                // Free croppers still carry the field pattern and are already
+                // covered by extractFromTiles above. Anything else sitting on
+                // a known cropper coord is an occupied/abandoned village.
+                if (!isFreeCropper) {
+                  var occ = title.indexOf(OCCUPIED_PREFIX) !== -1;
+                  var text = t.text || "";
+                  var player = null;
+                  var m = text.match(
+                    /\{k\.spieler\}\s*([^<\n]+?)(?:<br|$|\{)/,
+                  );
+                  if (m) player = m[1].trim();
+                  found.croppers.push({
+                    x: tx,
+                    y: ty,
+                    type: null,
+                    occupied: occ,
+                    player: player,
+                  });
+                }
+                break;
+              }
+              if (found.croppers.length > 0 || found.oases.length > 0) {
+                _dispatch("tiles", found);
+              }
+            }
+          } catch (_) {}
+          _extFetchDone();
+          if (callback) callback();
+        },
+        error: function () {
+          _extFetchDone();
+          if (callback) callback();
+        },
+      });
+    } catch (_) {
+      _extFetchDone();
       if (callback) callback();
     }
   }
@@ -330,7 +415,11 @@
       _navRunning = true;
       var crop = _oasisFetchQueue.shift();
       setTimeout(function () {
-        _fetchMapPosition(crop.x, crop.y, function () {
+        var fetchFn = crop.recheck ? _recheckTile : _fetchMapPosition;
+        fetchFn(crop.x, crop.y, function () {
+          if (crop.recheck) {
+            _dispatch("tileChecked", { x: crop.x, y: crop.y });
+          }
           _navDispatchProgress();
           setTimeout(_navProcess, _humanDelay(2500));
         });
@@ -425,10 +514,7 @@
       var title = tile.title || "";
       if (title.indexOf(F1_PATTERN) !== -1 || title.indexOf(F6_PATTERN) !== -1)
         continue;
-      if (
-        title.indexOf(OCCUPIED_PREFIX) !== -1 ||
-        title.indexOf(ABANDONED_PREFIX) !== -1
-      ) {
+      if (title.indexOf(OCCUPIED_PREFIX) !== -1) {
         var text = tile.text || "";
         var player = null;
         var m = text.match(/\{k\.spieler\}\s*([^<\n]+?)(?:<br|$|\{)/);
@@ -471,6 +557,9 @@
         var _origHandler = self.onload;
         self.onload = function () {
           if (_origHandler) _origHandler.apply(self, arguments);
+          // Skip our own map/position requests — they are fully handled in
+          // their success callbacks; re-processing them here would loop.
+          if (_extFetchInFlight > 0) return;
           try {
             var data = JSON.parse(self.responseText);
             if (data && data.tiles) {
@@ -497,6 +586,25 @@
   document.addEventListener(_ch + "_scan", function () {
     var result = scanTooltips();
     _dispatch("scan", result);
+  });
+
+  // Listen for single-tile recheck request (user-initiated from a panel row).
+  // Prioritized at the front of the fetch queue so it runs before pending
+  // oasis/nav work, while still respecting the queue's human-like pacing.
+  document.addEventListener(_ch + "_checkTile", function (e) {
+    try {
+      var coord = JSON.parse(e.detail);
+      _oasisFetchQueue.unshift({ x: coord.x, y: coord.y, recheck: true });
+      if (!_navRunning) _navProcess();
+    } catch (_) {}
+  });
+
+  // Cancel pending (not-yet-started) rechecks. An already in-flight request
+  // is allowed to complete.
+  document.addEventListener(_ch + "_cancelChecks", function () {
+    for (var i = _oasisFetchQueue.length - 1; i >= 0; i--) {
+      if (_oasisFetchQueue[i].recheck) _oasisFetchQueue.splice(i, 1);
+    }
   });
 
   // Clear seen tiles (triggered by Clear button)

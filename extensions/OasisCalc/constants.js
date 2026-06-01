@@ -320,12 +320,12 @@ const TROOP_DATA_REBALANCED = {
 		name: "Huns",
 		units: [
 			{
-				id: "u62",
-				name: "Bowman",
-				atk: 50,
+				id: "u61",
+				name: "Mercenary",
+				atk: 35,
 				spd: 6,
-				carry: 30,
-				cost: [140, 110, 60, 60],
+				carry: 50,
+				cost: [130, 80, 40, 40],
 			},
 			{
 				id: "u64",

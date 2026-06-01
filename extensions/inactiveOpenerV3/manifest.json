@@ -5,7 +5,7 @@
 	"description": "Collects InactiveSearch.it results and opens villages on the Travian map.",
 	"permissions": ["tabs", "storage", "scripting"],
 
-	"host_permissions": ["*://*.inactivesearch.it/*"],
+	"host_permissions": ["*://*.inactivesearch.it/*", "*://*.travian.com/*"],
 	"background": {
 		"service_worker": "background.js"
 	},
@@ -13,6 +13,11 @@
 		{
 			"matches": ["*://*.inactivesearch.it/*"],
 			"js": ["inactivesearch_content.js"]
+		},
+		{
+			"matches": ["*://*.travian.com/karte.php*"],
+			"js": ["farm_adder.js"],
+			"run_at": "document_idle"
 		}
 	]
 }

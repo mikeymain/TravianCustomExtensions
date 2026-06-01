@@ -212,7 +212,9 @@ async function updatePlaytime(serverOrigin) {
 		el.textContent = "";
 		return;
 	}
-	el.textContent = `⏱ ${formatDuration(Date.now() - anchor)}`;
+	const elapsed = Date.now() - anchor;
+	const totalHours = Math.floor(elapsed / 3600000);
+	el.textContent = `⏱ ${formatDuration(elapsed)} (${totalHours}h)`;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { mutate } from '../lib/storage.js';
 import { openEditTemplateModal } from './edit-template.js';
-import { sendList } from './send-list.js';
+import { sendList, sendTarget } from './send-list.js';
 
 export function renderBulkBar(app, { onChange }) {
 	const existing = document.getElementById('bulk-bar');
@@ -63,11 +63,7 @@ export function renderBulkBar(app, { onChange }) {
 			for (const id of ids) {
 				const list = st.lists[id];
 				if (!list || list.scope !== 'village') continue;
-				const v = st.villages[list.villageId];
-				if (!v) continue;
-				if (!v.troopTemplates) v.troopTemplates = {};
-				const key = list.bucketId || list.kind;
-				v.troopTemplates[key] = tpl;
+				list.template = tpl;
 			}
 		});
 		app.multiSelectedIds.clear();
@@ -98,6 +94,99 @@ export function renderBulkBar(app, { onChange }) {
 
 	bar.querySelector('.bulk-clear').addEventListener('click', () => {
 		app.multiSelectedIds.clear();
+		onChange();
+	});
+}
+
+// Per-list target multi-select bar — appears when ≥1 target row is selected
+// inside the currently displayed list's table. Mirrors renderBulkBar's API.
+export function renderTargetBulkBar(app, { onChange, list }) {
+	const existing = document.getElementById('target-bulk-bar');
+	if (existing) existing.remove();
+
+	const ids = [...(app.multiSelectedTargetIds || [])];
+	if (ids.length === 0 || !list) return;
+
+	const bar = document.createElement('div');
+	bar.id = 'target-bulk-bar';
+	bar.className = 'bulk-bar bulk-bar-targets';
+	bar.innerHTML = `
+		<span class="bulk-count">${ids.length} target${ids.length > 1 ? 's' : ''} selected</span>
+		<button class="bulk-send-targets primary">Send selected</button>
+		<button class="bulk-disable-targets">Disable</button>
+		<button class="bulk-enable-targets">Enable</button>
+		<button class="bulk-remove-targets">Remove from list</button>
+		<button class="bulk-clear-targets">Clear selection</button>
+	`;
+	document.body.appendChild(bar);
+
+	bar.querySelector('.bulk-send-targets').addEventListener('click', async () => {
+		const btn = bar.querySelector('.bulk-send-targets');
+		btn.disabled = true;
+		const original = btn.textContent;
+		const stagger = app.state.settings.staggerDelayMs || 1000;
+		let opened = 0;
+		const failures = [];
+		for (let i = 0; i < ids.length; i++) {
+			const tid = ids[i];
+			const t = app.state.targets[tid];
+			if (!t) continue;
+			btn.textContent = `Sending ${i + 1}/${ids.length}…`;
+			try {
+				const res = await sendTarget(app, list, t);
+				if (res.ok) opened++;
+				else failures.push(`${t.name || tid}: ${res.reason}`);
+			} catch (e) {
+				failures.push(`${t.name || tid}: ${e.message}`);
+			}
+			if (i < ids.length - 1) await new Promise(r => setTimeout(r, stagger));
+		}
+		btn.textContent = original;
+		btn.disabled = false;
+		const msg = `Opened ${opened} tab${opened !== 1 ? 's' : ''}.`
+			+ (failures.length ? `\nFailed: ${failures.join('\n')}` : '');
+		alert(msg);
+		app.multiSelectedTargetIds.clear();
+		onChange();
+	});
+
+	bar.querySelector('.bulk-disable-targets').addEventListener('click', async () => {
+		await mutate(st => {
+			const l = st.lists[list.id];
+			if (!l) return;
+			const set = new Set(l.disabledTargetIds || []);
+			for (const id of ids) if (l.targetIds.includes(id)) set.add(id);
+			l.disabledTargetIds = [...set];
+		});
+		app.multiSelectedTargetIds.clear();
+		onChange();
+	});
+
+	bar.querySelector('.bulk-enable-targets').addEventListener('click', async () => {
+		await mutate(st => {
+			const l = st.lists[list.id];
+			if (!l || !Array.isArray(l.disabledTargetIds)) return;
+			const rm = new Set(ids);
+			l.disabledTargetIds = l.disabledTargetIds.filter(id => !rm.has(id));
+		});
+		app.multiSelectedTargetIds.clear();
+		onChange();
+	});
+
+	bar.querySelector('.bulk-remove-targets').addEventListener('click', async () => {
+		if (!confirm(`Remove ${ids.length} target${ids.length > 1 ? 's' : ''} from "${list.name}"?`)) return;
+		await mutate(st => {
+			const l = st.lists[list.id];
+			if (!l) return;
+			const rm = new Set(ids);
+			l.targetIds = l.targetIds.filter(id => !rm.has(id));
+		});
+		app.multiSelectedTargetIds.clear();
+		onChange();
+	});
+
+	bar.querySelector('.bulk-clear-targets').addEventListener('click', () => {
+		app.multiSelectedTargetIds.clear();
 		onChange();
 	});
 }

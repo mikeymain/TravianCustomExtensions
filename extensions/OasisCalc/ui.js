@@ -504,8 +504,26 @@ function createUI() {
     };
     riskSlider.addEventListener("input", updateRiskLabel);
     updateRiskLabel();
-    // Stop the Travian page from swallowing drag events on the slider
-    ["mousedown", "pointerdown", "touchstart"].forEach((evt) => {
+    // Travian's map handlers swallow mousemove/up on document, killing the
+    // drag mid-stroke. setPointerCapture re-routes all pointer events for the
+    // active drag straight to the slider, bypassing the document listeners.
+    riskSlider.addEventListener("pointerdown", (e) => {
+      try {
+        riskSlider.setPointerCapture(e.pointerId);
+      } catch (_) {}
+    });
+    [
+      "mousedown",
+      "mousemove",
+      "mouseup",
+      "pointerdown",
+      "pointermove",
+      "pointerup",
+      "touchstart",
+      "touchmove",
+      "touchend",
+      "click",
+    ].forEach((evt) => {
       riskSlider.addEventListener(evt, (e) => e.stopPropagation());
     });
   }

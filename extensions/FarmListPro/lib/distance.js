@@ -17,13 +17,14 @@ export function distance(v1, v2, mapSize) {
 	return Math.sqrt(dx * dx + dy * dy);
 }
 
-// Find which distance bucket a given distance falls into.
-// Returns the bucket object, or null if no bucket matches.
-export function bucketFor(dist, buckets) {
-	for (const b of buckets) {
-		if (dist >= b.min && dist < (b.max === null ? Infinity : b.max)) return b;
-	}
-	return null;
+// Which distance bucket a given distance falls into. Buckets are a fixed
+// formula — no stored bucket array, no ceiling: 0-7, 7-15, then 5-wide
+// (15-20, 20-25, …) generated on demand. Returns { id, min, max }.
+export function bucketForDistance(d) {
+	if (d < 7)  return { id: 'b-0-7',  min: 0, max: 7  };
+	if (d < 15) return { id: 'b-7-15', min: 7, max: 15 };
+	const lo = 15 + Math.floor((d - 15) / 5) * 5;
+	return { id: `b-${lo}-${lo + 5}`, min: lo, max: lo + 5 };
 }
 
 // For each village in {villages}, compute {distance, bucketId} to target.
@@ -36,8 +37,7 @@ export function routeTarget(target, villages, mapSize) {
 			result[v.id] = { distance: d, bucketId: '__scouter__' };
 			continue;
 		}
-		const b = bucketFor(d, v.distanceBuckets);
-		result[v.id] = { distance: d, bucketId: b ? b.id : null };
+		result[v.id] = { distance: d, bucketId: bucketForDistance(d).id };
 	}
 	return result;
 }

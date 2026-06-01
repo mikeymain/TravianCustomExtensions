@@ -1,5 +1,6 @@
 import { UNITS, unitsForServer } from '../lib/troop-data.js';
 import { createUnitDropdown } from './unit-dropdown.js';
+import { SKIP_TEMPLATE, isSkipTemplate } from '../lib/branch.js';
 
 export function openEditTemplateModal(state, list) {
 	return new Promise(resolve => {
@@ -17,9 +18,10 @@ export function openEditTemplateModal(state, list) {
 			: state.villages[list.villageId];
 		if (!village) { resolve(null); return; }
 
-		const readExisting = () => isGlobal
-			? (list.troopTemplates?.[village.id] || null)
-			: (village.troopTemplates?.[list.bucketId] || village.troopTemplates?.[list.kind] || null);
+		const readExisting = () => {
+			if (isGlobal) return list.troopTemplates?.[village.id] || null;
+			return list.template || null;
+		};
 
 		let existing = readExisting();
 		let tribe = village.tribe || null;
@@ -168,7 +170,7 @@ export function openPerTargetTemplateModal(state, list, target, initial) {
 			<div class="modal">
 				<h3>Troops — ${escapeHtml(target.name || `(${target.x}|${target.y})`)}</h3>
 				<div class="tpl-subtitle" style="color:var(--text-tertiary); font-size:11px; margin-bottom:10px;">
-					Override this target's troops. Leave empty rows to use the list template.
+					Override this target's troops. Remove every row and Save to skip this branch for this target.
 				</div>
 				<label>Units</label>
 				<div class="tpl-rows"></div>
@@ -183,7 +185,8 @@ export function openPerTargetTemplateModal(state, list, target, initial) {
 		const rowsRoot = overlay.querySelector('.tpl-rows');
 
 		let initialRows;
-		if (initial?.units?.length) initialRows = initial.units.map(u => ({ unitType: u.unitType, count: u.count }));
+		if (isSkipTemplate(initial)) initialRows = [];
+		else if (initial?.units?.length) initialRows = initial.units.map(u => ({ unitType: u.unitType, count: u.count }));
 		else if (initial?.unitType) initialRows = [{ unitType: initial.unitType, count: initial.count }];
 		else initialRows = [{ unitType: '', count: 0 }];
 
@@ -209,8 +212,9 @@ export function openPerTargetTemplateModal(state, list, target, initial) {
 			const countInput = row.querySelector('.c');
 			countInput.addEventListener('focus', () => countInput.select());
 			countInput.addEventListener('click', () => countInput.select());
+			// Remove any row, even the last one — a zero-row save means
+			// "skip this branch for this target" (SKIP_TEMPLATE sentinel).
 			row.querySelector('.rm').addEventListener('click', () => {
-				if (rows.length <= 1) return;
 				row.remove();
 				const i = rows.indexOf(row); if (i >= 0) rows.splice(i, 1);
 			});
@@ -233,7 +237,9 @@ export function openPerTargetTemplateModal(state, list, target, initial) {
 				}))
 				.filter(r => r.unitType && r.count > 0);
 			overlay.remove();
-			if (result.length === 0) { resolve(null); return; } // empty = clear
+			// Zero rows on Save = explicit "skip this branch for this target".
+			// To restore the list default, use the "Use list default" button.
+			if (result.length === 0) { resolve(SKIP_TEMPLATE); return; }
 			resolve(result.length === 1
 				? { unitType: result[0].unitType, count: result[0].count }
 				: { units: result });

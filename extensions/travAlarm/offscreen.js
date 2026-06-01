@@ -71,7 +71,8 @@ function _stopSound() {
 }
 
 function _setVolume(pct) {
-  _volume = Math.max(0, Math.min(1, pct / 100));
+  const linear = Math.max(0, Math.min(1, pct / 100));
+  _volume = Math.pow(linear, 4);
   for (const audio of _audioCache.values()) {
     audio.volume = _volume;
   }

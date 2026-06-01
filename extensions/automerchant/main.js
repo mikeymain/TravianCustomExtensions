@@ -10,7 +10,9 @@
 	function init() {
 		NPC.applyServerType(NPC.detectServerType());
 		NPC.HeroPageObserver.init();
+		NPC.HeroPuller.init();
 		NPC.NPCObserver.start();
+		NPC.TransferDialogObserver.start();
 	}
 
 	if (document.readyState === "loading") {
@@ -22,5 +24,6 @@
 	// Cleanup all observers on page unload
 	window.addEventListener("pagehide", () => {
 		NPC.NPCObserver.stop();
+		NPC.TransferDialogObserver.stop();
 	});
 })();

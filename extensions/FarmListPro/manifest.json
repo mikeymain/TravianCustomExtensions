@@ -5,6 +5,9 @@
 	"description": "Standalone farm-list manager with history, classifier, and mass-send orchestration.",
 	"permissions": ["storage", "alarms", "tabs", "scripting", "activeTab"],
 	"host_permissions": ["*://*.travian.com/*"],
+	"externally_connectable": {
+		"ids": ["lhffjehbblmbdlnjhmljneglpdboaggd"]
+	},
 	"background": {
 		"service_worker": "background.js",
 		"type": "module"
@@ -23,6 +26,11 @@
 		{
 			"matches": ["*://*.travian.com/build.php*"],
 			"js": ["content/content-rallyfill.js", "content/content-senddetect.js"],
+			"run_at": "document_idle"
+		},
+		{
+			"matches": ["*://*.travian.com/report*"],
+			"js": ["content/content-reports.js"],
 			"run_at": "document_idle"
 		}
 	],

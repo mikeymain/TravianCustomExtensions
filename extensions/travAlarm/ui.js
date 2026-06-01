@@ -162,11 +162,12 @@ function updateSectionHeights(container) {
     if (el) chromeH += el.getBoundingClientRect().height;
   }
 
-  // Clear all maxHeight constraints first so card measurements are unclipped
-  sections.forEach((s) => {
-    const body = s.querySelector(".tw-section-body");
-    if (body) body.style.maxHeight = "";
-  });
+  // NOTE: do NOT clear `body.style.maxHeight` here before measuring. Clearing
+  // it would let the body grow to fit all content → overflow disappears →
+  // the browser forces scrollTop=0 → re-applying maxHeight on the next line
+  // leaves the section permanently scrolled to top every 200ms (rebuildUI tick).
+  // Individual card heights via getBoundingClientRect() are independent of the
+  // parent's maxHeight, so we don't need to clear it to measure them.
 
   // Measure each section
   let headersH = 0;
@@ -295,7 +296,7 @@ async function syncState(force = false) {
   updateAudioState(res.soundCategories || {});
   const volSlider = document.getElementById("_tw-vol");
   const volVal = document.getElementById("_tw-vol-val");
-  if (volSlider && res.volume != null) {
+  if (volSlider && res.volume != null && !volSlider.dataset.dragging) {
     volSlider.value = res.volume;
     volVal.textContent = res.volume + "%";
   }
@@ -1366,12 +1367,12 @@ const WIDGET_HTML = `
     </div>
     <div class="tw-panel" id="_tw-am">
         <div class="tw-panel-header">Sound Settings<button class="tw-panel-close" id="_tw-pc2">×</button></div>
-        <div id="_tw-cat-toggles"></div>
         <div class="audio-volume-row">
             <label class="audio-volume-label">Vol</label>
             <input type="range" id="_tw-vol" class="audio-volume-slider" min="0" max="100" value="80">
             <span id="_tw-vol-val" class="audio-volume-val">80%</span>
         </div>
+        <div id="_tw-cat-toggles"></div>
     </div>
 `;
 
@@ -1428,7 +1429,14 @@ function createWidget() {
       .sendMessage({ type: "SET_VOLUME", volume: parseInt(volSlider.value) })
       .catch(() => {});
   });
+  volSlider.addEventListener("pointerdown", () => {
+    volSlider.dataset.dragging = "1";
+  });
+  const endDrag = () => delete volSlider.dataset.dragging;
+  volSlider.addEventListener("pointerup", endDrag);
+  volSlider.addEventListener("pointercancel", endDrag);
   volSlider.addEventListener("click", (e) => e.stopPropagation());
+  volSlider.addEventListener("pointerdown", (e) => e.stopPropagation());
 
   // Close panels on outside click
   document.addEventListener("click", () => closePanels());
@@ -1438,7 +1446,7 @@ function createWidget() {
     const nameVal = prompt("Enter Alarm Name:");
     if (!nameVal) return;
     const timeVal = prompt(
-      "Enter Duration (e.g. 15, 1:30, 0:45:00, 10pm, 10:30pm):",
+      "Enter Duration (e.g. 15, 1:30, 0:45:00, 10pm, 10:30pm, 15:31:16pm):",
     );
     if (!timeVal) return;
     let delay = parseSmartDuration(timeVal);

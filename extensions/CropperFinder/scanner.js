@@ -23,19 +23,34 @@ const CropScanner = (function () {
     return x + "|" + y;
   }
 
+  // Index croppers by coordinate key for fast status updates
+  const _cropperByKey = {};
+
   /**
-   * Add croppers from scan/tile data. Deduplicates by coordinates.
+   * Add croppers from scan/tile data. Deduplicates by coordinates; for
+   * already-known croppers, updates occupied/player status if it changed.
    * @param {Array} items - [{x, y, type, occupied, player}]
-   * @returns {number} Number of new croppers added
+   * @returns {number} Number of croppers added or updated
    */
   function addCroppers(items) {
-    let added = 0;
+    let changed = 0;
     for (let i = 0; i < items.length; i++) {
       const c = items[i];
       const key = _coordKey(c.x, c.y);
-      if (_seenCroppers.has(key)) continue;
+      if (_seenCroppers.has(key)) {
+        const existing = _cropperByKey[key];
+        if (existing) {
+          const player = c.player || null;
+          if (existing.occupied !== c.occupied || existing.player !== player) {
+            existing.occupied = c.occupied;
+            existing.player = player;
+            changed++;
+          }
+        }
+        continue;
+      }
       _seenCroppers.add(key);
-      _croppers.push({
+      const cropper = {
         x: c.x,
         y: c.y,
         type: c.type,
@@ -43,10 +58,12 @@ const CropScanner = (function () {
         player: c.player || null,
         dist: null,
         bonus: 0,
-      });
-      added++;
+      };
+      _croppers.push(cropper);
+      _cropperByKey[key] = cropper;
+      changed++;
     }
-    return added;
+    return changed;
   }
 
   /**
@@ -250,6 +267,7 @@ const CropScanner = (function () {
     _seenOases.clear();
     _croppers.length = 0;
     _oases.length = 0;
+    for (const k in _cropperByKey) delete _cropperByKey[k];
   }
 
   return {

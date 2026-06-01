@@ -26,9 +26,19 @@ let volume = 80;
 const ignoredAttacks = new Set();
 let _stateLoaded = false;
 
-/** Extracts a stable village key from a siren alarm name (🚨 Attack on VillageName ...) */
+/**
+ * Extracts a stable village key from a siren alarm name.
+ * Variants we need to map to the same key:
+ *   `🚨 Attack on v1 (Scanning...) [tag]`
+ *   `🚨 Attack on v1 @ 01:18:21 [tag]`
+ * Both should yield `SIREN_v1` so dismissing the village-level scanning
+ * siren doesn't accidentally block future per-wave sirens, AND per-wave
+ * dismissals don't pollute the set with hundreds of impact-keyed entries.
+ */
 function getSirenKey(alarmName) {
-  const match = alarmName.match(/Attack on (.+?)(?:\s*\(|\s*\[)/);
+  const match = alarmName.match(
+    /Attack on (.+?)(?:\s+@\s+\d|\s*\(|\s*\[)/,
+  );
   return match ? `SIREN_${match[1].trim()}` : alarmName;
 }
 
@@ -217,11 +227,14 @@ chrome.storage.local
     }
     if (res[STORAGE_KEYS.VOLUME] != null) volume = res[STORAGE_KEYS.VOLUME];
 
-    // Restore ignored attacks so dismissed sirens aren't recreated after SW restart
+    // Restore ignored attacks so dismissed sirens aren't recreated after SW restart.
+    // Migration: an older format keyed per-wave (`SIREN_v1 @ 01:18:21`) — drop
+    // those so they don't permanently block future per-wave sirens for that
+    // wave's impact time. New code uses village-only keys (`SIREN_v1`).
     if (res[STORAGE_KEYS.IGNORED_ATTACKS]) {
-      res[STORAGE_KEYS.IGNORED_ATTACKS].forEach((key) =>
-        ignoredAttacks.add(key),
-      );
+      res[STORAGE_KEYS.IGNORED_ATTACKS].forEach((key) => {
+        if (!key.includes(" @ ")) ignoredAttacks.add(key);
+      });
     }
 
     // Signal that state is ready — deferred GET_ACTIVE_ALARMS can now respond
@@ -308,8 +321,11 @@ function runAlarmTick() {
     }
   }
 
+  const landingAlarmsToAdd = [];
+  const sirenIdsToRemove = new Set();
   alarms.forEach((a) => {
     if (now >= a.scheduledTime && !a.silenced) {
+      const justFired = !a.notified;
       shouldSave = true;
       a.notified = true;
 
@@ -325,8 +341,82 @@ function runAlarmTick() {
         triggerSound = true;
         if (thisAlarmIsAttack) soundType = "attack";
       }
+
+      // Attack-Imminent cascade: when the ⚠️ tracker first fires, queue a
+      // follow-up `💥 Attack Landing` alarm scheduled for the actual impact
+      // time (20s out), and drop the detection siren for this wave — it's
+      // served its purpose.
+      if (
+        justFired &&
+        thisAlarmIsAttack &&
+        a.name.startsWith("⚠️ Attack Imminent:")
+      ) {
+        const im = a.name.match(/ @ (\d{2}):(\d{2}):(\d{2})/);
+        const tagMatch = a.name.match(/\[[^\]]+\]\s*$/);
+        const hm = a.name.match(/^⚠️ Attack Imminent: (.+?) @ /);
+        if (im && hm) {
+          const impactDate = new Date(now);
+          impactDate.setHours(
+            parseInt(im[1], 10),
+            parseInt(im[2], 10),
+            parseInt(im[3], 10),
+            0,
+          );
+          if (impactDate.getTime() < now - 3600 * 1000) {
+            impactDate.setDate(impactDate.getDate() + 1);
+          }
+          const impactMs = impactDate.getTime();
+          const tag = tagMatch ? tagMatch[0] : "";
+          const headline = hm[1];
+          const impactStr = `${im[1]}:${im[2]}:${im[3]}`;
+
+          if (impactMs > now + 500) {
+            const landingName = `💥 Attack Landing: ${headline} @ ${impactStr} ${tag}`.trim();
+            const exists = alarms.some((x) => x.name === landingName);
+            if (!exists) {
+              landingAlarmsToAdd.push({
+                id: generateId(),
+                name: landingName,
+                scheduledTime: impactMs,
+                customType: "attack",
+                notified: false,
+                silenced: false,
+                createdAt: now,
+                // Landing is visual-only — siren already played at detection
+                // (🚨) and at the 20s warning (⚠️). Screaming after impact
+                // has landed adds no value.
+                noSound: true,
+              });
+            }
+          }
+
+          // Clear the detection siren for this same wave (matched by impact
+          // time string + serverTag).
+          const sirenMarker = ` @ ${impactStr} `;
+          alarms.forEach((x) => {
+            if (
+              x.customType === "attack" &&
+              x.name.startsWith("🚨 ") &&
+              x.name.includes(sirenMarker) &&
+              (!tag || x.name.endsWith(tag))
+            ) {
+              sirenIdsToRemove.add(x.id);
+            }
+          });
+        }
+      }
     }
   });
+
+  if (landingAlarmsToAdd.length > 0 || sirenIdsToRemove.size > 0) {
+    if (sirenIdsToRemove.size > 0) {
+      alarms = alarms.filter((a) => !sirenIdsToRemove.has(a.id));
+    }
+    if (landingAlarmsToAdd.length > 0) {
+      alarms.push(...landingAlarmsToAdd);
+    }
+    shouldSave = true;
+  }
 
   if (shouldSave) saveState();
 
@@ -406,16 +496,92 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
           if (newB.customType === "attack") {
           if (ignoredAttacks.has(getSirenKey(newB.name))) return;
-          const existingAttack = alarms.find((a) => a.name === newB.name);
-          if (existingAttack) {
-            const timeDelta = Math.abs(
-              existingAttack.scheduledTime - newScheduledTime,
+          // Tracker names embed a `(detected HH:MM)` timestamp captured at
+          // first sighting. Exact-name match would treat every page refresh
+          // as a fresh attack. Match trackers by their stable prefix
+          // (`⚠️ <headline>`) instead; sirens (🚨) and other attack alarms
+          // continue to use exact-name match.
+          const isTracker = newB.name.startsWith("⚠️ ");
+          const isSiren = newB.name.startsWith("🚨 ");
+          // Tracker names embed `@ HH:MM:SS` (absolute impact time). Parse
+          // that to dedup across refreshes — `scheduledTime` drifts when the
+          // 20s dodge-lead clamps near impact, but impact time is stable.
+          // Sirens use exact-name match (their name already contains the
+          // unique `@ HH:MM:SS` per-wave key).
+          const parseImpactMs = (name) => {
+            const m = name && name.match(/ @ (\d{2}):(\d{2}):(\d{2})/);
+            if (!m) return null;
+            const now = new Date();
+            const t = new Date(now);
+            t.setHours(parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), 0);
+            if (t.getTime() < now.getTime() - 3600 * 1000) {
+              t.setDate(t.getDate() + 1);
+            }
+            return t.getTime();
+          };
+          let headlineOnly = null;
+          if (isTracker) {
+            const m = newB.name.match(/^(⚠️ .+?)(?:\s\(wave\s×\d+\))?\s@\s/);
+            headlineOnly = m ? `${m[1]} ` : null;
+          }
+          const newImpactMs = isTracker ? parseImpactMs(newB.name) : null;
+          // Tight 2s tolerance — keeps 1-3s-apart attacks as distinct
+          // alarms while still merging re-detections of the same attack
+          // across refreshes (which drift <1s between fetches).
+          const ATTACK_DEDUP_TOLERANCE_MS = 2000;
+          const existingAttack = alarms.find((a) => {
+            if (a.customType !== "attack") return a.name === newB.name;
+            if (isSiren) return a.name === newB.name;
+            if (!isTracker) return a.name === newB.name;
+            if (!headlineOnly || !a.name.startsWith(headlineOnly)) return false;
+            const existingImpact = parseImpactMs(a.name);
+            if (existingImpact != null && newImpactMs != null) {
+              return (
+                Math.abs(existingImpact - newImpactMs) <
+                ATTACK_DEDUP_TOLERANCE_MS
+              );
+            }
+            return (
+              Math.abs((a.scheduledTime || 0) - newScheduledTime) <
+              ATTACK_DEDUP_TOLERANCE_MS
             );
+          });
+          if (existingAttack) {
+            // UI cards are keyed by name; we normally skip name updates so
+            // transit/detected drift doesn't change the uid every refresh and
+            // wipe the user's scroll position. EXCEPTION: wave-count changes
+            // (a second attack just joined the wave) ARE worth showing —
+            // patch only the `(wave ×N)` segment in place, leaving the rest
+            // of the name (and the uid that depends on it) untouched if N
+            // matches.
+            if (isTracker) {
+              const oldM = existingAttack.name.match(/\(wave\s×(\d+)\)/);
+              const newM = newB.name.match(/\(wave\s×(\d+)\)/);
+              const oldN = oldM ? parseInt(oldM[1], 10) : 1;
+              const newN = newM ? parseInt(newM[1], 10) : 1;
+              if (newN !== oldN) {
+                existingAttack.name = newB.name;
+              }
+            }
+            const movedEarlier =
+              newScheduledTime < existingAttack.scheduledTime - 2000;
+            if (isSiren) {
+              // Sirens fire exactly once per wave. Leave them alone on
+              // refresh — same `scheduledTime`, same `notified` state.
+              return;
+            }
+            if (existingAttack.notified) {
+              // Tracker already fired. Drift forward (from leadDelay clamping
+              // in the 20s window) shouldn't re-alarm. Only re-arm if the new
+              // schedule is GENUINELY earlier — a real new threat.
+              if (movedEarlier && !existingAttack.silenced) {
+                existingAttack.scheduledTime = newScheduledTime;
+                existingAttack.notified = false;
+              }
+              return;
+            }
+            // Not yet fired — keep schedule accurate.
             existingAttack.scheduledTime = newScheduledTime;
-            // Only re-arm if the time changed meaningfully (e.g. a real tracker update),
-            // not just the siren's 100ms polling delay being refreshed every scan cycle.
-            if (!existingAttack.silenced && timeDelta > 2000)
-              existingAttack.notified = false;
             return;
           }
         }
@@ -425,6 +591,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // culture: update time but keep silenced state (no auto-un-silence on cultural alarms).
         const refreshTypes = [
           "training",
+          "settler",
           "resource",
           "storage",
           "culture",
@@ -488,16 +655,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             if (buildingTagMatch) {
               const villagePart = buildingTagMatch[1];
               const serverTagPart = buildingTagMatch[2];
-              const idx = alarms.findIndex(
-                (a) =>
+              for (let i = alarms.length - 1; i >= 0; i--) {
+                const a = alarms[i];
+                if (
                   a.customType == null &&
                   !a.name.includes("⚔️") &&
                   !a.isPinned &&
                   a.name.includes(`(${villagePart})`) &&
                   a.name.includes(serverTagPart) &&
-                  a.scheduledTime <= now,
-              );
-              if (idx !== -1) alarms.splice(idx, 1);
+                  (a.scheduledTime <= now || a.silenced === true)
+                ) {
+                  alarms.splice(i, 1);
+                }
+              }
             }
           }
           alarms.push({

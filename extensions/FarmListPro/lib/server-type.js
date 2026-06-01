@@ -8,36 +8,15 @@
 //   6 Egyptian, 7 Hun          → 5-tribe+
 //   8 Spartan                  → 6-tribe
 
-export function tribeNameFromId(id) {
-	return { 1: 'roman', 2: 'teuton', 3: 'gaul', 6: 'egyptian', 7: 'hun', 8: 'spartan' }[id] || null;
-}
-
-export function serverTypeFromMaxTribe(maxTribe) {
+function serverTypeFromMaxTribe(maxTribe) {
 	if (maxTribe >= 8) return '6-tribe';
 	if (maxTribe > 3) return '5-tribe';
 	if (maxTribe > 0) return '3-tribe';
 	return null;
 }
 
-// DOM-based detection (use from content scripts running on any Travian page).
-export function detectServerTypeFromDOM(doc = document) {
-	let maxTribe = 0;
-	doc.querySelectorAll('[class*="tribe"]').forEach(el => {
-		const m = el.className.match(/tribe(\d+)/);
-		if (m) maxTribe = Math.max(maxTribe, parseInt(m[1], 10));
-	});
-	if (maxTribe <= 3) {
-		doc.querySelectorAll('script:not([src])').forEach(script => {
-			for (const m of script.textContent.matchAll(/["']?tribeId["']?\s*[:=]\s*(\d)/g)) {
-				maxTribe = Math.max(maxTribe, parseInt(m[1], 10));
-			}
-		});
-	}
-	return serverTypeFromMaxTribe(maxTribe);
-}
-
 // Regex-based detection from raw HTML (service-worker safe, no DOMParser).
-export function detectServerTypeFromHtml(html) {
+function detectServerTypeFromHtml(html) {
 	if (!html) return null;
 	let maxTribe = 0;
 	for (const m of html.matchAll(/tribe(\d+)/g)) {

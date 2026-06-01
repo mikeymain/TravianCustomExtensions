@@ -18,7 +18,3 @@ export function iconHtmlFor(unitType) {
 	const yOffset = -(tIndex - 1) * 16;
 	return `<i class="flp-unit-icon" style="background-image:url('${url}');background-position:0 ${yOffset}px" title="${unitType}"></i>`;
 }
-
-// Kept for callers that still pass a cache argument; cache is unused now.
-export async function loadIconCache() { return null; }
-export function invalidateIconCache() {}

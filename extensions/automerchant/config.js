@@ -28,6 +28,8 @@ NPC.CONFIG = {
 NPC.STORAGE_KEYS = {
 	NEEDED_AMOUNTS: "_t4na",
 	PENDING_TROOP: "_t4pt",
+	AUTO_PULL: "_t4ap",
+	INDICATOR_POS: "_t4ip",
 };
 
 NPC.RESOURCE_NAMES = ["Lumber", "Clay", "Iron", "Crop"];
@@ -149,6 +151,20 @@ NPC._TROOP_DATA_CLASSIC = {
 	gauls: _GAULS,
 };
 
+// ---- 5-tribe server data (classic costs + Egyptians + Huns) ----
+// These servers added Egyptians/Huns to the classic 3-tribe pool but did NOT
+// adopt the Community Week / Legends cost rebalance — so Romans/Gauls keep
+// their original costs. Only the rebalanced 6-tribe edition (with Spartans)
+// uses the adjusted costs.
+
+NPC._TROOP_DATA_FIVE = {
+	romans: NPC._TROOP_DATA_CLASSIC.romans,
+	teutons: _TEUTONS,
+	gauls: _GAULS,
+	egyptians: _EGYPTIANS,
+	huns: _HUNS,
+};
+
 // ---- Rebalanced 6-tribe server data (Community Week / Legends) ----
 
 NPC._TROOP_DATA_REBALANCED = {
@@ -177,11 +193,28 @@ NPC._TROOP_DATA_REBALANCED = {
 
 // ---- Server type detection & active data ----
 
+// Travian tribe id → our internal troop-data key. 4 (Nature) and 5 (Natars)
+// are non-playable so they're skipped. Any future tribe id we don't have
+// data for is filtered out by the lookup below.
+NPC._TRIBE_ID_TO_KEY = {
+	1: "romans",
+	2: "teutons",
+	3: "gauls",
+	6: "egyptians",
+	7: "huns",
+	8: "spartans",
+};
+
 /**
- * Detect whether this server has 6 tribes (rebalanced) or 3 tribes (classic).
- * Reads validTribes from the page's React hydration viewData payload.
+ * Scan all inline <script> blocks for the React hydration `viewData:` payload
+ * and walk buildings[].validTribes to find the first non-empty list. Some
+ * pages (e.g. /build.php?gid=16) ship an empty buildings array, so we can't
+ * trust buildings[0] alone — we have to scan the whole array, and across
+ * multiple <script> tags if needed. dorf1 always has a populated list.
+ *
+ * @returns {number[]|null} validTribe ids, or null if nothing was found.
  */
-NPC.detectServerType = function () {
+NPC._readValidTribeIds = function () {
 	for (const script of document.querySelectorAll("script:not([src])")) {
 		const text = script.textContent;
 		const marker = "viewData:";
@@ -202,31 +235,116 @@ NPC.detectServerType = function () {
 		if (jsonEnd === -1) continue;
 		try {
 			const vd = JSON.parse(text.substring(cursor, jsonEnd));
-			const tribes = vd?.bootstrapData?.buildings?.[0]?.validTribes;
-			if (tribes) {
-				return Math.max(...tribes) > 3 ? "rebalanced" : "classic";
+			const buildings = vd?.bootstrapData?.buildings;
+			if (!Array.isArray(buildings)) continue;
+			for (const b of buildings) {
+				if (Array.isArray(b?.validTribes) && b.validTribes.length > 0) {
+					return b.validTribes;
+				}
 			}
 		} catch {
 			continue;
 		}
 	}
+	return null;
+};
+
+// localStorage key for the per-server tribe id cache. The validTribes list
+// only lives on dorf1 (and a few other pages) — building/training pages
+// often ship an empty buildings array — so we persist the dorf1 reading
+// and reuse it everywhere on the same server.
+NPC._VALID_TRIBES_CACHE_KEY = "_t4vt";
+
+NPC._loadCachedTribeIds = function () {
+	try {
+		const raw = localStorage.getItem(NPC._VALID_TRIBES_CACHE_KEY);
+		if (!raw) return null;
+		const data = JSON.parse(raw);
+		if (data && data.host === location.host && Array.isArray(data.ids)) {
+			return data.ids;
+		}
+	} catch (e) {}
+	return null;
+};
+
+NPC._saveCachedTribeIds = function (ids) {
+	try {
+		localStorage.setItem(
+			NPC._VALID_TRIBES_CACHE_KEY,
+			JSON.stringify({ host: location.host, ids }),
+		);
+	} catch (e) {}
+};
+
+/**
+ * Returns the active server type for cost rules. Three distinct editions:
+ *   - "classic"    — pure 3-tribe (ids 1/2/3), original costs.
+ *   - "fivetribe"  — 3 classic tribes + Egyptians/Huns. Same original
+ *                    costs for Romans/Gauls; Egyptians/Huns use their own.
+ *                    The Community Week cost rebalance is NOT applied here.
+ *   - "rebalanced" — full 6-tribe (Community Week / Legends) with Spartans
+ *                    AND the adjusted Roman/Gaul costs.
+ *
+ * Side effect: also caches the detected tribe id list on NPC.validTribeIds
+ * (in-memory + localStorage) so applyServerType can filter the dropdown
+ * correctly. Detection reads dorf1's viewData; on pages where viewData
+ * doesn't include the buildings list we fall back to the cached value.
+ */
+NPC.detectServerType = function () {
+	let ids = NPC._readValidTribeIds();
+	if (ids) {
+		NPC._saveCachedTribeIds(ids);
+	} else {
+		ids = NPC._loadCachedTribeIds();
+	}
+	NPC.validTribeIds = ids;
+	if (!ids) return "classic";
+
+	if (ids.includes(8)) return "rebalanced";
+	if (ids.some((id) => id > 3)) return "fivetribe";
 	return "classic";
 };
 
 /** Current server type: "classic" or "rebalanced" */
 NPC.serverType = "classic";
 
+/** Tribe ids enabled on this server (e.g. [1,2,3,6,7]). null = unknown. */
+NPC.validTribeIds = null;
+
 /** Active troop data (set by applyServerType) */
 NPC.TROOP_DATA = NPC._TROOP_DATA_CLASSIC;
 
 /**
- * Switch the active troop data to match the given server type.
- * @param {"classic"|"rebalanced"} type
+ * Switch the active troop data to match the given server type. When
+ * NPC.validTribeIds is known (populated by detectServerType), the chosen
+ * cost set is filtered down to only the tribes this server actually
+ * enables — so 5-tribe servers don't see Spartans in the dropdown even
+ * if the user manually selects "Rebalanced".
+ * @param {"classic"|"fivetribe"|"rebalanced"} type
  */
 NPC.applyServerType = function (type) {
 	NPC.serverType = type;
-	NPC.TROOP_DATA =
-		type === "rebalanced"
-			? NPC._TROOP_DATA_REBALANCED
-			: NPC._TROOP_DATA_CLASSIC;
+	let src;
+	if (type === "rebalanced") src = NPC._TROOP_DATA_REBALANCED;
+	else if (type === "fivetribe") src = NPC._TROOP_DATA_FIVE;
+	else src = NPC._TROOP_DATA_CLASSIC;
+
+	if (!Array.isArray(NPC.validTribeIds)) {
+		NPC.TROOP_DATA = src;
+		return;
+	}
+
+	const allowedKeys = new Set(
+		NPC.validTribeIds
+			.map((id) => NPC._TRIBE_ID_TO_KEY[id])
+			.filter(Boolean),
+	);
+	const filtered = {};
+	for (const key of Object.keys(src)) {
+		if (allowedKeys.has(key)) filtered[key] = src[key];
+	}
+	// Fallback: if the filter produced nothing (unknown tribe ids only),
+	// fall back to the unfiltered cost set rather than show an empty
+	// dropdown.
+	NPC.TROOP_DATA = Object.keys(filtered).length > 0 ? filtered : src;
 };

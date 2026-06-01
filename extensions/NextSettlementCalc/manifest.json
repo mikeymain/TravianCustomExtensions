@@ -1,15 +1,23 @@
 {
 	"manifest_version": 3,
 	"name": "Travian CP Predictor",
-	"version": "2.0",
-	"description": "Calculates settlement time on-demand with accurate celebration simulation.",
+	"version": "2.1",
+	"description": "Predicts settlement time using a Kalman filter over scraped culture-point data, with accurate celebration simulation.",
+	"author": "miguelrocha1511@gmail.com",
 	"permissions": ["storage", "notifications", "alarms"],
 	"host_permissions": [
 		"*://*.travian.com/*",
+		"*://*.travian.de/*",
 		"*://*.travian.us/*",
+		"*://*.travian.fr/*",
+		"*://*.travian.it/*",
+		"*://*.travian.cz/*",
+		"*://*.travian.pl/*",
+		"*://*.travian.ru/*",
+		"*://*.travian.tr/*",
+		"*://*.travian.ae/*",
 		"*://*.travian.net/*",
-		"*://*.travian.co.uk/*",
-		"*://*.travian.ae/*"
+		"*://*.travian.co.uk/*"
 	],
 	"action": {
 		"default_popup": "popup.html",
@@ -34,10 +42,17 @@
 		{
 			"matches": [
 				"*://*.travian.com/*",
+				"*://*.travian.de/*",
 				"*://*.travian.us/*",
+				"*://*.travian.fr/*",
+				"*://*.travian.it/*",
+				"*://*.travian.cz/*",
+				"*://*.travian.pl/*",
+				"*://*.travian.ru/*",
+				"*://*.travian.tr/*",
+				"*://*.travian.ae/*",
 				"*://*.travian.net/*",
-				"*://*.travian.co.uk/*",
-				"*://*.travian.ae/*"
+				"*://*.travian.co.uk/*"
 			],
 			"js": ["shared.js", "content.js"],
 			"run_at": "document_idle"
@@ -48,10 +63,17 @@
 			"resources": ["alarm.mp3"],
 			"matches": [
 				"*://*.travian.com/*",
+				"*://*.travian.de/*",
 				"*://*.travian.us/*",
+				"*://*.travian.fr/*",
+				"*://*.travian.it/*",
+				"*://*.travian.cz/*",
+				"*://*.travian.pl/*",
+				"*://*.travian.ru/*",
+				"*://*.travian.tr/*",
+				"*://*.travian.ae/*",
 				"*://*.travian.net/*",
-				"*://*.travian.co.uk/*",
-				"*://*.travian.ae/*"
+				"*://*.travian.co.uk/*"
 			]
 		}
 	]

@@ -1,0 +1,9 @@
+{
+  "enabledMcpjsonServers": [
+    "context7",
+    "vercel",
+    "netlify",
+    "firecrawl",
+    "chrome-devtools"
+  ]
+}

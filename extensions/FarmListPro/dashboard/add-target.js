@@ -42,6 +42,7 @@ export function openAddTargetModal(state) {
 							<option value="inactive">Inactive village</option>
 							<option value="village">Active village</option>
 							<option value="oasis">Oasis</option>
+							<option value="natar">Natars</option>
 						</optgroup>
 						<optgroup label="Global lists">
 							<option value="global:scout">→ Scout list</option>

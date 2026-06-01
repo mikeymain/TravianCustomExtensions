@@ -58,10 +58,13 @@ function coordsFromPlainText(str) {
 // Travian wraps numbers in Unicode bidi isolate chars (U+202A..U+202E, U+2066..U+2069,
 // plus U+200E/U+200F). Strip them before parsing.
 const BIDI_STRIP = /[‪-‮⁦-⁩‎‏]/g;
+// Travian renders negative coords with U+2212 (MINUS SIGN); also handle en/em dashes
+// that occasionally show up when users paste from chat or other sources.
+const MINUS_NORMALIZE = /[−–—‐‑﹣－]/g;
 
 export function parseCoordInput(line, mapSize) {
 	if (!line) return null;
-	line = line.replace(BIDI_STRIP, '').trim();
+	line = line.replace(BIDI_STRIP, '').replace(MINUS_NORMALIZE, '-').trim();
 	if (!line) return null;
 
 	// URL-shaped input

@@ -109,16 +109,16 @@ const UNITS_6T_OVERLAY = {
 	// only available on 6-tribe and uses placeholders below.
 };
 
-// Spartans — 6-tribe only. Placeholder values pending an authoritative source.
+// Spartans — 6-tribe only. Stats from Kirilloid (T4.5).
 const UNITS_SPARTAN = {
-	hoplite:      { tribe: 'spartan', speed: 7, carry: 35, a:  25, di:  40, dc:  50, crop: 1, cost: { wood:  135, clay:  115, iron:  170, crop:   55 } },
-	sentinel:     { tribe: 'spartan', speed: 9, carry:  0, a:   0, di:  20, dc:  10, crop: 1, cost: { wood:  140, clay:  100, iron:   20, crop:   40 }, scout: true },
-	shieldsman:   { tribe: 'spartan', speed: 6, carry: 50, a:  60, di:  30, dc:  25, crop: 1, cost: { wood:  160, clay:  150, iron:  185, crop:   65 } },
-	twinsteel:    { tribe: 'spartan', speed: 6, carry: 70, a:  85, di:  55, dc:  40, crop: 2, cost: { wood:  235, clay:  350, iron:  320, crop:   80 } },
-	elpidaRider:  { tribe: 'spartan', speed:16, carry: 80, a:  70, di: 110, dc: 120, crop: 2, cost: { wood:  450, clay:  560, iron:  610, crop:  180 } },
-	corinthian:   { tribe: 'spartan', speed:13, carry: 50, a: 140, di:  40, dc: 160, crop: 3, cost: { wood:  700, clay:  620, iron:  675, crop:  170 } },
-	ramSpartan:   { tribe: 'spartan', speed: 4, carry:  0, a:  60, di:  30, dc:  80, crop: 3, cost: { wood:  950, clay:  470, iron:  360, crop:   70 } },
-	cataSpartan:{tribe:'spartan', speed: 3, carry:  0, a:  60, di:  55, dc:  10, crop: 6, cost: { wood:  875, clay: 1250, iron:  700, crop:   80 } },
+	hoplite:      { tribe: 'spartan', speed: 6, carry: 60,  a:  50, di:  35, dc:  30, crop: 1, cost: { wood:  110, clay:  185, iron:  110, crop:   35 } },
+	sentinel:     { tribe: 'spartan', speed: 9, carry:  0,  a:   0, di:  40, dc:  22, crop: 1, cost: { wood:  185, clay:  150, iron:   35, crop:   75 }, scout: true },
+	shieldsman:   { tribe: 'spartan', speed: 8, carry: 40,  a:  40, di:  85, dc:  45, crop: 1, cost: { wood:  145, clay:   95, iron:  245, crop:   45 } },
+	twinsteel:    { tribe: 'spartan', speed: 6, carry: 50,  a:  90, di:  55, dc:  40, crop: 1, cost: { wood:  130, clay:  200, iron:  400, crop:   65 } },
+	elpidaRider:  { tribe: 'spartan', speed:16, carry:110,  a:  55, di: 120, dc:  90, crop: 2, cost: { wood:  555, clay:  445, iron:  330, crop:  110 } },
+	corinthian:   { tribe: 'spartan', speed: 9, carry: 80,  a: 195, di:  80, dc:  75, crop: 3, cost: { wood:  660, clay:  495, iron:  995, crop:  165 } },
+	ramSpartan:   { tribe: 'spartan', speed: 4, carry:  0,  a:  65, di:  30, dc:  80, crop: 3, cost: { wood:  525, clay:  260, iron:  790, crop:  130 } },
+	cataSpartan:  { tribe: 'spartan', speed: 3, carry:  0,  a:  50, di:  60, dc:  10, crop: 6, cost: { wood:  550, clay: 1240, iron:  825, crop:  135 } },
 };
 
 // Resolve the UNITS table for a given server type. Missing entries on
@@ -159,6 +159,51 @@ export function unitCostSum(unitType, serverType) {
 	return c.wood + c.clay + c.iron + c.crop;
 }
 
+// Map uid (1-80) → internal unit name. Bands match UNIT_NAME_BY_UID.
+// Nature/oasis/Natar uids (31-50) and settlers/chiefs (9,10,19,20,…) are
+// omitted: they can't be sent as raiders, so their cost is irrelevant here.
+const INTERNAL_NAME_BY_UID = {
+	1: 'legionnaire', 2: 'praetorian', 3: 'imperian',
+	4: 'eqLegatus', 5: 'eqImperatoris', 6: 'eqCaesaris',
+	7: 'ram', 8: 'catapult',
+	11: 'clubswinger', 12: 'spearman', 13: 'axeman', 14: 'scout',
+	15: 'paladin', 16: 'tKnight',
+	17: 'ramTeuton', 18: 'catapultTeuton',
+	21: 'phalanx', 22: 'swordsman', 23: 'pathfinder',
+	24: 'thunder', 25: 'druidrider', 26: 'haeduan',
+	27: 'ramGaul', 28: 'trebuchet',
+	51: 'slaveMilitia', 52: 'ashWarden', 53: 'khopeshWarrior',
+	54: 'sopduExplorer', 55: 'anhurGuard', 56: 'reshephChariot',
+	57: 'ramEgyptian', 58: 'stonethrower',
+	61: 'mercenary', 62: 'bowman', 63: 'spotter',
+	64: 'steppeRider', 65: 'marksman', 66: 'marauder',
+	67: 'logades', 68: 'ballista',
+	71: 'hoplite', 72: 'sentinel', 73: 'shieldsman',
+	74: 'twinsteel', 75: 'elpidaRider', 76: 'corinthian',
+	77: 'ramSpartan', 78: 'cataSpartan',
+};
+
+// uid → wood+clay+iron+crop. Returns 0 for hero (variable cost) and any
+// uid we don't have data for (nature/Natars/settlers).
+export function unitCostSumByUid(uid, serverType) {
+	if (uid === 'hero' || uid === 'uhero') return 0;
+	const n = typeof uid === 'string' ? parseInt(uid, 10) : uid;
+	const internal = INTERNAL_NAME_BY_UID[n];
+	if (!internal) return 0;
+	return unitCostSum(internal, serverType);
+}
+
+// Sum w+c+i+crop cost across a {uid: count} map. Hero contributions are
+// skipped (hero cost is account-specific and not represented in UNITS).
+export function estimateResourcesLostFromUnits(troopsByUid, serverType) {
+	let total = 0;
+	for (const [uid, count] of Object.entries(troopsByUid || {})) {
+		if (!count) continue;
+		total += count * unitCostSumByUid(uid, serverType);
+	}
+	return total;
+}
+
 export function unitSpeed(unitType, serverType) {
 	return unitsForServer(serverType)[unitType]?.speed || 0;
 }
@@ -190,11 +235,48 @@ export const UNIT_DISPLAY_NAMES = {
 	// Spartans
 	hoplite: 'Hoplite', sentinel: 'Sentinel', shieldsman: 'Shieldsman',
 	twinsteel: 'Twinsteel Therion', elpidaRider: 'Elpida Rider', corinthian: 'Corinthian Crusher',
-	ramSpartan: 'Ram', cataSpartan: 'Catapult',
+	ramSpartan: 'Ram', cataSpartan: 'Ballista',
 };
 
 export function unitDisplayName(unitType) {
 	return UNIT_DISPLAY_NAMES[unitType] || unitType;
+}
+
+// Map Travian's global unit-image IDs (the `u{N}` class on `<img class="unit uN">`)
+// to a human display name. Bands: 1-10 Romans, 11-20 Teutons, 21-30 Gauls,
+// 31-40 nature/oasis animals, 41-50 Natars, 51-60 Egyptians, 61-70 Huns,
+// 71-80 Spartans. Used by the reports view to render the troops-sent column.
+export const UNIT_NAME_BY_UID = {
+	1: 'Legionnaire', 2: 'Praetorian', 3: 'Imperian',
+	4: 'Equites Legati', 5: 'Equites Imperatoris', 6: 'Equites Caesaris',
+	7: 'Ram', 8: 'Catapult', 9: 'Senator', 10: 'Settler',
+	11: 'Clubswinger', 12: 'Spearman', 13: 'Axeman', 14: 'Scout',
+	15: 'Paladin', 16: 'Teutonic Knight',
+	17: 'Ram', 18: 'Catapult', 19: 'Chief', 20: 'Settler',
+	21: 'Phalanx', 22: 'Swordsman', 23: 'Pathfinder',
+	24: 'Theutates Thunder', 25: 'Druidrider', 26: 'Haeduan',
+	27: 'Ram', 28: 'Trebuchet', 29: 'Chieftain', 30: 'Settler',
+	31: 'Rat', 32: 'Spider', 33: 'Serpent', 34: 'Bat',
+	35: 'Wild Boar', 36: 'Wolf', 37: 'Bear', 38: 'Crocodile',
+	39: 'Tiger', 40: 'Elephant',
+	41: 'Pikeman', 42: 'Thorned Warrior', 43: 'Guardsman',
+	44: 'Birds of Prey', 45: 'Axerider', 46: 'Natarian Knight',
+	47: 'Warelephant', 48: 'Ballista', 49: 'Natarian Emperor', 50: 'Settler',
+	51: 'Slave Militia', 52: 'Ash Warden', 53: 'Khopesh Warrior',
+	54: 'Sopdu Explorer', 55: 'Anhur Guard', 56: 'Resheph Chariot',
+	57: 'Ram', 58: 'Stone Catapult', 59: 'Nomarch', 60: 'Settler',
+	61: 'Mercenary', 62: 'Bowman', 63: 'Spotter',
+	64: 'Steppe Rider', 65: 'Marksman', 66: 'Marauder',
+	67: 'Ram', 68: 'Catapult', 69: 'Logades', 70: 'Settler',
+	71: 'Hoplite', 72: 'Sentinel', 73: 'Shieldsman',
+	74: 'Twinsteel Therion', 75: 'Elpida Rider', 76: 'Corinthian Crusher',
+	77: 'Ram', 78: 'Ballista', 79: 'Ephor', 80: 'Settler',
+};
+
+export function unitNameByUid(uid) {
+	if (uid === 'hero' || uid === 'uhero') return 'Hero';
+	const n = typeof uid === 'string' ? parseInt(uid, 10) : uid;
+	return UNIT_NAME_BY_UID[n] || `u${uid}`;
 }
 
 // Map internal unit name → Travian's tN index within the tribe (1-10).
