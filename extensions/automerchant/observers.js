@@ -524,7 +524,7 @@ NPC.TransferDialogObserver = {
       content.appendChild(totalsEl);
     }
 
-    // Surface the per-resource amount needed in front of Travian's green
+    // Surface the per-resource amount needed right after Travian's green
     // "after-pull" number in each row header (.resourceRowHeader span.limit),
     // so the user can compare what they'll have against what each resource
     // needs. Only when we know the targets (extension-opened pull).
@@ -534,7 +534,7 @@ NPC.TransferDialogObserver = {
         const green = row?.querySelector(".resourceRowHeader span.limit");
         if (
           !green ||
-          green.previousElementSibling?.classList.contains("_npc-need")
+          green.nextElementSibling?.classList.contains("_npc-need")
         ) {
           return;
         }
@@ -542,7 +542,7 @@ NPC.TransferDialogObserver = {
         need.className = "_npc-need";
         need.textContent = `(${fmt(targets[i])})`;
         need.style.cssText = "color:#d9a441;font-weight:700;margin:0 4px;";
-        green.parentNode.insertBefore(need, green);
+        green.after(need);
       });
     }
 
