@@ -484,7 +484,21 @@ async function fetchWarehouseData() {
 						if (vDid) starvingRows.push({ vName, vDid });
 					} else {
 						const delay = grAlreadyFull ? 0 : parseCellDelay(grCell);
-						if ((grAlreadyFull || delay > 0) && delay < STORAGE_THRESHOLD) {
+						// A plain dash means the granary isn't filling — which happens
+						// both when it's genuinely full (crop produced but capped) AND
+						// when net crop production is 0 (stable below cap). Only the
+						// former should fire a done "Granary Full" alarm; gate on the
+						// cached net crop production so a 0-production village doesn't
+						// spawn a bogus already-done alarm.
+						let grCropProd = null;
+						try {
+							const pm = JSON.parse(
+								localStorage.getItem(`_wpm_${serverTag}_${vName}`) || "null",
+							);
+							if (pm) grCropProd = pm.cr;
+						} catch {}
+						const grFull = grAlreadyFull && grCropProd > 0;
+						if ((grFull || delay > 0) && delay < STORAGE_THRESHOLD) {
 							const alarmName = `📦 Granary Full | ${vName} ${serverTag}`;
 							activeNames.push(alarmName);
 							newAlarms.push({
