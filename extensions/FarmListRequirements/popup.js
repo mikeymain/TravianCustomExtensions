@@ -140,7 +140,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 		INPUT_IDS.forEach((id) => {
 			const el = document.getElementById(id);
-			if (el && stored[id] !== undefined) el.value = stored[id];
+			if (!el) return;
+			if (stored[id] !== undefined) el.value = stored[id];
+			const persist = (e) => browser.storage.local.set({ [id]: e.target.value });
+			el.addEventListener("input", persist);
+			el.addEventListener("change", persist);
 		});
 
 		const syncBadge = document.getElementById("sync-status");
@@ -224,16 +228,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 		}
 	} catch (e) {
 		console.error(e);
-	}
-});
-
-INPUT_IDS.forEach((id) => {
-	const el = document.getElementById(id);
-	if (el) {
-		const persist = (e) =>
-			browser.storage.local.set({ [id]: e.target.value });
-		el.addEventListener("input", persist);
-		el.addEventListener("change", persist);
 	}
 });
 
@@ -363,9 +357,7 @@ function readConvoyData(serverSpeed, tsLevel) {
 			totalConvoy: convoySize,
 		});
 		villages[vName].selectedCount++;
-		if (rttSeconds > villages[vName].maxRttSeconds) {
-			villages[vName].maxRttSeconds = rttSeconds;
-		}
+		villages[vName].maxRttSeconds = Math.max(villages[vName].maxRttSeconds, rttSeconds);
 	});
 
 	if (Object.keys(villages).length === 0) {
@@ -375,16 +367,10 @@ function readConvoyData(serverSpeed, tsLevel) {
 }
 
 function formatTime(seconds) {
-	const h = Math.floor(seconds / 3600)
-		.toString()
-		.padStart(2, "0");
-	const m = Math.floor((seconds % 3600) / 60)
-		.toString()
-		.padStart(2, "0");
-	const s = Math.floor(seconds % 60)
-		.toString()
-		.padStart(2, "0");
-	return `${h}:${m}:${s}`;
+	const h = Math.floor(seconds / 3600);
+	const m = Math.floor((seconds % 3600) / 60);
+	const s = Math.floor(seconds % 60);
+	return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
 document
