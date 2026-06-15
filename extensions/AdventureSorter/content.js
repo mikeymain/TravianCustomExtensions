@@ -11,8 +11,9 @@
     if (table.dataset.advSorted === '1') return true;
 
     const parent = table.querySelector('tbody') || table;
-    const rows = Array.from(parent.children).filter((el) => el.tagName === 'TR');
-    const adventureRows = rows.filter((row) => row.querySelector('td.distance'));
+    const adventureRows = Array.from(parent.children).filter(
+      (el) => el.tagName === 'TR' && el.querySelector('td.distance'),
+    );
     if (adventureRows.length < 2) {
       table.dataset.advSorted = '1';
       return true;
