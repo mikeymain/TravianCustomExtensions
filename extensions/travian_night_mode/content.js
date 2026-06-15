@@ -2313,14 +2313,6 @@ let themeObserver = null;
 // ════════════════════════════════════════════════════════════════
 
 /**
- * Combines all theme CSS sections into a single stylesheet
- * @returns {string} Combined CSS text
- */
-function combineCSS() {
-	return Object.values(THEME).join("\n\n");
-}
-
-/**
  * Injects or updates the night mode stylesheet
  * @param {string} cssText - CSS content to inject
  */
@@ -2373,7 +2365,6 @@ function startThemeObserver() {
 	themeObserver.observe(document.documentElement, {
 		childList: true,
 		subtree: true,
-		attributes: true,
 		attributeFilter: [NIGHT_MODE_CONFIG.themeAttribute],
 	});
 }
@@ -2395,7 +2386,7 @@ function stopThemeObserver() {
 function setNightMode(isEnabled) {
 	if (isEnabled) {
 		setGameTheme(NIGHT_MODE_CONFIG.themeValues.dark);
-		injectCSS(combineCSS());
+		injectCSS(Object.values(THEME).join("\n\n"));
 		startThemeObserver();
 	} else {
 		stopThemeObserver();
@@ -2424,18 +2415,11 @@ async function initializeNightMode() {
 	}
 }
 
-/**
- * Handles night mode toggle messages from popup
- * @param {Object} message - Message object from popup
- * @param {boolean} [message.nightMode] - Whether night mode should be enabled
- */
-function handleToggleMessage(message) {
-	if (typeof message?.nightMode !== "boolean") return;
-	setNightMode(message.nightMode);
-}
-
 // Initialize on load
 initializeNightMode();
 
 // Listen for toggle messages from popup
-chrome.runtime.onMessage.addListener(handleToggleMessage);
+chrome.runtime.onMessage.addListener((message) => {
+	if (typeof message?.nightMode !== "boolean") return;
+	setNightMode(message.nightMode);
+});
