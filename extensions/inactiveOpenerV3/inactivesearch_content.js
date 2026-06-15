@@ -421,15 +421,10 @@ async function processCurrentPage() {
 	}
 
 	const existingSet = new Set(state.collectedUrls);
-	let newCount = 0;
-	villages.forEach((v) => {
-		if (!existingSet.has(v)) {
-			existingSet.add(v);
-			newCount++;
-		}
-	});
-
-	state.collectedUrls = Array.from(existingSet);
+	const before = existingSet.size;
+	villages.forEach((v) => existingSet.add(v));
+	const newCount = existingSet.size - before;
+	state.collectedUrls = [...existingSet];
 	await browser.storage.local.set({ collectionState: state });
 
 	if (statusDiv) {

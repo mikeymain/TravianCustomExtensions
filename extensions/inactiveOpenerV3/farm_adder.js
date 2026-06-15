@@ -22,9 +22,7 @@ function waitFor(getter, timeout = 8000, step = 200) {
 			let v = null;
 			try {
 				v = getter();
-			} catch (e) {
-				void e;
-			}
+			} catch {}
 			if (v) return resolve(v);
 			if (Date.now() - t0 > timeout) return resolve(null);
 			setTimeout(tick, jitter(step));
@@ -64,9 +62,7 @@ function setSelectValue(sel, value) {
 function finish(status) {
 	try {
 		api.runtime.sendMessage({ type: "FARM_TAB_DONE", status });
-	} catch (e) {
-		void e;
-	}
+	} catch {}
 }
 
 async function run() {

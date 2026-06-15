@@ -2,6 +2,7 @@
 
 // Chrome/Firefox cross-browser shim: Chrome lacks the `browser` global
 const browser = globalThis.browser ?? chrome; // eslint-disable-line no-undef
+const jitter = (ms) => Math.round(ms * (0.7 + Math.random() * 0.8));
 
 let tabQueue = [];
 let totalVillages = 0;
@@ -33,15 +34,7 @@ function restoreState(data) {
 
 function saveState() {
 	browser.storage.local
-		.set({
-			queueState: {
-				tabQueue: tabQueue,
-				totalVillages: totalVillages,
-				processedCount: processedCount,
-				getterTabId: getterTabId,
-				openInBackground: openInBackground,
-			},
-		})
+		.set({ queueState: { tabQueue, totalVillages, processedCount, getterTabId, openInBackground } })
 		.catch(() => {});
 }
 
@@ -93,7 +86,7 @@ async function fetchFarmLists(host) {
 	});
 	try {
 		for (let i = 0; i < 20; i++) {
-			await new Promise((r) => setTimeout(r, Math.round(400 * (0.7 + Math.random() * 0.8))));
+			await new Promise((r) => setTimeout(r, jitter(400)));
 			try {
 				const [{ result }] = await browser.scripting.executeScript({
 					target: { tabId: tab.id },
@@ -102,14 +95,25 @@ async function fetchFarmLists(host) {
 				if (result && (result.villages.length || result.lists.length)) {
 					return { ok: true, villages: result.villages, lists: result.lists };
 				}
-			} catch (e) {
-				void e;
-			}
+			} catch {}
 		}
 		return { ok: false, error: "No farm lists found (is the rally point built?)." };
 	} finally {
 		browser.tabs.remove(tab.id).catch(() => {});
 	}
+}
+
+function cancelRun() {
+	currentRunId++;
+	if (spawnTimer !== null) {
+		clearTimeout(spawnTimer);
+		spawnTimer = null;
+	}
+	activeTabs.forEach((id) => {
+		if (typeof id === "number") browser.tabs.remove(id).catch(() => {});
+	});
+	activeTabs.clear();
+	ghostTabs.clear();
 }
 
 browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -122,48 +126,21 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 	switch (msg.type) {
 		case "START_QUEUE":
-			currentRunId++;
-			if (spawnTimer !== null) {
-				clearTimeout(spawnTimer);
-				spawnTimer = null;
-			}
+			cancelRun();
 			tabQueue = msg.urls || [];
 			totalVillages = tabQueue.length;
 			processedCount = 0;
-
-			activeTabs.forEach((id) => {
-				if (typeof id === "number") browser.tabs.remove(id).catch(() => {});
-			});
-			activeTabs.clear();
-			ghostTabs.clear();
-
 			openInBackground = !!msg.openInBackground;
-
-			if (sender.tab && sender.tab.id) {
-				getterTabId = sender.tab.id;
-			}
-
+			if (sender.tab?.id) getterTabId = sender.tab.id;
 			saveState();
-
 			streamQueue();
 			break;
 
 		case "STOP_QUEUE":
-			currentRunId++;
-			if (spawnTimer !== null) {
-				clearTimeout(spawnTimer);
-				spawnTimer = null;
-			}
+			cancelRun();
 			tabQueue = [];
 			totalVillages = 0;
 			processedCount = 0;
-
-			activeTabs.forEach((id) => {
-				if (typeof id === "number") browser.tabs.remove(id).catch(() => {});
-			});
-			activeTabs.clear();
-			ghostTabs.clear();
-
 			saveState();
 			updateGetterUI();
 			break;
@@ -175,7 +152,7 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 			if (typeof doneId === "number") {
 				setTimeout(
 					() => browser.tabs.remove(doneId).catch(() => {}),
-					Math.round(900 * (0.7 + Math.random() * 0.8)),
+					jitter(900),
 				);
 			}
 			break;
@@ -209,7 +186,7 @@ browser.tabs.onRemoved.addListener((tabId) => {
 	ghostTabs.add(tabId);
 	setTimeout(
 		() => ghostTabs.delete(tabId),
-		Math.round(30000 * (0.7 + Math.random() * 0.8)),
+		jitter(30000),
 	);
 
 	if (activeTabs.has(tabId)) {
@@ -240,7 +217,7 @@ function scheduleNextSpawn() {
 		if (tabQueue.length === 0) return;
 		spawnNextTab();
 		scheduleNextSpawn();
-	}, Math.round(SPAWN_DELAY_MS * (0.7 + Math.random() * 0.8)));
+	}, jitter(SPAWN_DELAY_MS));
 }
 
 function spawnNextTab() {
@@ -260,7 +237,7 @@ function spawnNextTab() {
 		.create({ url, active: !openInBackground })
 		.then((tab) => {
 			if (currentRunId !== capturedRunId) {
-				tab?.id && browser.tabs.remove(tab.id).catch(() => {});
+				if (tab?.id) browser.tabs.remove(tab.id).catch(() => {});
 				return;
 			}
 
