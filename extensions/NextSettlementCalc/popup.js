@@ -211,7 +211,7 @@ function applyZoom() {
 
 // Sync fallback bounds on resize
 if (!CSS.supports("zoom", "1")) {
-	const resizeObserver = new ResizeObserver(() => applyZoom());
+	const resizeObserver = new ResizeObserver(applyZoom);
 	window.addEventListener("load", () => resizeObserver.observe(document.body));
 }
 

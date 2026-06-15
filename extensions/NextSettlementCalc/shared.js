@@ -553,15 +553,9 @@ globalThis.TSP = (() => {
 
 		// Time constants
 		SECS_PER_DAY,
-		SECS_PER_HOUR,
-		SECS_PER_MIN,
-		DAY_SQUARED,
 
 		// Game data
-		CEL_CAPS,
 		CP_REQUIREMENTS,
-		SMALL_CEL_SECS,
-		LARGE_CEL_SECS,
 
 		// Parsing
 		parseGameNumber,
@@ -570,9 +564,6 @@ globalThis.TSP = (() => {
 		// Prediction
 		computeRateSlope,
 		predictSettlement,
-
-		// Solver
-		solveQuadratic,
 
 		// Formatting
 		formatDuration,

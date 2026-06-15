@@ -66,12 +66,12 @@ api.runtime.onMessage.addListener((request, _sender, sendResponse) => {
  * Always falls back to background fetch if no tab succeeds.
  */
 async function scanServerPreferTabs(serverUrl) {
-	const origin = new URL(serverUrl).origin;
+	const { origin, hostname } = new URL(serverUrl);
 
 	// Try to find an open tab for this server and ask it to rescan
 	const tabs = await api.tabs.query({});
 	for (const tab of tabs) {
-		if (tab.url && tab.url.includes(new URL(origin).hostname)) {
+		if (tab.url && tab.url.includes(hostname)) {
 			try {
 				const resp = await api.tabs.sendMessage(tab.id, { action: "RESCAN" });
 				if (resp?.success) return true;
