@@ -284,6 +284,14 @@ tr.hover:hover td{
   filter: saturate(2.03);
 }
 
+/* Color picker popup overflows its entry, but the per-entry filter above makes
+   every entry its own stacking context — so later sibling entries paint over
+   the palette and swallow its clicks. Lift the entry being edited above them. */
+.sidebar #sidebarBoxVillageList .content .villageList .listEntry.group:has(.availableColors) {
+  position: relative;
+  z-index: 30;
+}
+
 #villageName > form > svg {
   filter: saturate(0.17) brightness(0.95);
 }
@@ -777,6 +785,14 @@ body > div.dialogOverlay.enabled.dialogVisible > div > div > div > div {
 
 .dialog.paymentShopV4 #paymentWizard.prosV2 .contentWrapper * {
   color: var(--nm-base) !important;
+}
+
+/* paymentShopV5 Buy Gold tab: the package selection (.shopWrapper) renders on the
+   dark dialog background, so the nm-base (dark) text above is unreadable — force it
+   white. Scoped to .shopWrapper so the Advantages tab (.advantagesBonusBox, light
+   parchment cards) keeps its dark text. Tabs live outside #paymentWizardContent. */
+.dialog.paymentShopV5 #paymentWizardContent .shopWrapper * {
+  color: var(--nm-white) !important;
 }
 
 #paymentWizardContent > div.purchaseStepWrapper > div:nth-child(1) > label:nth-child(8) > div.best.bestSeller > div,

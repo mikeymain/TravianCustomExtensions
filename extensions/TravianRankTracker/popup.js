@@ -21,6 +21,20 @@ let isVelocityMode = false;
 /** Chrome extension API namespace. */
 const api = chrome;
 
+/**
+ * Snapshot of the stats captured the last time the popup was opened, used as
+ * the baseline for the "since last open" leading delta. Refreshed on a 5-min
+ * cooldown (see {@link BASELINE_COOLDOWN_MS}) — reopening within the cooldown
+ * keeps the same comparison point so the delta keeps accumulating.
+ */
+let baselineSnapshot = null;
+
+/** Whether the baseline's cooldown has elapsed and it should be re-pinned. */
+let baselineExpired = false;
+
+/** Cooldown before the "since last open" baseline re-captures. */
+const BASELINE_COOLDOWN_MS = 5 * 60 * 1000;
+
 /* ═══════════════════════════════════════════════════════════════════════════
    §1  ENTRY POINT
    ═══════════════════════════════════════════════════════════════════════ */
@@ -92,6 +106,20 @@ document.addEventListener("DOMContentLoaded", async () => {
 	}
 
 	const storageKey = `history_${serverOrigin}`;
+
+	// ── Load "since last open" baseline (5-min cooldown) ──
+	const baselineKey = `baseline_${serverOrigin}`;
+	const baselineRes = await api.storage.local.get([baselineKey]);
+	const storedBaseline = baselineRes[baselineKey];
+	if (storedBaseline && storedBaseline.timestamp != null) {
+		baselineSnapshot = storedBaseline.data || null;
+		baselineExpired =
+			Date.now() - storedBaseline.timestamp >= BASELINE_COOLDOWN_MS;
+	} else {
+		baselineSnapshot = null;
+		baselineExpired = true; // no baseline yet → capture one this open
+	}
+
 	setUpdateStatus("(Updating...)");
 
 	// Show cached data immediately
@@ -218,6 +246,21 @@ async function updatePlaytime(serverOrigin) {
 }
 
 /**
+ * Re-pin the "since last open" baseline to the freshest data, but only if its
+ * cooldown has elapsed (or no baseline existed). Called after a successful
+ * fresh fetch so the displayed delta — which uses the baseline captured at the
+ * start of this open — is unaffected within the same popup session.
+ */
+async function maybeUpdateBaseline(serverOrigin, data) {
+	if (!serverOrigin || !data || !baselineExpired) return;
+	const baselineKey = `baseline_${serverOrigin}`;
+	await api.storage.local.set({
+		[baselineKey]: { timestamp: Date.now(), data },
+	});
+	baselineExpired = false;
+}
+
+/**
  * Fetch data using the shared `fetchAllEndpoints()` and render the UI.
  * This replaces the old duplicated `fetchData()` function.
  */
@@ -241,6 +284,7 @@ async function fetchAndRender(serverOrigin, storageKey) {
 
 	const histRes = await api.storage.local.get([storageKey]);
 	renderUI(data, histRes[storageKey] || []);
+	await maybeUpdateBaseline(serverOrigin, data);
 }
 
 /**
@@ -276,6 +320,7 @@ async function scrapeActiveScreen(tabId, serverOrigin, storageKey) {
 
 		const res = await api.storage.local.get([storageKey]);
 		renderUI(mergedData, res[storageKey] || []);
+		await maybeUpdateBaseline(serverOrigin, mergedData);
 	} catch (_) {
 		// Fallback to network fetch if scripting fails
 		await fetchAndRender(serverOrigin, storageKey);
@@ -459,6 +504,28 @@ function renderUI(data, history) {
 			return `<span style="color:${color}">${diff > 0 ? "+" : ""}${diff.toLocaleString()}</span>`;
 		};
 
+		// ── Leading "since last open" delta (baseline on a 5-min cooldown) ──
+		const baseOld = (() => {
+			if (!baselineSnapshot) return { r: null, v: null, crossedReset: false };
+			if (isTop10) {
+				const item = baselineSnapshot.top10?.find((i) => i.label === label);
+				return {
+					r: item?.rank ?? null,
+					v: item ? cleanSmartNum(item.val) : null,
+					crossedReset: false,
+				};
+			}
+			return {
+				r: baselineSnapshot[keyRank] ?? null,
+				v: baselineSnapshot[keyVal] ?? null,
+				crossedReset: false,
+			};
+		})();
+		const lead = (inner) =>
+			`<span class="lead-diff" title="Change since last popup open (refreshes every 5 min)">${inner}</span>`;
+		const leadRank = lead(fmt(currRank, baseOld, true));
+		const leadVal = currVal != null ? lead(fmt(currVal, baseOld, false)) : "";
+
 		const rankParts = refs
 			.map(({ tag, obj }) => `${tag} ${fmt(currRank, obj, true)}`)
 			.join(" ");
@@ -466,13 +533,13 @@ function renderUI(data, history) {
 		let valParts = "";
 		if (currVal != null) {
 			valParts =
-				"&nbsp; &nbsp; | &nbsp; &nbsp;Val: " +
+				`&nbsp; &nbsp; | &nbsp; &nbsp;${leadVal} Val: ` +
 				refs
 					.map(({ tag, obj }) => `${tag} ${fmt(currVal, obj, false)}`)
 					.join(" ");
 		}
 
-		return `<div class="diff-row">Rk: ${rankParts}${valParts}</div>`;
+		return `<div class="diff-row">${leadRank} Rk: ${rankParts}${valParts}</div>`;
 	};
 
 	// ── Top 10 section ──
@@ -651,7 +718,19 @@ function renderUI(data, history) {
 				return `${tag} <span style="color:${color}">${diff > 0 ? "+" : ""}${diff}</span>`;
 			})
 			.join(" ");
-		genHtml += `<div class="diff-row">Rk: ${parts}</div>`;
+
+		// Leading "since last open" delta for the average rank
+		const baseAvg = calcAvgRank(baselineSnapshot);
+		let avgLead = '<span style="color:#444">-</span>';
+		if (baseAvg != null) {
+			const d = avg - baseAvg;
+			if (d === 0) avgLead = '<span style="color:#444">=</span>';
+			else {
+				const c = d < 0 ? "#71d000" : "#d9534f";
+				avgLead = `<span style="color:${c}">${d > 0 ? "+" : ""}${d}</span>`;
+			}
+		}
+		genHtml += `<div class="diff-row"><span class="lead-diff" title="Change since last popup open (refreshes every 5 min)">${avgLead}</span> Rk: ${parts}</div>`;
 	}
 
 	document.getElementById("stats-list").innerHTML = genHtml;

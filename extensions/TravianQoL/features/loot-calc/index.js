@@ -92,7 +92,10 @@
 	function detectTribe() {
 		const counts = { 1: 0, 2: 0, 3: 0, 5: 0, 6: 0, 7: 0 };
 		for (const el of document.querySelectorAll('[class*=" u"]')) {
-			const match = el.className.match(/\bu(\d{1,2})\b/);
+			// Read via getAttribute, not el.className: on SVG elements className is
+			// an SVGAnimatedString (no .match), which previously threw and aborted
+			// tribe detection. getAttribute('class') is a plain string on any element.
+			const match = (el.getAttribute('class') || '').match(/\bu(\d{1,2})\b/);
 			if (!match) continue;
 			const unitId = Number(match[1]);
 			if (unitId >= 1 && unitId <= 10) counts[1]++;

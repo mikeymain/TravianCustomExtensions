@@ -17,14 +17,12 @@ importScripts("shared.js");
 
 const {
 	api,
-	CEL_CAPS,
 	CP_REQUIREMENTS,
-	SMALL_CEL_SECS,
-	LARGE_CEL_SECS,
-	SECS_PER_DAY,
 	parseGameNumber,
 	extractProgression,
-	KalmanFilter,
+	computeRateSlope,
+	predictSettlement,
+	SECS_PER_DAY,
 	storageKey,
 	targetCpKey,
 } = TSP;
@@ -195,8 +193,8 @@ async function autoFetchAllServers() {
 // =========================================================================
 
 /**
- * Simulate current CP using Kalman filter state extrapolation,
- * then check if the target has been reached.
+ * Extrapolate current CP via the shared deterministic predictor and check
+ * whether the target has been reached.
  */
 async function checkAlarmCondition() {
 	const meta = await api.storage.local.get(["tsp_last_viewed", "tsp_is_muted"]);
@@ -210,49 +208,7 @@ async function checkAlarmCondition() {
 	const data = result[key];
 	if (!data) return;
 
-	// --- Extrapolate current CP via Kalman filter ---
-	const now = Date.now();
-	const dt = (now - (data.lastUpdate || now)) / 1000;
-
-	let kfAlarm;
-	if (data.kalmanState) {
-		kfAlarm = KalmanFilter.fromJSON(data.kalmanState);
-	} else {
-		let dailyCp = data.actualDailyCp || 0;
-		if (!dailyCp) {
-			dailyCp = (data.villages || []).reduce((sum, v) => sum + v.cpProduction, 0);
-		}
-		kfAlarm = new KalmanFilter(data.totalCp || 0, dailyCp / SECS_PER_DAY);
-	}
-
-	kfAlarm.predict(dt);
-	let currentCp = kfAlarm.state.cp;
-	const liveRatePerDay = kfAlarm.state.v * SECS_PER_DAY;
-
-	// --- Add celebration rewards ---
 	const speed = data.speed || 1;
-	const smallCap = CEL_CAPS.small * speed;
-	const largeCap = CEL_CAPS.large * speed;
-
-	for (const vi of data.villages || []) {
-		const type = vi.smallCel ? "small" : vi.largeCel ? "large" : null;
-		if (!type) continue;
-
-		const table = type === "small" ? SMALL_CEL_SECS : LARGE_CEL_SECS;
-		const fallback = type === "small" ? SECS_PER_DAY : 259200;
-		const duration = (table[vi.townHall || 1] || fallback) / speed;
-
-		let timeLeft = vi.timerSeconds > 0 ? vi.timerSeconds - dt : duration;
-
-		while (timeLeft <= 0) {
-			const reward =
-				type === "small"
-					? Math.min(vi.cpProduction, smallCap)
-					: Math.min(liveRatePerDay, largeCap);
-			currentCp += reward;
-			timeLeft += duration;
-		}
-	}
 
 	// --- Determine target ---
 	let target = result[tKey];
@@ -260,11 +216,30 @@ async function checkAlarmCondition() {
 		const thresholds = CP_REQUIREMENTS[speed] || CP_REQUIREMENTS[1];
 		target = thresholds.find((th) => th > (data.totalCp || 0)) || 0;
 	}
+	if (target <= 0) return;
+
+	// --- Predict current CP at "now" ---
+	const now = Date.now();
+	const dt = (now - (data.lastUpdate || now)) / 1000;
+	let dailyCp = data.actualDailyCp || 0;
+	if (!dailyCp) {
+		dailyCp = (data.villages || []).reduce((s, v) => s + v.cpProduction, 0);
+	}
+
+	const { currentCp } = predictSettlement({
+		totalCp: data.totalCp || 0,
+		passiveRate: dailyCp / SECS_PER_DAY,
+		passiveAccel: data.passiveAccel || 0,
+		villages: data.villages || [],
+		speed,
+		target,
+		dt,
+	});
 
 	// --- Trigger or clear alarm ---
-	if (target > 0 && currentCp >= target) {
+	if (currentCp >= target) {
 		if (!isSnoozed && !alarmActive) startAlarm();
-	} else if (currentCp < target) {
+	} else {
 		isSnoozed = false;
 		if (alarmActive) stopAlarm();
 	}
@@ -308,6 +283,7 @@ async function fetchServerData(baseUrl) {
 		let actualDailyCp = 0;
 		let cpCandidates = [];
 		let scannedVillages = [];
+		let progression = null;
 
 		// --- Parse /statistics/general page ---
 		if (statsRes?.ok) {
@@ -326,6 +302,9 @@ async function fetchServerData(baseUrl) {
 			// Fallback: viewData has cpProducedForNextSlot
 			const cpProducedMatch = text.match(/"cpProducedForNextSlot":\s*(\d+)/);
 			if (cpProducedMatch) cpCandidates.push(parseInt(cpProducedMatch[1], 10));
+
+			// Historical daily-rate series → rate-growth trend
+			progression = extractProgression(text);
 		}
 
 		// --- Parse /village/statistics/culturepoints page ---
@@ -411,22 +390,8 @@ async function fetchServerData(baseUrl) {
 		}
 		if (actualDailyCp > 0) updates.actualDailyCp = actualDailyCp;
 
-		// --- Kalman filter update ---
-		if (currentTotal > 0 && actualDailyCp > 0) {
-			const measuredV = actualDailyCp / SECS_PER_DAY;
-			let kfBg;
-			if (data.kalmanState) {
-				kfBg = KalmanFilter.fromJSON(data.kalmanState);
-				// Predict to now, then update with measurement
-				const prevUpdate = data.lastUpdate || Date.now();
-				const elapsed = (Date.now() - prevUpdate) / 1000;
-				if (elapsed > 0) kfBg.predict(elapsed);
-				kfBg.update(currentTotal, measuredV);
-			} else {
-				kfBg = new KalmanFilter(currentTotal, measuredV);
-			}
-			updates.kalmanState = kfBg.toJSON();
-		}
+		// --- Rate-trend estimate from the production-history graph ---
+		if (progression) updates.passiveAccel = computeRateSlope(progression);
 
 		await api.storage.local.set({ [key]: { ...data, ...updates } });
 		api.action.setBadgeText({ text: "" });

@@ -23,7 +23,8 @@
 	let applying = false; // re-entry guard for our own appendChild calls
 	let clickHandler = null;
 	let storageListener = null;
-	const observedTables = new WeakSet();
+	let rootObserver = null; // single subtree observer that survives re-renders
+	let resortTimer = null;
 
 	function parseNum(text) {
 		if (!text) return NaN;
@@ -74,7 +75,7 @@
 		for (const t of trailing) tbody.appendChild(t);
 	}
 
-	function sortAll() {
+	function sortNow() {
 		if (applying) return;
 		applying = true;
 		try {
@@ -82,31 +83,44 @@
 		} finally {
 			applying = false;
 		}
-		ensureObservers();
 	}
 
-	function ensureObservers() {
-		// One MutationObserver per <tbody>: when the rows reorder (Travian
-		// re-render, native sort, etc.), re-apply our preferred order. Guarded
-		// by `applying` so our own appendChild burst doesn't recurse.
-		for (const table of document.querySelectorAll('table.slots')) {
-			if (observedTables.has(table)) continue;
-			const tbody = table.querySelector('tbody');
-			if (!tbody) continue;
-			const obs = new MutationObserver(() => {
-				if (!active || applying) return;
-				// Defer slightly so we sort the FINAL post-mutation order,
-				// not an intermediate one.
-				Promise.resolve().then(() => {
-					if (active && !applying) {
-						applying = true;
-						try { sortTable(table); } finally { applying = false; }
-					}
-				});
-			});
-			obs.observe(tbody, { childList: true });
-			observedTables.add(table);
-		}
+	function sortAll() {
+		sortNow();
+		startRootObserver();
+	}
+
+	function startRootObserver() {
+		if (rootObserver) return;
+		// Watch ONE stable ancestor for the whole subtree instead of binding to
+		// each <tbody>. Travian's React tree frequently REPLACES the table/tbody
+		// (periodic farm-list refresh, returning raids, village switch, …); a
+		// per-tbody observer is left watching a detached node and silently dies,
+		// so the order reverts to native until the user re-picks the sort. A
+		// subtree observer on a node that outlives those re-renders keeps working.
+		//
+		// Scope the root to the farm-list panel, NOT document.body: other
+		// extensions on the page (e.g. an alarm widget that rebuilds itself a few
+		// times a second) fire a constant stream of unrelated childList mutations
+		// that would perpetually reset our debounce and starve the re-sort. The
+		// rally-point panel only mutates when the farm lists themselves change.
+		const root =
+			document.querySelector('.buildRallyPointFarmList') ||
+			document.getElementById('content') ||
+			document.body;
+		if (!root) return;
+		rootObserver = new MutationObserver(() => {
+			if (!active || applying) return;
+			// Debounce so we sort the FINAL post-render order (and coalesce the
+			// burst of mutations a single re-render produces) rather than an
+			// intermediate one. sortTable() early-returns when already sorted, so
+			// mutations caused by our own appendChild converge without looping.
+			clearTimeout(resortTimer);
+			resortTimer = setTimeout(() => {
+				if (active && !applying) sortNow();
+			}, 120);
+		});
+		rootObserver.observe(root, { childList: true, subtree: true });
 	}
 
 	function setActive(value) {
@@ -116,6 +130,12 @@
 		if (value) sortAll();
 	}
 
+	// True for the exact "Bounty" (last-raid bounty) sort — NOT "Total bounty"
+	// or "Average bounty", which are separate options that must not activate us.
+	function isBountyText(text) {
+		return /\bbounty\b/.test(text) && !/total|average|sum/.test(text);
+	}
+
 	function classifySortClick(ev) {
 		// Returns 'bounty' if the click activates bounty sort, 'other' if it
 		// activates any other sort (which should turn bounty mode off), or
@@ -123,20 +143,31 @@
 		// 1) A click on a sortable column header → some other sort is active.
 		const sortableTh = ev.target.closest('th.sortable');
 		if (sortableTh) return 'other';
-		// 2) A click on the .sorting link inside th.lastRaid alone does NOT
-		//    confirm bounty — it opens the menu. We wait for the menu option.
-		// 3) A click on a menu option / button that mentions "bounty".
+		// 2) A click on an option inside Travian's lastRaid sort menu. The menu
+		//    is portalled out to `.contextMenuWrapper > .contextMenu.sorting`
+		//    with one anchor per option (a.bounty, a.combatResult, a.lastRaid,
+		//    a.totalBounty, a.nextAttack, …). Exactly one of them — the
+		//    last-raid "Bounty" pick — turns bounty mode on; EVERY other option
+		//    turns it off. The previous keyword allow-list silently missed
+		//    "Combat result", "Next attack" and "Total bounty", which left
+		//    bounty mode stuck on and fighting the user's actual choice.
+		const option = ev.target.closest(
+			'.contextMenu.sorting a, .contextMenuWrapper .contextMenu a',
+		);
+		if (option) {
+			const text = (option.textContent || '').trim().toLowerCase();
+			return option.matches('a.bounty') || isBountyText(text) ? 'bounty' : 'other';
+		}
+		// 3) Fallback for other skins/layouts: text-based detection within any
+		//    menu-shaped container. (The .sorting link inside th.lastRaid that
+		//    merely opens the menu has no text, so it correctly yields null.)
 		const candidate = ev.target.closest('a, button, li, [role="menuitem"], [class*="dropdown"] *, [class*="menu"] *');
 		if (!candidate) return null;
 		const text = (candidate.textContent || '').toLowerCase();
 		if (!text) return null;
-		if (/bounty/.test(text)) return 'bounty';
-		// Common non-bounty options in the lastRaid sort dropdown ("Last raid
-		// time", "By time", etc.). Treat any sort-menu-shaped click that
-		// isn't a bounty pick as turning bounty mode off, but only if the
-		// menu actually lives inside or near a farm list.
+		if (isBountyText(text)) return 'bounty';
 		if (candidate.closest('.contextMenuWrapper, [class*="contextMenu" i], [class*="dropdown" i], [class*="menu" i]')) {
-			if (/(sort|time|raid|name|population|distance|troops)/.test(text)) return 'other';
+			if (/(sort|time|raid|name|population|distance|troops|combat|attack|result|bounty)/.test(text)) return 'other';
 		}
 		return null;
 	}
@@ -163,10 +194,12 @@
 			document.addEventListener('click', clickHandler, true);
 
 			// Restore the persisted active state and start observing/sorting.
+			// Start the re-render observer either way so an activation later in
+			// the session is honoured even if the lists were empty at load.
 			chrome.storage.local.get([STATE_KEY], (res) => {
 				active = !!res[STATE_KEY];
 				if (active) sortAll();
-				else ensureObservers();
+				else startRootObserver();
 			});
 
 			// Watch for the flag changing in another tab (or via options).
@@ -186,6 +219,12 @@
 				chrome.storage.onChanged.removeListener(storageListener);
 				storageListener = null;
 			}
+			if (rootObserver) {
+				rootObserver.disconnect();
+				rootObserver = null;
+			}
+			clearTimeout(resortTimer);
+			resortTimer = null;
 			active = false;
 		},
 	});

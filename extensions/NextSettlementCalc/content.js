@@ -14,9 +14,9 @@
 
 const {
 	api,
-	SECS_PER_DAY,
 	parseGameNumber,
-	KalmanFilter,
+	extractProgression,
+	computeRateSlope,
 	storageKey,
 } = TSP;
 
@@ -155,21 +155,11 @@ async function scanPage() {
 	}
 	if (actualDailyCp > 0) updates.actualDailyCp = actualDailyCp;
 
-	// --- Kalman filter update ---
-	if (currentTotal > 0 && actualDailyCp > 0) {
-		const measuredV = actualDailyCp / SECS_PER_DAY;
-		let kfContent;
-		if (data.kalmanState) {
-			kfContent = KalmanFilter.fromJSON(data.kalmanState);
-			const prevUpdate = data.lastUpdate || Date.now();
-			const elapsed = (Date.now() - prevUpdate) / 1000;
-			if (elapsed > 0) kfContent.predict(elapsed);
-			kfContent.update(currentTotal, measuredV);
-		} else {
-			kfContent = new KalmanFilter(currentTotal, measuredV);
-		}
-		updates.kalmanState = kfContent.toJSON();
-	}
+	// --- Rate-trend estimate from the production-history graph ---
+	// `progression.perDay` is the historical passive daily-rate series; its
+	// slope tells us how fast production is still climbing as buildings finish.
+	const progression = extractProgression(html);
+	if (progression) updates.passiveAccel = computeRateSlope(progression);
 
 	await api.storage.local.set({ [key]: { ...data, ...updates } });
 }

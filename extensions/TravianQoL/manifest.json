@@ -61,6 +61,7 @@
 				"features/report-opener/index.js",
 				"features/loot-calc/index.js",
 				"features/skip-ads/index.js",
+				"features/todolist/index.js",
 				"content.js"
 			],
 			"css": ["features/loot-calc/styles.css"],

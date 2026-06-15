@@ -30,22 +30,25 @@ let _villageLockRestoreDid = null;
 // we've ever seen a valid DID this session.
 let _lastKnownActiveDid = null;
 
-function _readDidFromSidebar() {
-	let el = document.querySelector(
+// Reads the active village DID from a sidebar. `root` defaults to the live
+// document but may be a parsed DOM (e.g. a fetched dorf1 response) so the
+// restore can confirm the server actually switched back.
+function _readDidFromSidebar(root = document) {
+	let el = root.querySelector(
 		".villageList .listEntry.active a[href*='newdid='], " +
 			"#sidebarBoxVillagelist .listEntry.active a[href*='newdid=']",
 	);
-	if (!el)
-		el = document.querySelector(".villageList .active a[href*='newdid=']");
-	if (!el) el = document.querySelector("a.active[href*='newdid=']");
+	if (!el) el = root.querySelector(".villageList .active a[href*='newdid=']");
+	if (!el) el = root.querySelector("a.active[href*='newdid=']");
 	if (el) {
-		const m = el.href.match(/newdid=(\d+)/);
+		const href = el.getAttribute("href") || el.href || "";
+		const m = href.match(/newdid=(\d+)/);
 		if (m) return m[1];
 	}
 	// Travian removed `newdid=` from sidebar hrefs; the vid is now on `data-did`
 	// of the active <li>. Without this fallback, _captureActiveVillageDid() returns
 	// null and withVillageLock() REFUSES to run, silently killing all rally fetches.
-	const activeLi = document.querySelector(
+	const activeLi = root.querySelector(
 		".villageList .listEntry.active, #sidebarBoxVillagelist .listEntry.active",
 	);
 	if (activeLi) {
@@ -85,16 +88,29 @@ function _captureActiveVillageDid() {
 	// sticky last-known-good memo. The memo ensures we never return null when
 	// a valid DID has ever been observed this session.
 	const fromSidebar = _readDidFromSidebar();
+	const fromUrl = _readDidFromUrl();
+	const fromName = _readDidFromVillageName();
+	// [DEBUG vlock] temporary: shows which source wins and whether it matches
+	// the village you're actually on. Remove once the v2→v1 switch is fixed.
+	console.warn("[travAlarm:vlock] capture", {
+		fromSidebar,
+		fromUrl,
+		fromName,
+		lastKnown: _lastKnownActiveDid,
+		activeName:
+			typeof getActiveVillageName === "function"
+				? getActiveVillageName()
+				: null,
+		result: fromSidebar || fromUrl || fromName || _lastKnownActiveDid,
+	});
 	if (fromSidebar) {
 		_lastKnownActiveDid = fromSidebar;
 		return fromSidebar;
 	}
-	const fromUrl = _readDidFromUrl();
 	if (fromUrl) {
 		_lastKnownActiveDid = fromUrl;
 		return fromUrl;
 	}
-	const fromName = _readDidFromVillageName();
 	if (fromName) {
 		_lastKnownActiveDid = fromName;
 		return fromName;
@@ -121,10 +137,31 @@ if (typeof document !== "undefined" && document.body) {
 
 async function _doRestoreActiveVillage(did) {
 	if (!did) return;
-	try {
-		await fetch(`/dorf1.php?newdid=${did}`, { credentials: "include" });
-	} catch {
-		// Non-critical; next user navigation will correct the active village.
+	// [DEBUG vlock] temporary — this is the request that physically switches the
+	// server's active village. If `did` here is v1 while you're on v2, capture is wrong.
+	console.warn("[travAlarm:vlock] RESTORE writing newdid=", did);
+	// A single fire-and-forget restore can lose the race against the just-sent
+	// `newdid=` fetches (HTTP/2 reordering, server-side write lag) — the active
+	// village is then silently left on the wrong one and the next refresh lands
+	// there. Re-issue until the returned dorf1 confirms `did` is active, bounded
+	// to a few attempts. Each request targets the correct village, so retries can
+	// only push the server toward the right state — never away from it.
+	for (let attempt = 0; attempt < 3; attempt++) {
+		try {
+			const res = await fetch(`/dorf1.php?newdid=${did}`, {
+				credentials: "include",
+			});
+			const html = await res.text();
+			const doc = new DOMParser().parseFromString(html, "text/html");
+			const active = _readDidFromSidebar(doc);
+			// Confirmed, or the response has no parseable sidebar to verify against
+			// (don't loop blindly in that case — the fetch above already issued the
+			// switch, matching the old single-shot behaviour).
+			if (!active || active === did) return;
+		} catch {
+			// Network error; next user navigation will correct the active village.
+			return;
+		}
 	}
 }
 
@@ -137,6 +174,11 @@ async function _doRestoreActiveVillage(did) {
 async function withVillageLock(asyncFn) {
 	if (_villageLockHolders === 0) {
 		_villageLockOrigDid = _captureActiveVillageDid();
+		// [DEBUG vlock] temporary
+		console.warn(
+			"[travAlarm:vlock] lock OPEN origDid=",
+			_villageLockOrigDid || "(null → REFUSE burst)",
+		);
 		// If we cannot determine the active village, REFUSE to run the fetch
 		// burst. Allowing it to proceed without a restore target is what causes
 		// the session to drift to whichever village was fetched last (typically
@@ -197,6 +239,13 @@ if (typeof window !== "undefined") {
 			_villageLockRestoreInFlight ||
 			_villageLockRestoreTimer !== null;
 		if (inFlight && did) {
+			// [DEBUG vlock] temporary — beacon fired on refresh/unload.
+			console.warn("[travAlarm:vlock] pagehide BEACON newdid=", did, {
+				restoreDid: _villageLockRestoreDid,
+				origDid: _villageLockOrigDid,
+				lastKnown: _lastKnownActiveDid,
+				holders: _villageLockHolders,
+			});
 			try {
 				navigator.sendBeacon(`/dorf1.php?newdid=${did}`);
 			} catch {

@@ -25,26 +25,28 @@ globalThis.TSP = (() => {
 	const SECS_PER_HOUR = 3600;
 	const SECS_PER_MIN = 60;
 
-	/** Pre-computed powers of SECS_PER_DAY used in unit conversions */
+	/** Pre-computed square of SECS_PER_DAY, used to convert CP/day² → CP/sec² */
 	const DAY_SQUARED = SECS_PER_DAY * SECS_PER_DAY; // 86400²
-	const DAY_CUBED = DAY_SQUARED * SECS_PER_DAY; // 86400³
-	const DAY_FOURTH = DAY_CUBED * SECS_PER_DAY; // 86400⁴
 
 	// =========================================================================
-	//  KALMAN FILTER TUNING CONSTANTS
+	//  PREDICTION MODEL TUNING
 	// =========================================================================
 
-	/** Process noise — how much we expect each state to change between updates */
-	const KF_PROCESS_NOISE = {
-		cp: 0.1,                              // CP² per second — well-modeled
-		v:  (0.5 / SECS_PER_DAY) ** 2,        // ~0.5 CP/day velocity uncertainty
-		a:  (0.1 / DAY_SQUARED) ** 2,          // acceleration changes unpredictably
-	};
-
-	/** Measurement noise — how much we trust scraped values */
-	const KF_MEASUREMENT_NOISE = {
-		cp: 1.0,       // Total CP readout is very accurate
-		v:  (1.0 / SECS_PER_DAY) ** 2,  // Daily CP rate has ~1 CP/day noise
+	/**
+	 * The passive CP rate climbs while the player upgrades culture buildings
+	 * (e.g. 108 → 293 CP/day over the first week). We estimate that growth from
+	 * the production-rate history and project it forward as a bounded
+	 * acceleration. These constants keep the trend honest:
+	 */
+	const TREND = {
+		/** Only fit the slope over the most recent N days of rate history. */
+		WINDOW_DAYS: 14,
+		/**
+		 * Cap the projected rate at this multiple of the current rate. The trend
+		 * captures a near-term build-up spurt; it must not extrapolate a finite
+		 * spurt into infinite growth on a long endgame horizon.
+		 */
+		MAX_GROWTH: 2.5,
 	};
 
 	// =========================================================================
@@ -229,223 +231,215 @@ globalThis.TSP = (() => {
 	}
 
 	// =========================================================================
-	//  KALMAN FILTER (replaces Taylor trend analysis)
+	//  RATE-TREND ESTIMATION
 	// =========================================================================
 
 	/**
-	 * Kalman filter for CP prediction with constant-acceleration model.
+	 * Estimate how fast the passive production rate is climbing, from the
+	 * historical daily-rate series (`progression.perDay`). Returns an
+	 * acceleration in CP/second², always ≥ 0 (we only project upward growth —
+	 * players don't usually demolish culture buildings).
 	 *
-	 * State vector: [cp, v, a]
-	 *   cp = total culture points
-	 *   v  = CP production rate (CP/second)
-	 *   a  = acceleration (CP/second², captures building upgrades & new villages)
+	 * Each progression entry is `{ culture_points, day, date }` where
+	 * `culture_points` is the *passive daily rate* on that day (NOT cumulative).
+	 * We least-squares fit rate-vs-day over the recent window and convert the
+	 * CP/day-per-day slope into CP/sec².
 	 *
-	 * Measurement vector: [totalCp, dailyCp/86400]
+	 * @param {Array<{culture_points:number, day:number}>} progression
+	 * @returns {number} Acceleration in CP/sec² (0 if no/insufficient/flat data)
 	 */
-	class KalmanFilter {
-		/**
-		 * @param {number} cp0 - Initial total CP
-		 * @param {number} v0  - Initial velocity (CP/second)
-		 */
-		constructor(cp0 = 0, v0 = 0) {
-			// State vector [cp, v, a]
-			this.x = [cp0, v0, 0];
+	function computeRateSlope(progression) {
+		if (!Array.isArray(progression)) return 0;
+		const pts = progression
+			.filter(
+				(p) =>
+					p &&
+					typeof p.culture_points === "number" &&
+					typeof p.day === "number",
+			)
+			.slice(-TREND.WINDOW_DAYS);
+		if (pts.length < 3) return 0;
 
-			// Covariance matrix (3x3)
-			// High initial uncertainty on acceleration, low on cp and v
-			this.P = [
-				[10, 0, 0],
-				[0, 1e-8, 0],
-				[0, 0, 1e-14],
-			];
+		const n = pts.length;
+		let sx = 0, sy = 0, sxx = 0, sxy = 0;
+		for (const p of pts) {
+			sx += p.day;
+			sy += p.culture_points;
+			sxx += p.day * p.day;
+			sxy += p.day * p.culture_points;
+		}
+		const denom = n * sxx - sx * sx;
+		if (Math.abs(denom) < 1e-9) return 0;
+
+		const slopePerDayPerDay = (n * sxy - sx * sy) / denom; // CP/day per day
+		if (slopePerDayPerDay <= 0) return 0;
+		return slopePerDayPerDay / DAY_SQUARED; // → CP/sec²
+	}
+
+	// =========================================================================
+	//  PASSIVE-PRODUCTION KINEMATICS (constant accel, capped rate)
+	// =========================================================================
+	//
+	// Passive CP grows as  rate(t) = min(v0 + a·t, vMax).  The rate ramps up
+	// linearly (capturing the build-up spurt) until it hits vMax = MAX_GROWTH ×
+	// current rate, then holds flat so a finite spurt can't extrapolate to
+	// infinite endgame growth. These three helpers integrate / invert that
+	// piecewise model.
+
+	/** CP produced over `t` seconds, starting at velocity `v`. */
+	function passiveGain(v, a, vMax, t) {
+		if (t <= 0) return 0;
+		if (a <= 0) return v * t;
+		const tCap = (vMax - v) / a; // time until the rate cap is reached
+		if (tCap <= 0) return vMax * t; // already at/above cap
+		if (t <= tCap) return v * t + 0.5 * a * t * t;
+		const gainToCap = v * tCap + 0.5 * a * tCap * tCap;
+		return gainToCap + vMax * (t - tCap);
+	}
+
+	/** Seconds needed to produce `dist` CP, starting at velocity `v`. */
+	function passiveTime(dist, v, a, vMax) {
+		if (dist <= 0) return 0;
+		if (a <= 0) return v > 0 ? dist / v : Infinity;
+		const tCap = (vMax - v) / a;
+		if (tCap <= 0) return vMax > 0 ? dist / vMax : Infinity;
+		const gainToCap = v * tCap + 0.5 * a * tCap * tCap;
+		if (dist <= gainToCap) return solveQuadratic(dist, v, a);
+		return tCap + (dist - gainToCap) / vMax;
+	}
+
+	/** Velocity after `t` seconds, clamped to the cap. */
+	function velAt(v, a, vMax, t) {
+		if (a <= 0) return v;
+		return Math.min(vMax, v + a * t);
+	}
+
+	/**
+	 * CP awarded by one celebration completion (the verified in-game rule).
+	 *   small → the holding village's daily production, capped at 500 × speed
+	 *   large → the account's total daily production, capped at 2000 × speed
+	 *
+	 * @param {"small"|"large"} type
+	 * @param {number} villageProd - holding village's daily CP (for small)
+	 * @param {number} v - current account-wide passive rate (CP/sec, for large)
+	 */
+	function celebrationReward(type, villageProd, v, smallCap, largeCap) {
+		if (type === "small") return Math.min(villageProd, smallCap);
+		return Math.min(v * SECS_PER_DAY, largeCap);
+	}
+
+	// =========================================================================
+	//  SETTLEMENT PREDICTION (single source of truth for all contexts)
+	// =========================================================================
+
+	/**
+	 * Predict the time until the player reaches `target` cumulative CP.
+	 *
+	 * The model is fully deterministic — no state estimation, because the game
+	 * already reports exact state:
+	 *   CP(t) = totalCp + ∫ passiveRate(t) dt + Σ celebration rewards
+	 * Passive production ramps via the bounded-accel kinematics above; each
+	 * toggled celebration fires every `duration(TH,type)/speed` and contributes
+	 * its (correct) reward.
+	 *
+	 * @param {Object}   p
+	 * @param {number}   p.totalCp      - Current cumulative CP (`soFar`), exact
+	 * @param {number}   p.passiveRate  - Current passive rate in CP/sec (perDay/86400)
+	 * @param {number}  [p.passiveAccel]- Rate growth in CP/sec² (from computeRateSlope)
+	 * @param {Array}    p.villages     - [{cpProduction, townHall, smallCel, largeCel, timerSeconds}]
+	 * @param {number}   p.speed        - Server speed multiplier
+	 * @param {number}   p.target       - Target cumulative CP threshold
+	 * @param {number}  [p.dt]          - Seconds elapsed since the values were scraped
+	 * @returns {{seconds:number, currentCp:number, ratePerDay:number, reached:boolean}}
+	 *          `seconds` is Infinity if the target can never be reached.
+	 */
+	function predictSettlement(p) {
+		const {
+			totalCp = 0,
+			passiveRate = 0,
+			passiveAccel = 0,
+			villages = [],
+			speed = 1,
+			target = 0,
+			dt = 0,
+		} = p;
+
+		const accel = passiveAccel > 0 ? passiveAccel : 0;
+		const vMax = passiveRate * TREND.MAX_GROWTH;
+		const smallCap = CEL_CAPS.small * speed;
+		const largeCap = CEL_CAPS.large * speed;
+
+		// --- 1. Advance the scraped state forward to "now" ---
+		let cp = totalCp + passiveGain(passiveRate, accel, vMax, dt);
+		let v = velAt(passiveRate, accel, vMax, dt);
+
+		// Build the celebration queue, replaying any completions that happened
+		// during the elapsed dt so the live "now" CP includes them.
+		const queue = [];
+		for (const vi of villages) {
+			const type = vi.smallCel ? "small" : vi.largeCel ? "large" : null;
+			if (!type) continue;
+			const duration = getCelebrationDuration(type, vi.townHall || 1, speed);
+			if (duration <= 0) continue;
+
+			let timeLeft = vi.timerSeconds > 0 ? vi.timerSeconds - dt : duration;
+			while (timeLeft <= 0) {
+				cp += celebrationReward(type, vi.cpProduction, v, smallCap, largeCap);
+				timeLeft += duration;
+			}
+			// An in-game timer can span several back-to-back celebrations; fold it
+			// down to the single soonest completion (the sim re-queues the rest).
+			while (timeLeft > duration) timeLeft -= duration;
+			queue.push({ at: timeLeft, type, duration, baseProd: vi.cpProduction });
 		}
 
-		/**
-		 * Predict step: project state forward by dt seconds.
-		 * State transition: cp' = cp + v*dt + 0.5*a*dt²
-		 *                   v'  = v + a*dt
-		 *                   a'  = a
-		 *
-		 * @param {number} dt - Time step in seconds
-		 */
-		predict(dt) {
-			if (dt <= 0) return;
+		const currentCp = cp;
+		const ratePerDay = v * SECS_PER_DAY;
 
-			const [cp, v, a] = this.x;
-			const dt2 = dt * dt;
+		if (target <= 0) return { seconds: 0, currentCp, ratePerDay, reached: false };
+		if (cp >= target) return { seconds: 0, currentCp, ratePerDay, reached: true };
 
-			// State transition
-			this.x = [
-				cp + v * dt + 0.5 * a * dt2,
-				v + a * dt,
-				a,
-			];
+		// --- 2. Event-driven forward simulation ---
+		queue.sort((a, b) => a.at - b.at);
+		let simTime = 0;
+		let iterations = 0;
 
-			// State transition matrix F
-			const F = [
-				[1, dt, 0.5 * dt2],
-				[0, 1,  dt],
-				[0, 0,  1],
-			];
-
-			// Process noise Q (scaled by dt)
-			const Q = [
-				[KF_PROCESS_NOISE.cp * dt, 0, 0],
-				[0, KF_PROCESS_NOISE.v * dt, 0],
-				[0, 0, KF_PROCESS_NOISE.a * dt],
-			];
-
-			// P' = F * P * F^T + Q
-			this.P = mat3Add(mat3Mult(mat3Mult(F, this.P), mat3Transpose(F)), Q);
-
-			// Clamp velocity: CP production can never go negative
-			if (this.x[1] < 0) this.x[1] = 0;
-		}
-
-		/**
-		 * Update step: correct state from measurement.
-		 *
-		 * @param {number} measuredCp - Scraped total CP
-		 * @param {number} measuredV  - Scraped daily CP / 86400 (CP/second)
-		 */
-		update(measuredCp, measuredV) {
-			// Observation matrix H: we observe cp and v directly
-			const H = [
-				[1, 0, 0],
-				[0, 1, 0],
-			];
-
-			// Measurement noise R
-			const R = [
-				[KF_MEASUREMENT_NOISE.cp, 0],
-				[0, KF_MEASUREMENT_NOISE.v],
-			];
-
-			// Innovation: y = z - H*x
-			const y = [
-				measuredCp - this.x[0],
-				measuredV - this.x[1],
-			];
-
-			// S = H * P * H^T + R (2x2)
-			const HPHt = mat2x3_mult_3x3_mult_3x2(H, this.P);
-			const S = [
-				[HPHt[0][0] + R[0][0], HPHt[0][1] + R[0][1]],
-				[HPHt[1][0] + R[1][0], HPHt[1][1] + R[1][1]],
-			];
-
-			// K = P * H^T * S^-1 (3x2)
-			const Ht = [[H[0][0], H[1][0]], [H[0][1], H[1][1]], [H[0][2], H[1][2]]];
-			const PHt = mat3x2Mult(this.P, Ht);
-			const Sinv = mat2Inv(S);
-			if (!Sinv) return; // Singular — skip update
-			const K = mat3x2_mult_2x2(PHt, Sinv);
-
-			// x' = x + K * y
-			for (let i = 0; i < 3; i++) {
-				this.x[i] += K[i][0] * y[0] + K[i][1] * y[1];
+		while (queue.length > 0 && iterations++ < 5000) {
+			const ev = queue.shift();
+			const stepDt = ev.at - simTime;
+			if (stepDt < 0) {
+				simTime = ev.at;
+				continue;
 			}
 
-			// P' = (I - K*H) * P
-			const KH = [
-				[K[0][0] * H[0][0] + K[0][1] * H[1][0], K[0][0] * H[0][1] + K[0][1] * H[1][1], K[0][0] * H[0][2] + K[0][1] * H[1][2]],
-				[K[1][0] * H[0][0] + K[1][1] * H[1][0], K[1][0] * H[0][1] + K[1][1] * H[1][1], K[1][0] * H[0][2] + K[1][1] * H[1][2]],
-				[K[2][0] * H[0][0] + K[2][1] * H[1][0], K[2][0] * H[0][1] + K[2][1] * H[1][1], K[2][0] * H[0][2] + K[2][1] * H[1][2]],
-			];
-			const IminusKH = [
-				[1 - KH[0][0], -KH[0][1], -KH[0][2]],
-				[-KH[1][0], 1 - KH[1][1], -KH[1][2]],
-				[-KH[2][0], -KH[2][1], 1 - KH[2][2]],
-			];
-			this.P = mat3Mult(IminusKH, this.P);
+			const gain = passiveGain(v, accel, vMax, stepDt);
+			if (cp + gain >= target) {
+				simTime += passiveTime(target - cp, v, accel, vMax);
+				return { seconds: simTime, currentCp, ratePerDay, reached: true };
+			}
 
-			// Clamp velocity
-			if (this.x[1] < 0) this.x[1] = 0;
+			cp += gain;
+			v = velAt(v, accel, vMax, stepDt);
+			simTime = ev.at;
+
+			cp += celebrationReward(ev.type, ev.baseProd, v, smallCap, largeCap);
+			if (cp >= target) {
+				return { seconds: simTime, currentCp, ratePerDay, reached: true };
+			}
+
+			queue.push({
+				at: simTime + ev.duration,
+				type: ev.type,
+				duration: ev.duration,
+				baseProd: ev.baseProd,
+			});
+			queue.sort((a, b) => a.at - b.at);
 		}
 
-		/** @returns {{cp: number, v: number, a: number}} Current state */
-		get state() {
-			return { cp: this.x[0], v: this.x[1], a: this.x[2] };
-		}
-
-		/** Serialize for chrome.storage */
-		toJSON() {
-			return { x: this.x, P: this.P };
-		}
-
-		/** Restore from chrome.storage */
-		static fromJSON(obj) {
-			const kf = new KalmanFilter();
-			kf.x = obj.x;
-			kf.P = obj.P;
-			return kf;
-		}
-	}
-
-	// --- Small matrix helpers (3x3 and 2x2) ---
-
-	function mat3Mult(A, B) {
-		const C = [[0,0,0],[0,0,0],[0,0,0]];
-		for (let i = 0; i < 3; i++)
-			for (let j = 0; j < 3; j++)
-				for (let k = 0; k < 3; k++)
-					C[i][j] += A[i][k] * B[k][j];
-		return C;
-	}
-
-	function mat3Add(A, B) {
-		return A.map((row, i) => row.map((v, j) => v + B[i][j]));
-	}
-
-	function mat3Transpose(A) {
-		return [[A[0][0], A[1][0], A[2][0]], [A[0][1], A[1][1], A[2][1]], [A[0][2], A[1][2], A[2][2]]];
-	}
-
-	/** H(2x3) * P(3x3) * H^T(3x2) → 2x2 */
-	function mat2x3_mult_3x3_mult_3x2(H, P) {
-		const HP = [[0,0,0],[0,0,0]];
-		for (let i = 0; i < 2; i++)
-			for (let j = 0; j < 3; j++)
-				for (let k = 0; k < 3; k++)
-					HP[i][j] += H[i][k] * P[k][j];
-		const Ht = [[H[0][0], H[1][0]], [H[0][1], H[1][1]], [H[0][2], H[1][2]]];
-		const R = [[0,0],[0,0]];
-		for (let i = 0; i < 2; i++)
-			for (let j = 0; j < 2; j++)
-				for (let k = 0; k < 3; k++)
-					R[i][j] += HP[i][k] * Ht[k][j];
-		return R;
-	}
-
-	/** P(3x3) * Ht(3x2) → 3x2 */
-	function mat3x2Mult(A, B) {
-		const C = [[0,0],[0,0],[0,0]];
-		for (let i = 0; i < 3; i++)
-			for (let j = 0; j < 2; j++)
-				for (let k = 0; k < 3; k++)
-					C[i][j] += A[i][k] * B[k][j];
-		return C;
-	}
-
-	/** 2x2 matrix inverse (returns null if singular) */
-	function mat2Inv(M) {
-		const det = M[0][0] * M[1][1] - M[0][1] * M[1][0];
-		if (Math.abs(det) < 1e-30) return null;
-		const invDet = 1 / det;
-		return [
-			[M[1][1] * invDet, -M[0][1] * invDet],
-			[-M[1][0] * invDet, M[0][0] * invDet],
-		];
-	}
-
-	/** K(3x2) * Sinv(2x2) → 3x2 */
-	function mat3x2_mult_2x2(A, B) {
-		const C = [[0,0],[0,0],[0,0]];
-		for (let i = 0; i < 3; i++)
-			for (let j = 0; j < 2; j++)
-				for (let k = 0; k < 2; k++)
-					C[i][j] += A[i][k] * B[k][j];
-		return C;
+		// --- 3. Solve the remaining passive distance after the event horizon ---
+		const t = passiveTime(target - cp, v, accel, vMax);
+		if (!isFinite(t)) return { seconds: Infinity, currentCp, ratePerDay, reached: false };
+		return { seconds: simTime + t, currentCp, ratePerDay, reached: true };
 	}
 
 	// =========================================================================
@@ -562,8 +556,6 @@ globalThis.TSP = (() => {
 		SECS_PER_HOUR,
 		SECS_PER_MIN,
 		DAY_SQUARED,
-		DAY_CUBED,
-		DAY_FOURTH,
 
 		// Game data
 		CEL_CAPS,
@@ -575,8 +567,9 @@ globalThis.TSP = (() => {
 		parseGameNumber,
 		extractProgression,
 
-		// Kalman filter
-		KalmanFilter,
+		// Prediction
+		computeRateSlope,
+		predictSettlement,
 
 		// Solver
 		solveQuadratic,

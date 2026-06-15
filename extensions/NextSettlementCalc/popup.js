@@ -15,11 +15,9 @@
 
 const {
 	api,
-	CEL_CAPS,
 	CP_REQUIREMENTS,
 	SECS_PER_DAY,
-	KalmanFilter,
-	solveQuadratic,
+	predictSettlement,
 	getCelebrationDuration,
 	formatDuration,
 	formatHMS,
@@ -36,9 +34,8 @@ let villages = [];
 let speed = 1;
 let storedTotalCp = 0;
 let actualDailyCp = 0;
+let passiveAccel = 0;
 let lastUpdate = 0;
-/** @type {KalmanFilter|null} */
-let kf = null;
 let calculatedTargetDate = null;
 let isMuted = false;
 let currentZoom = 1;
@@ -289,17 +286,10 @@ async function loadServerData() {
 	if (!CP_REQUIREMENTS[speed]) speed = 1;
 	dom["speed-display"].textContent = speed;
 
-	// Restore or initialize Kalman filter
-	if (data.kalmanState) {
-		kf = KalmanFilter.fromJSON(data.kalmanState);
-	} else {
-		// First load or migration: initialize from stored data
-		const dailyCp = actualDailyCp > 0
-			? actualDailyCp
-			: villages.reduce((sum, v) => sum + v.cpProduction, 0);
-		kf = new KalmanFilter(storedTotalCp, dailyCp / SECS_PER_DAY);
-		// Persist initial filter state
-		saveServerData({ kalmanState: kf.toJSON() });
+	passiveAccel = data.passiveAccel || 0;
+	// Fall back to summing per-village production if the daily total is missing.
+	if (actualDailyCp <= 0) {
+		actualDailyCp = villages.reduce((sum, v) => sum + v.cpProduction, 0);
 	}
 
 	renderVillages();
@@ -484,85 +474,42 @@ function setupTargetDropdown(savedTarget) {
 /**
  * Main calculation loop (runs every second).
  *
- * Uses the Kalman filter's state [cp, v, a] for baseline prediction,
- * then an event-queue simulation for celebration rewards.
+ * Delegates to the shared deterministic predictor (exact game state + bounded
+ * rate-growth trend + celebration event queue) and renders the result.
  */
 function calculate() {
 	try {
-		if (!kf) return;
-
 		const now = Date.now();
 		const dt = (now - lastUpdate) / 1000;
+		const target = parseInt(dom["targetSlot"].value, 10) || 0;
 
-		// --- Predict current state from Kalman filter ---
-		// Clone filter state so the 1Hz display loop doesn't mutate the filter
-		const displayKf = KalmanFilter.fromJSON(kf.toJSON());
-		displayKf.predict(dt);
-		const { cp: currentBaseCp, v: currentV, a: currentA } = displayKf.state;
+		const { seconds, currentCp, ratePerDay } = predictSettlement({
+			totalCp: storedTotalCp,
+			passiveRate: actualDailyCp / SECS_PER_DAY,
+			passiveAccel,
+			villages,
+			speed,
+			target,
+			dt,
+		});
 
-		let currentSimCp = currentBaseCp;
-		let simV = currentV;
-		let simA = currentA;
+		// --- Live readouts (always shown) ---
+		dom["cpDisplay"].textContent = Math.floor(currentCp).toLocaleString();
+		dom["totalProdDisplay"].textContent = Math.round(ratePerDay).toLocaleString();
 
-		const liveRatePerDay = simV * SECS_PER_DAY;
-
-		// --- Update display ---
-		dom["cpDisplay"].textContent = Math.floor(currentSimCp).toLocaleString();
-		dom["totalProdDisplay"].textContent =
-			Math.round(liveRatePerDay).toLocaleString();
-
-		// --- Build celebration event queue ---
-		const smallCap = CEL_CAPS.small * speed;
-		const largeCap = CEL_CAPS.large * speed;
-		const eventQueue = [];
-
-		for (const vi of villages) {
-			const type = vi.smallCel ? "small" : vi.largeCel ? "large" : null;
-			if (!type) continue;
-
-			const duration = getCelebrationDuration(type, vi.townHall || 1, speed);
-			let timeLeft = vi.timerSeconds > 0 ? vi.timerSeconds - dt : duration;
-
-			// Process celebrations that completed during the elapsed time
-			while (timeLeft <= 0) {
-				const reward =
-					type === "small"
-						? Math.min(vi.cpProduction, smallCap)
-						: Math.min(liveRatePerDay, largeCap);
-				currentSimCp += reward;
-				timeLeft += duration;
-			}
-
-			// The in-game timer counts down to the END of the LAST queued
-			// celebration. Queuing a second celebration back-to-back makes
-			// timerSeconds span multiple durations — but we model celebrations as
-			// repeating every `duration`, so only the soonest upcoming completion
-			// is the queue head; the simulation re-queues the rest. Fold the span
-			// down so a multi-celebration queue isn't mistaken for one long
-			// celebration (which pushed the next reward far into the future).
-			while (duration > 0 && timeLeft > duration) {
-				timeLeft -= duration;
-			}
-
-			// Queue the next (repeating) celebration
-			eventQueue.push({
-				secondsFromNow: timeLeft,
-				type,
-				duration,
-				baseProd: vi.cpProduction,
-				oneShot: false,
-			});
+		if (target <= 0) {
+			dom["timeRemaining"].textContent = "—";
+			return;
 		}
 
-		// --- Target & progress bar ---
-		const target = parseInt(dom["targetSlot"].value, 10) || 0;
-		if (target > 0 && dom["progressFill"]) {
-			const pct = Math.min(100, (Math.floor(currentSimCp) / target) * 100);
+		// --- Progress bar ---
+		if (dom["progressFill"]) {
+			const pct = Math.min(100, (Math.floor(currentCp) / target) * 100);
 			dom["progressFill"].style.width = pct.toFixed(1) + "%";
 		}
 
-		// --- Check if already reached ---
-		if (target > 0 && currentSimCp >= target) {
+		// --- Already reached ---
+		if (currentCp >= target) {
 			dom["timeRemaining"].textContent = "Ready!";
 			dom["targetDate"].textContent = "Right Now";
 			if (dom["progressFill"]) dom["progressFill"].style.width = "100%";
@@ -570,81 +517,16 @@ function calculate() {
 			return;
 		}
 
-		// --- Event-driven simulation ---
-		eventQueue.sort((a, b) => a.secondsFromNow - b.secondsFromNow);
-
-		let simTime = 0;
-		let reached = false;
-		let iterations = 0;
-
-		while (eventQueue.length > 0 && iterations++ < 5000) {
-			const event = eventQueue.shift();
-			const stepDt = event.secondsFromNow - simTime;
-			if (stepDt < 0) {
-				simTime = event.secondsFromNow;
-				continue;
-			}
-
-			// CP gained from passive production during this step
-			const passive = simV * stepDt + 0.5 * simA * stepDt * stepDt;
-
-			// Check if target is reached during this step (before celebration)
-			if (currentSimCp + passive >= target) {
-				simTime += solveQuadratic(
-					target - currentSimCp,
-					simV,
-					simA,
-				);
-				reached = true;
-				break;
-			}
-
-			// Advance simulation state
-			currentSimCp += passive;
-			simV += simA * stepDt;
-			simTime = event.secondsFromNow;
-
-			// Clamp: velocity can never go negative
-			if (simV < 0) simV = 0;
-
-			// Apply celebration reward
-			const reward =
-				event.type === "small"
-					? Math.min(event.baseProd, smallCap)
-					: Math.min(simV * SECS_PER_DAY, largeCap);
-			currentSimCp += reward;
-
-			if (currentSimCp >= target) {
-				reached = true;
-				break;
-			}
-
-			// Re-queue repeating celebrations
-			if (!event.oneShot) {
-				eventQueue.push({
-					secondsFromNow: simTime + event.duration,
-					type: event.type,
-					duration: event.duration,
-					baseProd: event.baseProd,
-					oneShot: false,
-				});
-				eventQueue.sort((a, b) => a.secondsFromNow - b.secondsFromNow);
-			}
+		// --- Unreachable (no production, no parties) ---
+		if (!isFinite(seconds)) {
+			dom["timeRemaining"].textContent = "Never";
+			dom["targetDate"].textContent = "—";
+			calculatedTargetDate = null;
+			return;
 		}
 
-		// --- Solve remaining distance after all queued events ---
-		if (!reached) {
-			const needed = target - currentSimCp;
-			if (simV > 0 || simA > 0) {
-				simTime += solveQuadratic(needed, simV, simA);
-			} else {
-				dom["timeRemaining"].textContent = "Never";
-				return;
-			}
-		}
-
-		// --- Update display ---
-		calculatedTargetDate = new Date(now + simTime * 1000);
+		// --- Countdown + ETA ---
+		calculatedTargetDate = new Date(now + seconds * 1000);
 		dom["targetDate"].textContent = calculatedTargetDate.toLocaleString([], {
 			weekday: "short",
 			month: "short",
@@ -652,7 +534,7 @@ function calculate() {
 			hour: "2-digit",
 			minute: "2-digit",
 		});
-		dom["timeRemaining"].textContent = formatDuration(simTime);
+		dom["timeRemaining"].textContent = formatDuration(seconds);
 	} catch {
 		// The simulation loop runs once per second — a single bad frame
 		// (e.g. mid-render race during a server switch) shouldn't crash it.
