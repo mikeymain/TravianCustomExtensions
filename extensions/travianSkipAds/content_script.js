@@ -64,15 +64,7 @@ function runScript(data) {
 
     if (window.top !== window.self) {
       let url = window.location.href;
-      let match = true;
-      let keywords = ["media.oadts.com", "delivery", "afv.php"];
-      for (const k of keywords) {
-        if (!url.includes(k)) {
-          match = false;
-          break;
-        }
-      }
-      if (match) {
+      if (["media.oadts.com", "delivery", "afv.php"].every(k => url.includes(k))) {
         // Mute videos as early as possible, before waiting for anything else
         function muteVideo(v) {
           v.muted = true;
@@ -95,7 +87,7 @@ function runScript(data) {
         });
 
         function waitFor(selector, poll = 50) {
-          return new Promise(function (resolve, reject) {
+          return new Promise(function (resolve) {
             (function waitForImpl() {
               if (document.querySelector(selector) != null) {
                 return resolve();
@@ -109,22 +101,19 @@ function runScript(data) {
         function videoLoaded() {
           if (debug)
             console.log(prefix + "Video loaded, url: " + window.location.href);
-          function inject() {
-            var s = document.createElement("script");
-            s.src =
-              chrome.runtime.getURL("inject.js?") +
-              new URLSearchParams({
-                mt: data.minPlaytime,
-                pl: data.videoLookupPollRate,
-                ps: data.videoSkipPollRate,
-                d: data.debug,
-              });
-            s.onload = function () {
-              this.remove();
-            };
-            (document.head || document.documentElement).appendChild(s);
-          }
-          inject();
+          var s = document.createElement("script");
+          s.src =
+            chrome.runtime.getURL("inject.js?") +
+            new URLSearchParams({
+              mt: data.minPlaytime,
+              pl: data.videoLookupPollRate,
+              ps: data.videoSkipPollRate,
+              d: data.debug,
+            });
+          s.onload = function () {
+            this.remove();
+          };
+          (document.head || document.documentElement).appendChild(s);
         }
       } else {
         if (debug) console.log(prefix + "No match");
@@ -132,5 +121,3 @@ function runScript(data) {
     }
   }
 }
-
-//https://media.oadts.com/www/delivery/afv.php?zoneid=3716&vrid=MzYzNV8yMjg2N180XzJfNl8yNF8xNjYwODIzNjgy&cb=1660823682&loc=http%3A%2F%2Ftravian.com%2Fbuild.php

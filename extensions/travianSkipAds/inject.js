@@ -35,7 +35,7 @@
   }
 
   function waitFor(selector, poll = 50) {
-    return new Promise(function (resolve, reject) {
+    return new Promise(function (resolve) {
       (function waitForImpl() {
         if (document.querySelector(selector) != null) {
           return resolve();
@@ -49,43 +49,38 @@
   function videoStarted() {
     document.querySelectorAll("video").forEach(muteVideo);
 
-    function skipCycle(poll) {
-      return new Promise(function (resolve, reject) {
-        (function skipCycleImpl() {
-          var videos = document.getElementsByTagName("video");
-          for (i = 0; i < videos.length; i++) {
-            trace("Processing video at time " + String(Date.now()));
-            let video = videos[i];
-            if (video) {
-              muteVideo(video);
-              if (video.src.includes("blank.mp4")) {
-                trace("Blank video, not skipping." + video.src);
-              } else if (!isNumber(video.duration)) {
-                trace("Duration is NaN");
-              } else if (!isNumber(video.currentTime)) {
-                trace("Current time is NaN");
+    (function skipCycle() {
+      var videos = document.getElementsByTagName("video");
+      for (var i = 0; i < videos.length; i++) {
+        trace("Processing video at time " + String(Date.now()));
+        let video = videos[i];
+        if (video) {
+          muteVideo(video);
+          if (video.src.includes("blank.mp4")) {
+            trace("Blank video, not skipping." + video.src);
+          } else if (!isNumber(video.duration)) {
+            trace("Duration is NaN");
+          } else if (!isNumber(video.currentTime)) {
+            trace("Current time is NaN");
+          } else {
+            if (video.currentTime < video.duration) {
+              if (video.currentTime > minPlaytime) {
+                video.currentTime = video.duration + 1;
               } else {
-                if (video.currentTime < video.duration) {
-                  if (video.currentTime > minPlaytime) {
-                    video.currentTime = video.duration + 1;
-                  } else {
-                    trace("Too soon to skip (" + video.currentTime + ")");
-                  }
-                } else {
-                  trace("Video already skipped! (" + video.duration + ")");
-                }
+                trace("Too soon to skip (" + video.currentTime + ")");
               }
-              trace(video.currentTime);
-              if (debug) console.log(video);
             } else {
-              trace("Video null");
+              trace("Video already skipped! (" + video.duration + ")");
             }
           }
-          setTimeout(skipCycleImpl, poll);
-        })();
-      });
-    }
-    skipCycle(videoSkipPollRate);
+          trace(video.currentTime);
+          if (debug) console.log(video);
+        } else {
+          trace("Video null");
+        }
+      }
+      setTimeout(skipCycle, videoSkipPollRate);
+    })();
   }
 
   function trace(msg) {
