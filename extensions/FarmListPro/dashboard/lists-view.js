@@ -995,16 +995,12 @@ function formatProfitWindow(label, p) {
 	return `<span class="profit-win-val ${cls}">${label}: ${sign}${p.toLocaleString()}</span>`;
 }
 
-function formatProfitWindowsValues(p3h, p24h, p3d) {
-	return `<div class="profit-windows" title="Profit by window — counts only resolved raids in each lookback">`
-		+ formatProfitWindow('3h',  p3h)
-		+ ' · ' + formatProfitWindow('24h', p24h)
-		+ ' · ' + formatProfitWindow('3d',  p3d)
-		+ `</div>`;
-}
-
 function formatProfitWindows(agg) {
-	return formatProfitWindowsValues(agg.profit3h, agg.profit24h, agg.profit3d);
+	return `<div class="profit-windows" title="Profit by window — counts only resolved raids in each lookback">`
+		+ formatProfitWindow('3h',  agg.profit3h)
+		+ ' · ' + formatProfitWindow('24h', agg.profit24h)
+		+ ' · ' + formatProfitWindow('3d',  agg.profit3d)
+		+ `</div>`;
 }
 
 // Render the animal composition for an oasis target. Data lives on target.animals

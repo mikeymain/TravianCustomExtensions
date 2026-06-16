@@ -58,7 +58,7 @@ async function refresh() {
 		// Oasis lists should be visible in the sidebar even before they have
 		// targets, so create them up front for every village/branch.
 		for (const v of Object.values(st.villages)) {
-			for (const branch of ['infantry', 'cavalry']) {
+			for (const branch of BRANCHES) {
 				ensureBranchList(st, { villageId: v.id, kind: 'oasis', branch });
 			}
 		}

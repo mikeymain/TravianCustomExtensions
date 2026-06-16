@@ -92,9 +92,9 @@ async function render() {
 			<td class="num">${p.targetCount}</td>
 			<td class="num">${p.reportCount}</td>
 			<td>
-				${p.host !== active ? `<button class="opts-btn act-activate" data-h="${escapeAttr(p.host)}">Activate</button>` : ''}
-				<button class="opts-btn act-rename" data-h="${escapeAttr(p.host)}">Rename</button>
-				<button class="opts-btn danger act-delete" data-h="${escapeAttr(p.host)}">Delete</button>
+				${p.host !== active ? `<button class="opts-btn act-activate" data-h="${escapeHtml(p.host)}">Activate</button>` : ''}
+				<button class="opts-btn act-rename" data-h="${escapeHtml(p.host)}">Rename</button>
+				<button class="opts-btn danger act-delete" data-h="${escapeHtml(p.host)}">Delete</button>
 			</td>
 		`;
 		tbody.appendChild(tr);
@@ -156,7 +156,6 @@ document.getElementById('btn-clear-all').addEventListener('click', async () => {
 function escapeHtml(s) {
 	return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
-function escapeAttr(s) { return escapeHtml(s); }
 
 document.getElementById('btn-save-bridges').addEventListener('click', saveBridgeSettings);
 document.getElementById('btn-test-oasiscalc').addEventListener('click', testBridge);

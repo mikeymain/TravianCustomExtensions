@@ -5,6 +5,7 @@ import { classify } from './lib/report-classifier.js';
 import { loadState, saveState, mutate, ensureBranchList, routeTargetIntoLists, makeTarget } from './lib/storage.js';
 import { estimateResourcesLostFromUnits } from './lib/troop-data.js';
 import { BRANCHES } from './lib/branch.js';
+import { distance } from './lib/distance.js';
 
 // Travian omits "Resources lost" in the combatStatistics block when the
 // attacker brings back nothing (defender data is hidden behind "?" cells).
@@ -89,22 +90,6 @@ function scheduleNextPoll() {
 }
 chrome.alarms.create('flp:reportPoll', { delayInMinutes: 0.5 });
 
-// Torus-wrapped delta and distance, shared by all background routing logic.
-// Travian maps wrap at the grid edges, so a naive `a - b` would treat (-200, 200)
-// as 400 fields apart when the real shortest path is 1.
-function torusDelta(a, b, mapSize) {
-	if (!Number.isFinite(mapSize) || mapSize <= 0) return a - b;
-	const span = 2 * mapSize + 1;
-	let d = a - b;
-	if (d > mapSize) d -= span;
-	if (d < -mapSize) d += span;
-	return d;
-}
-function distBetween(ax, ay, bx, by, mapSize) {
-	const dx = torusDelta(ax, bx, mapSize);
-	const dy = torusDelta(ay, by, mapSize);
-	return Math.sqrt(dx * dx + dy * dy);
-}
 
 // The moment we act on a BP expiry: the end of the minute the protection ends
 // in. Travian reports BP end at minute precision, so a village ending at 12:01
@@ -595,7 +580,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 									const mapSize = st.settings?.mapSize || 200;
 									let closest = null, bestDist = Infinity;
 									for (const v of Object.values(st.villages || {})) {
-										const d = distBetween(v.x, v.y, x, y, mapSize);
+										const d = distance(v, {x, y}, mapSize);
 										if (d < bestDist) { bestDist = d; closest = v; }
 									}
 									if (closest) {
@@ -803,7 +788,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 				const oases = await fetchOasesFromOasisCalc(extensionId, host);
 				const mapSize = st.settings.mapSize || 200;
-				const inRange = oases.filter(o => distBetween(village.x, village.y, o.x, o.y, mapSize) <= radius);
+				const inRange = oases.filter(o => distance(village, o, mapSize) <= radius);
 
 				let added = 0;
 				let alreadyListed = 0;
@@ -846,7 +831,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 					for (const l of oasisLists) {
 						l.targetIds.sort((a, b) => {
 							const ta = s.targets[a], tb = s.targets[b];
-							return distBetween(v.x, v.y, ta.x, ta.y, mapSize) - distBetween(v.x, v.y, tb.x, tb.y, mapSize);
+							return distance(v, ta, mapSize) - distance(v, tb, mapSize);
 						});
 					}
 				}, host);
