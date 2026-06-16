@@ -158,10 +158,7 @@ const randInt = (min, max) => Math.floor(rand(min, max + 1));
  * @param {string} context - Where the error occurred
  * @param {Error|string} error - The error
  */
-function logError(_context, _error) {
-	void _context;
-	void _error;
-}
+function logError() {}
 
 /**
  * Format seconds for display.

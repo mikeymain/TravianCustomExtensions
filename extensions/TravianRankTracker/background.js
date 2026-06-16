@@ -64,7 +64,6 @@ async function ensureAlarm() {
 		when: getNextHalfHour(),
 		periodInMinutes: ALARM_PERIOD_MINUTES,
 	});
-	void 0; // alarm created/restored
 }
 
 /* ─── Event Listeners ────────────────────────────────────────────────── */
@@ -104,10 +103,9 @@ api.alarms.onAlarm.addListener(async (alarm) => {
 async function performBackgroundFetch() {
 	const storageRes = await api.storage.local.get(["serverUrl", "serverUrls"]);
 
-	let serverList = storageRes.serverUrls || [];
-	if (serverList.length === 0 && storageRes.serverUrl) {
-		serverList = [storageRes.serverUrl];
-	}
+	const serverList = storageRes.serverUrls?.length
+		? storageRes.serverUrls
+		: storageRes.serverUrl ? [storageRes.serverUrl] : [];
 	if (serverList.length === 0) return;
 
 	for (const serverOrigin of serverList) {

@@ -735,7 +735,7 @@ function findNextButton() {
 	}
 
 	const allLinks = document.querySelectorAll("a, button");
-	for (let link of allLinks) {
+	for (const link of allLinks) {
 		const txt = link.innerText.trim();
 		if (txt === ">" || txt.toLowerCase() === "next" || txt === "»") {
 			if (isValidLink(link)) return link;
@@ -763,7 +763,7 @@ function isValidLink(link) {
 function getServerDomain() {
 	const path = window.location.pathname;
 	const parts = path.split("/");
-	for (let part of parts) {
+	for (const part of parts) {
 		if (part.includes("travian")) return part;
 	}
 
@@ -774,7 +774,7 @@ function getServerDomain() {
 		try {
 			const url = new URL(link.href);
 			return url.hostname;
-		} catch (e) {}
+		} catch {}
 	}
 
 	return null;

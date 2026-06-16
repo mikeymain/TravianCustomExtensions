@@ -98,10 +98,7 @@ const generateRunnerId = () =>
  * @param {string} context - Function/area where error occurred
  * @param {Error|string} error - The error object or message
  */
-function logError(_context, _error) {
-	void _context;
-	void _error;
-}
+function logError() {}
 
 /**
  * Format seconds into human-readable duration string.
@@ -306,7 +303,6 @@ async function initialize() {
 			}
 		}
 
-		void runners.size;
 	} catch (err) {
 		logError("initialize", err);
 	}
@@ -474,18 +470,16 @@ function handleStopAllOnTab(tabId, sendResponse) {
 	}
 
 	const tabRunners = getRunnersForTab(tabId);
-	let count = 0;
 
 	for (const { runnerId } of tabRunners) {
 		stopRunner(runnerId, true);
 		browser.alarms.clear(`runner-${runnerId}`);
 		browser.alarms.clear(`warning-${runnerId}`);
 		clearPersistedRunner(runnerId);
-		count++;
 	}
 
-	logToPopup(`⏹ Stopped ${count} runner(s) on tab.`);
-	sendResponse({ ok: true, count });
+	logToPopup(`⏹ Stopped ${tabRunners.length} runner(s) on tab.`);
+	sendResponse({ ok: true, count: tabRunners.length });
 }
 
 /**

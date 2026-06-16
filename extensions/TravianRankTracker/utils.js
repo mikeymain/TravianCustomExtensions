@@ -129,7 +129,6 @@ function extractReactData(html) {
 			const p = rr.production?.perDay;
 			if (p)
 				res.pointsProd = (p.r1 || 0) + (p.r2 || 0) + (p.r3 || 0) + (p.r4 || 0);
-			const sf = rr.production?.soFar;
 			if (rr.positive?.sum !== undefined) {
 				res.valProdSoFar = rr.positive.sum;
 			}
@@ -189,8 +188,7 @@ function extractReactData(html) {
 		}
 
 		return res;
-	} catch (e) {
-		void 0; // extractReactData failed
+	} catch {
 		return null;
 	}
 }
@@ -384,9 +382,7 @@ async function fetchTop10(serverOrigin) {
 				if (valKey) result[valKey] = d.val;
 			}
 		}
-	} catch (e) {
-		void 0; // fetchTop10 failed
-	}
+	} catch {}
 
 	return result;
 }
@@ -668,7 +664,6 @@ async function fetchAllEndpoints(serverOrigin, api, storageKey, options = {}) {
 
 		return { data: mergedData, status: "ok" };
 	} catch (e) {
-		void 0; // fetchAllEndpoints failed
 		await setStatus(false, e.message);
 		return { data: null, status: "fetch_error" };
 	}

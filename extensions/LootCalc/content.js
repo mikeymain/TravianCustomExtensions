@@ -75,7 +75,7 @@ let activeTroopData = TROOP_DATA_REBALANCED;
 const UNIT_CAP_MAP = new Map();
 function rebuildCapMap() {
 	UNIT_CAP_MAP.clear();
-	for (const tribe in activeTroopData) {
+	for (const tribe of Object.keys(activeTroopData)) {
 		activeTroopData[tribe].forEach((u) => UNIT_CAP_MAP.set(u.name, u.cap));
 	}
 }
@@ -201,11 +201,10 @@ async function loadSettings() {
 	log("Initialized on", serverID);
 }
 
-function init() {
-	loadSettings().then(() => {
-		scanReportPage();
-		initTippyObserver();
-	});
+async function init() {
+	await loadSettings();
+	scanReportPage();
+	initTippyObserver();
 }
 
 function scanReportPage() {
@@ -726,7 +725,6 @@ function calculate(resInput, unitContainer, resultContainer) {
 	table.appendChild(thead);
 
 	let totalCap = 0;
-	const fragment = document.createDocumentFragment();
 
 	checks.forEach((c) => {
 		const cap = parseInt(c.dataset.cap);
@@ -734,7 +732,7 @@ function calculate(resInput, unitContainer, resultContainer) {
 
 		const row = document.createElement("tr");
 		row.innerHTML = `<td>${c.value}</td><td class="tlw-result-count">${Math.ceil(amount / cap)}</td>`;
-		fragment.appendChild(row);
+		table.appendChild(row);
 	});
 
 	if (checks.length > 1) {
@@ -745,26 +743,15 @@ function calculate(resInput, unitContainer, resultContainer) {
 			<td><strong>Mixed (1:1)</strong></td>
 			<td class="tlw-mixed-count">${mixedEach} ea <span class="tlw-mixed-total">(${mixedEach * checks.length})</span></td>
 		`;
-		fragment.appendChild(mixedRow);
+		table.appendChild(mixedRow);
 	}
 
-	table.appendChild(fragment);
 	resultContainer.appendChild(table);
 }
 
 // ==========================================
 // 13. OVERLAY — EVENT WIRING
 // ==========================================
-
-function buildSettingsObject(enabled, debugOn, unitName, offX, offY) {
-	return {
-		[StorageKeys.autoEnabled()]: enabled,
-		[StorageKeys.debug()]: debugOn,
-		[StorageKeys.autoUnit()]: unitName,
-		[StorageKeys.offsetX()]: offX,
-		[StorageKeys.offsetY()]: offY,
-	};
-}
 
 function wireOverlayEvents(els) {
 	const {
@@ -816,13 +803,13 @@ function wireOverlayEvents(els) {
 		const newOffsetX = parseInt(offXInput.value, 10) || 0;
 		const newOffsetY = parseInt(offYInput.value, 10) || 0;
 
-		const saveObj = buildSettingsObject(
-			enabled,
-			debugOn,
-			unitName,
-			newOffsetX,
-			newOffsetY,
-		);
+		const saveObj = {
+			[StorageKeys.autoEnabled()]: enabled,
+			[StorageKeys.debug()]: debugOn,
+			[StorageKeys.autoUnit()]: unitName,
+			[StorageKeys.offsetX()]: newOffsetX,
+			[StorageKeys.offsetY()]: newOffsetY,
+		};
 		if (shouldDebounce) {
 			debouncedSave(() => browser.storage.local.set(saveObj));
 		} else {
@@ -860,6 +847,8 @@ function wireOverlayEvents(els) {
 	autoChk.onchange = () => applySettings(false);
 	debugChk.onchange = () => applySettings(false);
 	autoUnitSelect.onchange = () => applySettings(false);
+
+	return doCalc;
 }
 
 // ==========================================
@@ -911,11 +900,7 @@ function createOverlay(selectionText) {
 		doneBtn: settingsView.querySelector(".tlw-btn-save"),
 	};
 
-	wireOverlayEvents(els);
-
-	// Initial render
-	const doCalc = () =>
-		calculate(els.resInput, els.unitContainer, els.resultContainer);
+	const doCalc = wireOverlayEvents(els);
 	renderUnits(els.unitContainer, currentTribe, doCalc);
 }
 

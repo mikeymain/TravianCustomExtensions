@@ -30,7 +30,7 @@ browser.action.onClicked.addListener((tab) => {
 			type: "OPEN_CALCULATOR",
 			selection: "0",
 		})
-		.catch((err) => {
+		.catch(() => {
 			// Fallback: If content script isn't loaded (e.g. on a new tab page), ignore
 			console.log("Loot Wizard: Cannot open on this page.");
 		});

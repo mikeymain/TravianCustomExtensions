@@ -61,7 +61,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 	if (storageRes.velocityMode !== undefined) {
 		isVelocityMode = storageRes.velocityMode;
 		updateVelocityButtonUI();
-		updateVelocityButtonUI();
 	}
 
 	// ── Detect active Travian tab ──
@@ -878,9 +877,7 @@ function initBackupRestore() {
 				document.body.removeChild(a);
 				URL.revokeObjectURL(url);
 			}
-		} catch (e) {
-			void e;
-		}
+		} catch {}
 	});
 
 	document
@@ -920,9 +917,8 @@ function initBackupRestore() {
 				await api.storage.local.set(data);
 				setUpdateStatus("✅ Data Restored!");
 				setTimeout(() => (window.location.href = "popup.html"), 800);
-			} catch (err) {
+			} catch {
 				setUpdateStatus("Error: Invalid File");
-				void err;
 			} finally {
 				e.target.value = "";
 			}

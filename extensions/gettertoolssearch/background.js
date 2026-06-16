@@ -33,12 +33,12 @@ function saveState() {
 	browser.storage.local
 		.set({
 			queueState: {
-				tabQueue: tabQueue,
-				totalVillages: totalVillages,
-				processedCount: processedCount,
-				getterTabId: getterTabId,
+				tabQueue,
+				totalVillages,
+				processedCount,
+				getterTabId,
 				concurrency: concurrencyLimit,
-				openInBackground: openInBackground,
+				openInBackground,
 			},
 		})
 		.catch(() => {});
@@ -61,7 +61,7 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 			concurrencyLimit = msg.concurrency || 1;
 			openInBackground = !!msg.openInBackground;
 
-			if (sender.tab && sender.tab.id) {
+			if (sender.tab?.id) {
 				getterTabId = sender.tab.id;
 			}
 
@@ -112,13 +112,13 @@ function streamQueue() {
 function spawnNextTab() {
 	if (tabQueue.length === 0) return;
 
-	let url = tabQueue.shift();
+	const url = tabQueue.shift();
 	processedCount++;
 
-	let placeholderId = "pending_" + Date.now() + "_" + Math.random();
+	const placeholderId = "pending_" + Date.now() + "_" + Math.random();
 	activeTabs.add(placeholderId);
 
-	let capturedRunId = currentRunId;
+	const capturedRunId = currentRunId;
 
 	saveState();
 
@@ -145,8 +145,7 @@ function spawnNextTab() {
 				streamQueue();
 			}
 		})
-		.catch((e) => {
-			void e;
+		.catch(() => {
 			if (currentRunId === capturedRunId) {
 				activeTabs.delete(placeholderId);
 				streamQueue();
