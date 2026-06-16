@@ -49,7 +49,7 @@ const CropBridge = (function () {
   function requestTileCheck(x, y) {
     document.dispatchEvent(
       new CustomEvent(_ch + "_checkTile", {
-        detail: JSON.stringify({ x: x, y: y }),
+        detail: JSON.stringify({ x, y }),
       }),
     );
   }
@@ -78,12 +78,5 @@ const CropBridge = (function () {
     document.dispatchEvent(new CustomEvent(_ch + "_seenBlocksClear"));
   }
 
-  return {
-    init: init,
-    requestScan: requestScan,
-    requestTileCheck: requestTileCheck,
-    cancelTileChecks: cancelTileChecks,
-    seedSeenBlocks: seedSeenBlocks,
-    clearSeenBlocks: clearSeenBlocks,
-  };
+  return { init, requestScan, requestTileCheck, cancelTileChecks, seedSeenBlocks, clearSeenBlocks };
 })();

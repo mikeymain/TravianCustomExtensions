@@ -29,8 +29,7 @@ const CropScanner = (function () {
    */
   function addCroppers(items) {
     let changed = 0;
-    for (let i = 0; i < items.length; i++) {
-      const c = items[i];
+    for (const c of items) {
       const key = _coordKey(c.x, c.y);
       if (_seenCroppers.has(key)) {
         const existing = _cropperByKey[key];
@@ -68,8 +67,7 @@ const CropScanner = (function () {
    */
   function addOases(items) {
     let added = 0;
-    for (let i = 0; i < items.length; i++) {
-      const o = items[i];
+    for (const o of items) {
       const key = _coordKey(o.x, o.y);
       if (_seenOases.has(key)) continue;
       _seenOases.add(key);
@@ -87,8 +85,7 @@ const CropScanner = (function () {
   function _calcBonus(cx, cy) {
     const nearby = [];
     const mapSize = 401;
-    for (let i = 0; i < _oases.length; i++) {
-      const o = _oases[i];
+    for (const o of _oases) {
       let dx = Math.abs(o.x - cx);
       let dy = Math.abs(o.y - cy);
       // Account for map wrapping at ±200
@@ -108,8 +105,8 @@ const CropScanner = (function () {
    * Recalculate crop bonuses for all croppers.
    */
   function recalcBonuses() {
-    for (let i = 0; i < _croppers.length; i++) {
-      _croppers[i].bonus = _calcBonus(_croppers[i].x, _croppers[i].y);
+    for (const c of _croppers) {
+      c.bonus = _calcBonus(c.x, c.y);
     }
   }
 
@@ -157,13 +154,8 @@ const CropScanner = (function () {
   function recalcDistances() {
     const origin = getActiveVillageCoords();
     if (!origin) return;
-    for (let i = 0; i < _croppers.length; i++) {
-      _croppers[i].dist = distance(
-        origin.x,
-        origin.y,
-        _croppers[i].x,
-        _croppers[i].y,
-      );
+    for (const c of _croppers) {
+      c.dist = distance(origin.x, origin.y, c.x, c.y);
     }
   }
 
