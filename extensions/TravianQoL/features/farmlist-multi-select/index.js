@@ -139,7 +139,7 @@
 			// Range gets set to the *opposite* of the anchor's current state so
 			// shift-click on an already-checked anchor unchecks the range, which
 			// matches the mental model of "extend the selection from there".
-			const value = !anchor.checked ? true : false;
+			const value = !anchor.checked;
 			for (let i = lo; i <= hi; i++) setChecked(boxes[i], value);
 		} else {
 			// Ctrl/Cmd-click, or shift-click without a valid anchor — toggle this row.

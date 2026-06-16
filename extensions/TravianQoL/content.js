@@ -21,7 +21,7 @@
 				}
 			} else if (!want && isLive) {
 				try {
-					feature.destroy && feature.destroy();
+					feature.destroy?.();
 				} catch (err) {
 					console.error(`[TravianQoL] ${feature.id} destroy failed`, err);
 				}
