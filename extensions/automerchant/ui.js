@@ -62,7 +62,6 @@ NPC.UIManager = {
     // Build troop list for active faction
     this._renderTroopBody();
 
-    this.refresh();
     this._autoSelectTroopFromContext();
   },
 
@@ -218,7 +217,6 @@ NPC.UIManager = {
     for (let i = 0; i < troops.length; i++) {
       const cost = troops[i].cost;
       if (cost.every((c, idx) => c === values[idx])) {
-        this._switchTab("troops");
         this._selectTroop(i);
         return;
       }
@@ -242,14 +240,6 @@ NPC.UIManager = {
         () => this._autoSelectTroopFromContext(attempt + 1),
         NPC._rand(120, 200),
       );
-  },
-
-  // Legacy multi-tab switcher. With the Needs tab removed there is only one
-  // panel, so this is now a thin compatibility shim — kept so older callers
-  // (and any future re-introduction of tabs) don't break. Only "troops"
-  // does anything meaningful; everything else is a no-op.
-  _switchTab(tabName) {
-    if (tabName === "troops") this._refreshTroopInfo();
   },
 
   _selectTroop(troopIdx) {
@@ -311,8 +301,6 @@ NPC.UIManager = {
     canBuildEl.style.display = "";
 
     const npcData = NPC.ResourceParser.parseNPCDialog();
-    const desired = NPC.TroopCalculator.getNPCDesiredResources();
-    const hasDesired = desired.some((d) => d > 0);
     const totalPool = npcData.total;
 
     const totalCostPerUnit = troop.cost.reduce((a, b) => a + b, 0);

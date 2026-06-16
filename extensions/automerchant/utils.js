@@ -31,10 +31,6 @@ NPC.log = {
 /** Returns a random integer in [min, max] inclusive. */
 NPC._rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
-/** Returns a jittered version of ms — varies ±30% by default. */
-NPC._jitter = (ms, lo = 0.7, hi = 1.3) =>
-	Math.round(ms * (lo + Math.random() * (hi - lo)));
-
 NPC.Utils = {
 	parseNumber: (str) => {
 		if (!str) return 0;
