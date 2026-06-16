@@ -2,11 +2,7 @@
  * analyzer.js — Tile processing and result rendering
  */
 
-function getSourceMap(_scanMode) {
-  return resultsMap;
-}
-
-function analyzeTiles(tiles, cX, cY, radius) {
+function analyzeTiles(tiles) {
   let dbUpdated = false;
   // Update mode: only refresh animal data for oases already in the DB.
   // Discovery mode: add every newly-seen oasis to the DB.
@@ -25,10 +21,6 @@ function analyzeTiles(tiles, cX, cY, radius) {
             ? TROOP_DATA_REBALANCED
             : TROOP_DATA_ORIGINAL;
         updateServerTypeBadge();
-        debug(
-          "DETECT",
-          `Server type detected from scan: ${detectedServerType}`,
-        );
         break;
       }
     }
@@ -52,16 +44,7 @@ function analyzeTiles(tiles, cX, cY, radius) {
     // Mark this tile's viewport block as covered (passive + gap-fill)
     _markCovered(normX, normY);
 
-    const isNew = !scannedKeys.has(key);
-    if (isNew) scannedKeys.add(key);
-
-    if (isNew && cX !== undefined && cX !== null) {
-      const dx = torusDelta(normX, cX);
-      const dy = torusDelta(normY, cY);
-      if (dx * dx + dy * dy <= radius * radius) {
-        stats.validScanned++;
-      }
-    }
+    if (!scannedKeys.has(key)) scannedKeys.add(key);
 
     const text = tile.text || tile.t || "";
     const title = tile.title || "";
@@ -204,10 +187,6 @@ const _serverSpeed = (() => {
   return rawSpeed;
 })();
 
-function detectServerSpeed() {
-  return _serverSpeed;
-}
-
 function calculateTroopMetrics(
   oasis,
   troopUnits,
@@ -217,7 +196,7 @@ function calculateTroopMetrics(
   hero,
   riskLevel,
 ) {
-  const serverSpeed = detectServerSpeed();
+  const serverSpeed = _serverSpeed;
 
   const dx = torusDelta(oasis.x, cx);
   const dy = torusDelta(oasis.y, cy);

@@ -129,10 +129,6 @@ function applyServerTroopData() {
   detectedServerType = domType;
   TROOP_DATA =
     domType === "3-tribe" ? TROOP_DATA_ORIGINAL : TROOP_DATA_REBALANCED;
-  debug(
-    "DETECT",
-    `Server type (DOM): ${domType || "unknown — defaulting to rebalanced"}`,
-  );
   updateServerTypeBadge();
 
   // Async refinement from /statistics/general tribe distribution table
@@ -141,15 +137,12 @@ function applyServerTroopData() {
     detectedServerType = statsType;
     TROOP_DATA =
       statsType === "3-tribe" ? TROOP_DATA_ORIGINAL : TROOP_DATA_REBALANCED;
-    debug("DETECT", `Server type (stats): ${statsType}`);
     updateServerTypeBadge();
     renderResults();
   });
 
   return domType;
 }
-
-function debug() {}
 
 // Parse "_vpcoords" value into numeric {cx, cy} (defaults to 0|0).
 function getCoords() {

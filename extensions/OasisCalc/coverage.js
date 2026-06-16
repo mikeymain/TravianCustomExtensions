@@ -36,12 +36,6 @@ function _loadCoverage() {
   browser.storage.local.get(COVERAGE_KEY).then((data) => {
     if (data && data[COVERAGE_KEY]) {
       _covGrid = new Map(data[COVERAGE_KEY]);
-      debug("COV", `Loaded ${_covGrid.size} covered blocks.`);
     }
   });
-}
-
-function _clearCoverage() {
-  _covGrid.clear();
-  _saveCoverage();
 }

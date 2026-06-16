@@ -51,7 +51,6 @@ function loadDatabase() {
       // knownOases before this resolves; replacing would wipe them.
       for (const k of data[STORAGE_KEY]) knownOases.add(k);
       updateDBCount();
-      debug("DB", `Loaded ${data[STORAGE_KEY].length} stored + ${before} live → ${knownOases.size} oases.`);
     }
     _dbLoaded = true;
   });
@@ -207,10 +206,7 @@ async function fetchVillageTroops(did) {
 async function fetchAndStoreTroops() {
   try {
     const village = getActiveVillage();
-    if (!village) {
-      debug("UI", "Active village not found, skipping troop fetch");
-      return;
-    }
+    if (!village) return;
 
     const troops = await fetchVillageTroops(village.did);
 
@@ -223,9 +219,7 @@ async function fetchAndStoreTroops() {
     browser.storage.local.set(obj);
 
     prefillTroopsFromStorage(village.name);
-  } catch (e) {
-    debug("UI", "Failed to fetch troops: " + e.message);
-  }
+  } catch (_) {}
 }
 
 // Persisted text/number inputs and selects. _vpcoords is saved but not

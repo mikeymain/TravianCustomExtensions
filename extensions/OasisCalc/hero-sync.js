@@ -33,7 +33,6 @@ async function syncHeroStats(force) {
     });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
-    debug("HERO", "API response keys: " + Object.keys(data).join(", "));
     const hero = data.hero;
     if (!hero) throw new Error("No hero data in API response");
 

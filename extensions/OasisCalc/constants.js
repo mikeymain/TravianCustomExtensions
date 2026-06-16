@@ -42,14 +42,6 @@ const ANIMAL_STATS = {
 	40: { name: "Elephant", def: 520, xp: 5, res: 800 },
 };
 
-const _costCache = new Map();
-const TROOP_UNIT_COST = (arr) => {
-	if (_costCache.has(arr)) return _costCache.get(arr);
-	const total = arr.reduce((a, b) => a + b, 0);
-	_costCache.set(arr, total);
-	return total;
-};
-
 // Original stats for 3-tribe servers (Romans, Teutons, Gauls only)
 const TROOP_DATA_ORIGINAL = {
 	1: {
@@ -419,7 +411,3 @@ let knownOases = new Set();
 let scannedKeys = new Set();
 let sessionScannedOases = new Set();
 let skippedOases = [];
-
-let stats = {
-	validScanned: 0,
-};

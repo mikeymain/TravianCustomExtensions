@@ -61,9 +61,7 @@ function getVillages() {
         }
       }
     });
-  } catch (e) {
-    debug("UI", "Error fetching villages: " + e.message);
-  }
+  } catch (_) {}
   return villages;
 }
 
