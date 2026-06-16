@@ -62,10 +62,7 @@
 			const bD = Number.isFinite(b.distance) ? b.distance : Infinity;
 			return aD - bD;
 		});
-		let identical = true;
-		for (let i = 0; i < sorted.length; i++) {
-			if (sorted[i].row !== rowData[i].row) { identical = false; break; }
-		}
+		const identical = sorted.every((s, i) => s.row === rowData[i].row);
 		if (identical) return;
 		for (const { row } of sorted) tbody.appendChild(row);
 		// The "Add target" row and any other non-.slot trailing row belong
