@@ -227,12 +227,12 @@ const CropScanner = (function () {
     let c9 = 0,
       c15 = 0,
       free = 0;
-    for (let i = 0; i < _croppers.length; i++) {
-      if (_croppers[i].type === "9c") c9++;
+    for (const c of _croppers) {
+      if (c.type === "9c") c9++;
       else c15++;
-      if (!_croppers[i].occupied) free++;
+      if (!c.occupied) free++;
     }
-    return { "9c": c9, "15c": c15, free: free };
+    return { "9c": c9, "15c": c15, free };
   }
 
   function clear() {
@@ -240,7 +240,7 @@ const CropScanner = (function () {
     _seenOases.clear();
     _croppers.length = 0;
     _oases.length = 0;
-    for (const k in _cropperByKey) delete _cropperByKey[k];
+    for (const k of Object.keys(_cropperByKey)) delete _cropperByKey[k];
   }
 
   return {
