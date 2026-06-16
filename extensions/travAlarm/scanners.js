@@ -273,8 +273,7 @@ function scanNPCBuild(activeVillage) {
       span.style.cssText = NPC_MSG_STYLE;
       span.innerText = `${msg}`;
       let inserted = false;
-      for (let i = 0; i < infoNode.childNodes.length; i++) {
-        const node = infoNode.childNodes[i];
+      for (const node of infoNode.childNodes) {
         if (
           node.nodeType === 3 &&
           node.textContent.includes("Enough resources")
