@@ -137,7 +137,7 @@ NPC.HeroPuller = {
 	_clear() {
 		try {
 			localStorage.removeItem(NPC.STORAGE_KEYS.AUTO_PULL);
-		} catch (e) {}
+		} catch {}
 	},
 
 	init() {
@@ -150,7 +150,7 @@ NPC.HeroPuller = {
 		data.status = "running";
 		try {
 			localStorage.setItem(NPC.STORAGE_KEYS.AUTO_PULL, JSON.stringify(data));
-		} catch (e) {}
+		} catch {}
 
 		this._execute(data);
 	},

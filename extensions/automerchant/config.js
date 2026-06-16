@@ -263,7 +263,7 @@ NPC._loadCachedTribeIds = function () {
 		if (data && data.host === location.host && Array.isArray(data.ids)) {
 			return data.ids;
 		}
-	} catch (e) {}
+	} catch {}
 	return null;
 };
 
@@ -273,7 +273,7 @@ NPC._saveCachedTribeIds = function (ids) {
 			NPC._VALID_TRIBES_CACHE_KEY,
 			JSON.stringify({ host: location.host, ids }),
 		);
-	} catch (e) {}
+	} catch {}
 };
 
 /**

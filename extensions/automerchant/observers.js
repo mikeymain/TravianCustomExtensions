@@ -109,7 +109,7 @@ NPC.PullDialogObserver = {
         if (v.x != null) x = String(v.x);
         if (v.y != null) y = String(v.y);
       }
-    } catch (e) {}
+    } catch {}
 
     return did || name ? { did, name, x, y } : null;
   },
@@ -169,7 +169,7 @@ NPC.HeroPageObserver = {
           left: Math.max(-240, Math.min(window.innerWidth - 20, p.left | 0)),
         };
       }
-    } catch (e) {}
+    } catch {}
 
     const POS_STYLE = savedPos
       ? `top:${savedPos.top}px;left:${savedPos.left}px;`
@@ -361,7 +361,7 @@ NPC.HeroPageObserver = {
             left: parseInt(indicator.style.left, 10) || 0,
           }),
         );
-      } catch (e) {}
+      } catch {}
     };
 
     document.addEventListener("mousemove", onMove);
