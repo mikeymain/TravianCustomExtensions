@@ -1,18 +1,3 @@
-// ════════════════════════════════════════════════════════════════
-// Travian Night Mode v3.0 — Production-Ready Dark Theme
-// ════════════════════════════════════════════════════════════════
-//
-// Architecture:
-// - CSS organized by specificity (low → high)
-// - Theme variables centralized
-// - Extension overrides clearly separated
-// - Utility functions for common operations
-//
-// Maintenance:
-// - To add new rules: find appropriate section by target element
-// - To modify colors: edit CSS variables in theme config
-// - To debug: check browser DevTools → Elements → Styles
-
 "use strict";
 
 // ════════════════════════════════════════════════════════════════
@@ -2312,22 +2297,14 @@ let themeObserver = null;
 // UTILITY FUNCTIONS
 // ════════════════════════════════════════════════════════════════
 
-/**
- * Injects or updates the night mode stylesheet
- * @param {string} cssText - CSS content to inject
- */
 function injectCSS(cssText) {
-	const existingStyle = document.getElementById(NIGHT_MODE_CONFIG.styleId);
-
-	if (existingStyle) {
-		existingStyle.textContent = cssText;
-		return;
+	let style = document.getElementById(NIGHT_MODE_CONFIG.styleId);
+	if (!style) {
+		style = document.createElement("style");
+		style.id = NIGHT_MODE_CONFIG.styleId;
+		(document.head || document.documentElement).appendChild(style);
 	}
-
-	const style = document.createElement("style");
-	style.id = NIGHT_MODE_CONFIG.styleId;
 	style.textContent = cssText;
-	(document.head || document.documentElement).appendChild(style);
 }
 
 /**
@@ -2409,7 +2386,7 @@ async function initializeNightMode() {
 		});
 		const isEnabled = result[NIGHT_MODE_CONFIG.storageKey];
 		setNightMode(isEnabled);
-	} catch (error) {
+	} catch {
 		// If storage fails, apply default
 		setNightMode(NIGHT_MODE_CONFIG.defaultEnabled);
 	}

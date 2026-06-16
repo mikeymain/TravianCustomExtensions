@@ -539,13 +539,6 @@ const CropUI = (function () {
   }
 
   function _drawCropDots(ctx, GRID, CELL) {
-    var canvas = document.getElementById("_cfminimap");
-    if (!canvas) return;
-    if (!ctx) {
-      ctx = canvas.getContext("2d");
-      GRID = 41;
-      CELL = 200 / GRID;
-    }
     var croppers = CropScanner.getCroppers({ minBonus: _minBonus });
     for (var i = 0; i < croppers.length; i++) {
       var c = croppers[i];

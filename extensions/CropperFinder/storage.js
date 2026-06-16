@@ -1,106 +1,57 @@
-/**
- * storage.js — Persist cropper data per server using chrome.storage.local.
- */
 const CropStorage = (function () {
   const browser = globalThis.browser ?? chrome;
-  const _prefix = "cf_";
 
-  function _key() {
-    return _prefix + location.hostname;
+  function _key(sub) {
+    return "cf_" + (sub ? sub + "_" : "") + location.hostname;
   }
 
-  /**
-   * Save cropper and oasis data to storage.
-   * @param {Array} croppers
-   * @param {Array} [oases]
-   */
-  function save(croppers, oases) {
-    const data = {};
-    data[_key()] = {
-      croppers: croppers,
-      oases: oases || [],
-      timestamp: Date.now(),
-    };
-    browser.storage.local.set(data);
-  }
-
-  /**
-   * Load cropper list from storage.
-   * @returns {Promise<{croppers: Array, timestamp: number}|null>}
-   */
-  function load() {
-    const k = _key();
+  function _load(k) {
     return browser.storage.local.get(k).then(function (result) {
-      if (result && result[k]) return result[k];
-      return null;
+      return (result && result[k]) || null;
     });
   }
 
-  /**
-   * Clear stored croppers for current server.
-   */
+  function save(croppers, oases) {
+    browser.storage.local.set({
+      [_key()]: { croppers, oases: oases || [], timestamp: Date.now() },
+    });
+  }
+
+  function load() {
+    return _load(_key());
+  }
+
   function clear() {
     browser.storage.local.remove(_key());
   }
 
-  function _settingsKey() {
-    return _prefix + "settings_" + location.hostname;
-  }
-
-  /**
-   * Save UI settings (filter, sort, freeOnly, greyZone, minBonus).
-   */
   function saveSettings(settings) {
-    const data = {};
-    data[_settingsKey()] = settings;
-    browser.storage.local.set(data);
+    browser.storage.local.set({ [_key("settings")]: settings });
   }
 
-  /**
-   * Load UI settings.
-   * @returns {Promise<{filter: string, sortBy: string, freeOnly: boolean, greyZone: string}|null>}
-   */
   function loadSettings() {
-    const k = _settingsKey();
-    return browser.storage.local.get(k).then(function (result) {
-      if (result && result[k]) return result[k];
-      return null;
-    });
+    return _load(_key("settings"));
   }
 
-  function _seenKey() {
-    return _prefix + "seen_" + location.hostname;
-  }
-
-  /**
-   * Save seen block coordinates [[bx,by], ...] to storage.
-   * @param {Array} blocks
-   */
   function saveSeenBlocks(blocks) {
-    const data = {};
-    data[_seenKey()] = blocks;
-    browser.storage.local.set(data);
+    browser.storage.local.set({ [_key("seen")]: blocks });
   }
 
-  /**
-   * Load seen blocks from storage.
-   * @returns {Promise<Array|null>}
-   */
   function loadSeenBlocks() {
-    const k = _seenKey();
+    const k = _key("seen");
     return browser.storage.local.get(k).then(function (result) {
-      if (result && result[k] && result[k].length > 0) return result[k];
-      return null;
+      const val = result && result[k];
+      return val && val.length > 0 ? val : null;
     });
   }
 
   return {
-    save: save,
-    load: load,
-    clear: clear,
-    saveSettings: saveSettings,
-    loadSettings: loadSettings,
-    saveSeenBlocks: saveSeenBlocks,
-    loadSeenBlocks: loadSeenBlocks,
+    save,
+    load,
+    clear,
+    saveSettings,
+    loadSettings,
+    saveSeenBlocks,
+    loadSeenBlocks,
   };
 })();

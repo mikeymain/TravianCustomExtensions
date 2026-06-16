@@ -3,11 +3,6 @@
  * Runs in isolated world.
  */
 const CropScanner = (function () {
-  const FIELD_TYPES = {
-    "9c": "3-3-3-9",
-    "15c": "1-1-1-15",
-  };
-
   // Max oases a village can annex in Travian
   const MAX_OASES = 3;
   // Oasis influence range: within 3 tiles in each axis (7x7 grid)
@@ -103,15 +98,10 @@ const CropScanner = (function () {
         nearby.push(o.bonus);
       }
     }
-    // Sort descending and take top 3
-    nearby.sort(function (a, b) {
-      return b - a;
-    });
-    let total = 0;
-    for (let i = 0; i < Math.min(nearby.length, MAX_OASES); i++) {
-      total += nearby[i];
-    }
-    return total;
+    return nearby
+      .sort((a, b) => b - a)
+      .slice(0, MAX_OASES)
+      .reduce((sum, v) => sum + v, 0);
   }
 
   /**
@@ -183,12 +173,7 @@ const CropScanner = (function () {
    * @returns {Array}
    */
   function getCroppers(opts) {
-    opts = opts || {};
-    const filter = opts.filter || "all";
-    const freeOnly = opts.freeOnly || false;
-    const sortBy = opts.sortBy || "dist";
-    const greyZone = opts.greyZone || "all";
-    const minBonus = opts.minBonus || 0;
+    const { filter = "all", freeOnly = false, sortBy = "dist", greyZone = "all", minBonus = 0 } = opts || {};
 
     let results = _croppers.slice();
 
@@ -246,10 +231,6 @@ const CropScanner = (function () {
     return _oases.slice();
   }
 
-  function getOasisCount() {
-    return _oases.length;
-  }
-
   function getCountByType() {
     let c9 = 0,
       c15 = 0,
@@ -271,18 +252,16 @@ const CropScanner = (function () {
   }
 
   return {
-    FIELD_TYPES: FIELD_TYPES,
-    addCroppers: addCroppers,
-    addOases: addOases,
-    getOases: getOases,
-    recalcBonuses: recalcBonuses,
-    getActiveVillageCoords: getActiveVillageCoords,
-    distance: distance,
-    recalcDistances: recalcDistances,
-    getCroppers: getCroppers,
-    getTotalCount: getTotalCount,
-    getOasisCount: getOasisCount,
-    getCountByType: getCountByType,
-    clear: clear,
+    addCroppers,
+    addOases,
+    getOases,
+    recalcBonuses,
+    getActiveVillageCoords,
+    distance,
+    recalcDistances,
+    getCroppers,
+    getTotalCount,
+    getCountByType,
+    clear,
   };
 })();
