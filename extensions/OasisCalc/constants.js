@@ -275,12 +275,12 @@ const TROOP_DATA_REBALANCED = {
 		name: "Egyptians",
 		units: [
 			{
-				id: "u52",
-				name: "Ash Warden",
-				atk: 30,
-				spd: 6,
-				carry: 50,
-				cost: [115, 100, 145, 60],
+				id: "u51",
+				name: "Slave Militia",
+				atk: 10,
+				spd: 7,
+				carry: 15,
+				cost: [45, 60, 30, 15],
 			},
 			{
 				id: "u53",

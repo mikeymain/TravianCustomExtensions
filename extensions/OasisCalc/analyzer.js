@@ -306,6 +306,14 @@ function getScoreClass(score) {
   return "_vpscore-low";
 }
 
+function getSourceMap(_scanMode) {
+  return resultsMap;
+}
+
+function TROOP_UNIT_COST(cost) {
+  return cost.reduce((s, v) => s + v, 0);
+}
+
 function renderResults() {
   const activeTab =
     document.querySelector("._vptab.active")?.dataset.tab || "hero";
