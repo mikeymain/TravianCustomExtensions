@@ -7,6 +7,7 @@
 const _audioCache = new Map(); // filename → Audio instance
 let _playState = "idle"; // "idle" | "playing" | "cooldown"
 let _playingSafetyTimer = null;
+let _cooldownUntil = 0; // timestamp the current cooldown gap is meant to end
 let _volume = 0.8; // 0.0–1.0, default 80%
 
 function _getAudio(file, cooldownMs) {
@@ -18,6 +19,7 @@ function _getAudio(file, cooldownMs) {
       clearTimeout(_playingSafetyTimer);
       if (_playState !== "playing") return;
       _playState = "cooldown";
+      _cooldownUntil = Date.now() + cooldownMs;
       setTimeout(() => {
         _playState = "idle";
         chrome.runtime.sendMessage({ type: "SOUND_RECHECK" }).catch(() => {});
@@ -29,13 +31,25 @@ function _getAudio(file, cooldownMs) {
 }
 
 function _playSound(type) {
-  if (_playState !== "idle") return;
-  _playState = "playing";
-
   const isAttack = type === "attack";
   const audio = isAttack
     ? _getAudio("attack.mp3", 1000)
     : _getAudio("alarm.mp3", 3000);
+
+  // The audio element is the real source of truth — `_playState` is only an
+  // in-memory shadow whose idle reset depends on offscreen-document timers
+  // (the cooldown setTimeout below, the 15s safety timer). Chrome can throttle
+  // those timers while the hidden document is suspended during a no-audio gap,
+  // wedging `_playState` at "playing"/"cooldown" forever. Gating solely on it
+  // would then drop every PLAY_SOUND — including the background's 60s
+  // chrome.alarms safety-net tick — so the alarm stays silent until the user
+  // interacts. Re-trigger unless this sound is genuinely mid-playback or still
+  // inside its intended cooldown gap; that lets the safety-net tick recover.
+  const now = Date.now();
+  if (_playState === "playing" && !audio.paused) return;
+  if (_playState === "cooldown" && now < _cooldownUntil) return;
+
+  _playState = "playing";
 
   if (isAttack) {
     const norm = _audioCache.get("alarm.mp3");
