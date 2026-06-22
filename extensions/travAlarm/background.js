@@ -655,12 +655,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             if (buildingTagMatch) {
               const villagePart = buildingTagMatch[1];
               const serverTagPart = buildingTagMatch[2];
+              // Strip the `#N` disambiguator the scanner appends to buildings
+              // queued at the same time, leaving the base
+              // "<name> lvl <n> (village) [tag]" identity. Alarms that share
+              // this identity are distinct completions of the same upgrade on
+              // different fields (e.g. leveling crops one-by-one) — keep them
+              // until the user clears them, instead of letting a new same-named
+              // build evict the earlier one.
+              const baseId = (n) => n.replace(/ #\d+$/, "");
+              const newBaseId = baseId(newB.name);
               for (let i = alarms.length - 1; i >= 0; i--) {
                 const a = alarms[i];
                 if (
                   a.customType == null &&
                   !a.name.includes("⚔️") &&
                   !a.isPinned &&
+                  baseId(a.name) !== newBaseId &&
                   a.name.includes(`(${villagePart})`) &&
                   a.name.includes(serverTagPart) &&
                   (a.scheduledTime <= now || a.silenced === true)
