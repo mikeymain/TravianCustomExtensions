@@ -505,6 +505,16 @@
   letter-spacing: 0.2px;
 }
 
+.tw-village-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
 .tw-alarm-timer {
   display: flex;
   flex-direction: column;

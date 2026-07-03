@@ -218,6 +218,20 @@ function getStructuredName(rawName, isRecurring) {
   };
 }
 
+/**
+ * Deterministically maps a village name to a hue (0-359) so each village
+ * keeps the same dot color across cards, headers and sessions.
+ * @param {string} name - Village name
+ * @returns {number}
+ */
+function villageHue(name) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) {
+    h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  }
+  return h % 360;
+}
+
 function getResourceValue(wrapper, typePrefix) {
   const icon = wrapper.querySelector(`.${typePrefix}, .${typePrefix}Big`);
   if (!icon) return 0;

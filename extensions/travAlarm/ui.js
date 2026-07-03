@@ -506,8 +506,10 @@ function rebuildUI() {
     const villageSpan = section.querySelector(".tw-section-next-village");
     if (villageSpan) {
       const structured = getStructuredName(soonestAlarm.name, false);
-      villageSpan.textContent =
-        type === "daily" ? "" : structured.village || "";
+      setVillageLabel(
+        villageSpan,
+        type === "daily" ? "" : structured.village || "",
+      );
     }
 
     // Done badge: show count of done alarms in collapsed header
@@ -765,6 +767,21 @@ function hideTooltip() {
 }
 
 // ==========================================
+// VILLAGE LABEL (colored dot + name)
+// ==========================================
+function setVillageLabel(el, village) {
+  if (el.dataset.village === village) return;
+  el.dataset.village = village;
+  el.textContent = "";
+  if (!village) return;
+  const dot = document.createElement("span");
+  dot.className = "tw-village-dot";
+  dot.style.background = `hsl(${villageHue(village)}, 70%, 55%)`;
+  el.appendChild(dot);
+  el.appendChild(document.createTextNode(village));
+}
+
+// ==========================================
 // NAME-ONLY DISPLAY (no village, for card .n)
 // ==========================================
 function getNameOnlyDisplay(rawName, isRecurring) {
@@ -804,7 +821,7 @@ function createAlarmNode(a, uniqueId) {
         <div class="tw-alarm-content">
             <div class="tw-alarm-name">
                 <div class="n">${nameHtml}</div>
-                ${structured.village ? `<div class="tw-alarm-village">${structured.village}</div>` : ""}
+                ${structured.village ? `<div class="tw-alarm-village"></div>` : ""}
             </div>
             <div class="tw-alarm-timer">
                 <span class="t">--:--</span>
@@ -816,6 +833,9 @@ function createAlarmNode(a, uniqueId) {
             ${editBtnHtml}
             <button class="tw-act-delete" title="Delete">${makeUiIcon("trash")}</button>
         </div>`;
+
+  const villageNode = div.querySelector(".tw-alarm-village");
+  if (villageNode) setVillageLabel(villageNode, structured.village);
 
   setupAlarmListeners(div, a, uniqueId);
   return div;
@@ -829,13 +849,13 @@ function updateAlarmCard(card, a, uid) {
   const structured = getStructuredName(a.name, a.recurring > 0);
   const villageNode = card.querySelector(".tw-alarm-village");
   if (villageNode) {
-    villageNode.textContent = structured.village || "";
+    setVillageLabel(villageNode, structured.village || "");
   } else if (structured.village) {
     const nameContainer = card.querySelector(".tw-alarm-name");
     if (nameContainer) {
       const vEl = document.createElement("div");
       vEl.className = "tw-alarm-village";
-      vEl.textContent = structured.village;
+      setVillageLabel(vEl, structured.village);
       nameContainer.appendChild(vEl);
     }
   }
