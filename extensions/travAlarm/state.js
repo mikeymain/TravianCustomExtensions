@@ -32,6 +32,9 @@ let tooltipEl = null;
 
 let globalVillageMap = {};
 
+// village name → color slot index (persisted via _tw_vc) for the village dots
+const villageColorSlots = new Map();
+
 // Fetch throttle state — isFetching + lastTime per data source
 const fetchState = {
   prod: { isFetching: false, lastTime: 0 },

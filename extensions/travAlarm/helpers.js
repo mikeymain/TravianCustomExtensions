@@ -219,17 +219,36 @@ function getStructuredName(rawName, isRecurring) {
 }
 
 /**
- * Deterministically maps a village name to a hue (0-359) so each village
- * keeps the same dot color across cards, headers and sessions.
+ * Returns a stable, well-separated hue (0-359) for a village's dot color.
+ * Each village is assigned the lowest free slot on first sight and the
+ * assignment is persisted, so a village keeps its color across sessions.
+ * Slots map to hues via the golden angle, which keeps consecutive slots
+ * far apart on the color wheel — hashing the name instead lets two
+ * villages land on near-identical hues by chance.
  * @param {string} name - Village name
  * @returns {number}
  */
 function villageHue(name) {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) {
-    h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  let slot = villageColorSlots.get(name);
+  if (slot == null) {
+    const used = new Set(villageColorSlots.values());
+    slot = 0;
+    while (used.has(slot)) slot++;
+    villageColorSlots.set(name, slot);
+    api.storage.local
+      .set({ _tw_vc: Object.fromEntries(villageColorSlots) })
+      .catch(() => {});
   }
-  return h % 360;
+  return Math.round(slot * 137.508) % 360;
+}
+
+async function restoreVillageColors() {
+  const res = await api.storage.local.get({ _tw_vc: null });
+  if (res._tw_vc) {
+    for (const [v, slot] of Object.entries(res._tw_vc)) {
+      villageColorSlots.set(v, slot);
+    }
+  }
 }
 
 function getResourceValue(wrapper, typePrefix) {

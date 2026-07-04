@@ -216,4 +216,6 @@ window.addEventListener("pagehide", () => {
 
 const { timerWidget, listContainer, toggleBtn, audioBtn } = createWidget();
 loadShortcuts();
-restoreSectionState().then(() => startLoops());
+Promise.all([restoreSectionState(), restoreVillageColors()]).then(() =>
+  startLoops(),
+);
