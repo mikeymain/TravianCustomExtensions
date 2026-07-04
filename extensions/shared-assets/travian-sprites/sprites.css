@@ -1,0 +1,122 @@
+/* Travian sprite classes (gpack 507.2) backed by local files.
+   Drop-in replacement for the game's native r1-r5 and unit uN classes,
+   for UIs rendered outside the game page (popups, dev.html, offscreen docs).
+   Adjust the url() prefix to match where this folder sits relative to your CSS. */
+
+.r1, .r2, .r3, .r4, .r5 { display: inline-block; width: 16px; background-repeat: no-repeat; vertical-align: middle; }
+.r1 { height: 12px; background-image: url(resources/lumber_tiny.png); }
+.r2 { height: 12px; background-image: url(resources/clay_tiny.png); }
+.r3 { height: 12px; background-image: url(resources/iron_tiny.png); }
+.r4 { height: 16px; background-image: url(resources/crop_tiny.png); }
+.r5 { height: 16px; background-image: url(resources/freeCrop_tiny.png); }
+
+.unit { display: inline-block; width: 16px; height: 16px; background-repeat: no-repeat; vertical-align: middle; }
+.unit.uhero { background-image: url(units/hero_small.png); }
+
+/* roman (u1-u10) */
+.unit.u1 { background-image: url(units/roman_small.png); background-position: 0 0; }
+.unit.u2 { background-image: url(units/roman_small.png); background-position: 0 -16px; }
+.unit.u3 { background-image: url(units/roman_small.png); background-position: 0 -32px; }
+.unit.u4 { background-image: url(units/roman_small.png); background-position: 0 -48px; }
+.unit.u5 { background-image: url(units/roman_small.png); background-position: 0 -64px; }
+.unit.u6 { background-image: url(units/roman_small.png); background-position: 0 -80px; }
+.unit.u7 { background-image: url(units/roman_small.png); background-position: 0 -96px; }
+.unit.u8 { background-image: url(units/roman_small.png); background-position: 0 -112px; }
+.unit.u9 { background-image: url(units/roman_small.png); background-position: 0 -128px; }
+.unit.u10 { background-image: url(units/roman_small.png); background-position: 0 -144px; }
+
+/* teuton (u11-u20) */
+.unit.u11 { background-image: url(units/teuton_small.png); background-position: 0 0; }
+.unit.u12 { background-image: url(units/teuton_small.png); background-position: 0 -16px; }
+.unit.u13 { background-image: url(units/teuton_small.png); background-position: 0 -32px; }
+.unit.u14 { background-image: url(units/teuton_small.png); background-position: 0 -48px; }
+.unit.u15 { background-image: url(units/teuton_small.png); background-position: 0 -64px; }
+.unit.u16 { background-image: url(units/teuton_small.png); background-position: 0 -80px; }
+.unit.u17 { background-image: url(units/teuton_small.png); background-position: 0 -96px; }
+.unit.u18 { background-image: url(units/teuton_small.png); background-position: 0 -112px; }
+.unit.u19 { background-image: url(units/teuton_small.png); background-position: 0 -128px; }
+.unit.u20 { background-image: url(units/teuton_small.png); background-position: 0 -144px; }
+
+/* gaul (u21-u30) */
+.unit.u21 { background-image: url(units/gaul_small.png); background-position: 0 0; }
+.unit.u22 { background-image: url(units/gaul_small.png); background-position: 0 -16px; }
+.unit.u23 { background-image: url(units/gaul_small.png); background-position: 0 -32px; }
+.unit.u24 { background-image: url(units/gaul_small.png); background-position: 0 -48px; }
+.unit.u25 { background-image: url(units/gaul_small.png); background-position: 0 -64px; }
+.unit.u26 { background-image: url(units/gaul_small.png); background-position: 0 -80px; }
+.unit.u27 { background-image: url(units/gaul_small.png); background-position: 0 -96px; }
+.unit.u28 { background-image: url(units/gaul_small.png); background-position: 0 -112px; }
+.unit.u29 { background-image: url(units/gaul_small.png); background-position: 0 -128px; }
+.unit.u30 { background-image: url(units/gaul_small.png); background-position: 0 -144px; }
+
+/* nature (u31-u40) */
+.unit.u31 { background-image: url(units/nature_small.png); background-position: 0 0; }
+.unit.u32 { background-image: url(units/nature_small.png); background-position: 0 -16px; }
+.unit.u33 { background-image: url(units/nature_small.png); background-position: 0 -32px; }
+.unit.u34 { background-image: url(units/nature_small.png); background-position: 0 -48px; }
+.unit.u35 { background-image: url(units/nature_small.png); background-position: 0 -64px; }
+.unit.u36 { background-image: url(units/nature_small.png); background-position: 0 -80px; }
+.unit.u37 { background-image: url(units/nature_small.png); background-position: 0 -96px; }
+.unit.u38 { background-image: url(units/nature_small.png); background-position: 0 -112px; }
+.unit.u39 { background-image: url(units/nature_small.png); background-position: 0 -128px; }
+.unit.u40 { background-image: url(units/nature_small.png); background-position: 0 -144px; }
+
+/* natar (u41-u50) */
+.unit.u41 { background-image: url(units/natar_small.png); background-position: 0 0; }
+.unit.u42 { background-image: url(units/natar_small.png); background-position: 0 -16px; }
+.unit.u43 { background-image: url(units/natar_small.png); background-position: 0 -32px; }
+.unit.u44 { background-image: url(units/natar_small.png); background-position: 0 -48px; }
+.unit.u45 { background-image: url(units/natar_small.png); background-position: 0 -64px; }
+.unit.u46 { background-image: url(units/natar_small.png); background-position: 0 -80px; }
+.unit.u47 { background-image: url(units/natar_small.png); background-position: 0 -96px; }
+.unit.u48 { background-image: url(units/natar_small.png); background-position: 0 -112px; }
+.unit.u49 { background-image: url(units/natar_small.png); background-position: 0 -128px; }
+.unit.u50 { background-image: url(units/natar_small.png); background-position: 0 -144px; }
+
+/* egyptian (u51-u60) */
+.unit.u51 { background-image: url(units/egyptian_small.png); background-position: 0 0; }
+.unit.u52 { background-image: url(units/egyptian_small.png); background-position: 0 -16px; }
+.unit.u53 { background-image: url(units/egyptian_small.png); background-position: 0 -32px; }
+.unit.u54 { background-image: url(units/egyptian_small.png); background-position: 0 -48px; }
+.unit.u55 { background-image: url(units/egyptian_small.png); background-position: 0 -64px; }
+.unit.u56 { background-image: url(units/egyptian_small.png); background-position: 0 -80px; }
+.unit.u57 { background-image: url(units/egyptian_small.png); background-position: 0 -96px; }
+.unit.u58 { background-image: url(units/egyptian_small.png); background-position: 0 -112px; }
+.unit.u59 { background-image: url(units/egyptian_small.png); background-position: 0 -128px; }
+.unit.u60 { background-image: url(units/egyptian_small.png); background-position: 0 -144px; }
+
+/* hun (u61-u70) */
+.unit.u61 { background-image: url(units/hun_small.png); background-position: 0 0; }
+.unit.u62 { background-image: url(units/hun_small.png); background-position: 0 -16px; }
+.unit.u63 { background-image: url(units/hun_small.png); background-position: 0 -32px; }
+.unit.u64 { background-image: url(units/hun_small.png); background-position: 0 -48px; }
+.unit.u65 { background-image: url(units/hun_small.png); background-position: 0 -64px; }
+.unit.u66 { background-image: url(units/hun_small.png); background-position: 0 -80px; }
+.unit.u67 { background-image: url(units/hun_small.png); background-position: 0 -96px; }
+.unit.u68 { background-image: url(units/hun_small.png); background-position: 0 -112px; }
+.unit.u69 { background-image: url(units/hun_small.png); background-position: 0 -128px; }
+.unit.u70 { background-image: url(units/hun_small.png); background-position: 0 -144px; }
+
+/* spartan (u71-u80) */
+.unit.u71 { background-image: url(units/spartan_small.png); background-position: 0 0; }
+.unit.u72 { background-image: url(units/spartan_small.png); background-position: 0 -16px; }
+.unit.u73 { background-image: url(units/spartan_small.png); background-position: 0 -32px; }
+.unit.u74 { background-image: url(units/spartan_small.png); background-position: 0 -48px; }
+.unit.u75 { background-image: url(units/spartan_small.png); background-position: 0 -64px; }
+.unit.u76 { background-image: url(units/spartan_small.png); background-position: 0 -80px; }
+.unit.u77 { background-image: url(units/spartan_small.png); background-position: 0 -96px; }
+.unit.u78 { background-image: url(units/spartan_small.png); background-position: 0 -112px; }
+.unit.u79 { background-image: url(units/spartan_small.png); background-position: 0 -128px; }
+.unit.u80 { background-image: url(units/spartan_small.png); background-position: 0 -144px; }
+
+/* viking (u81-u90) */
+.unit.u81 { background-image: url(units/viking_small.png); background-position: 0 0; }
+.unit.u82 { background-image: url(units/viking_small.png); background-position: 0 -16px; }
+.unit.u83 { background-image: url(units/viking_small.png); background-position: 0 -32px; }
+.unit.u84 { background-image: url(units/viking_small.png); background-position: 0 -48px; }
+.unit.u85 { background-image: url(units/viking_small.png); background-position: 0 -64px; }
+.unit.u86 { background-image: url(units/viking_small.png); background-position: 0 -80px; }
+.unit.u87 { background-image: url(units/viking_small.png); background-position: 0 -96px; }
+.unit.u88 { background-image: url(units/viking_small.png); background-position: 0 -112px; }
+.unit.u89 { background-image: url(units/viking_small.png); background-position: 0 -128px; }
+.unit.u90 { background-image: url(units/viking_small.png); background-position: 0 -144px; }
