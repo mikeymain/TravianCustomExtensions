@@ -3,6 +3,7 @@
   "name": "Travian Best Oasis Finder",
   "version": "69.0",
   "description": "Oasis scanner for Travian.",
+  "icons": { "48": "icon.png", "128": "icon.png" },
   "permissions": ["storage"],
   "host_permissions": ["*://*.travian.com/*"],
   "background": {

@@ -3,6 +3,7 @@
   "name": "Travian Cropper Finder",
   "version": "1.0",
   "description": "Find 9-crop and 15-crop villages on the Travian map",
+  "icons": { "48": "icon.png", "128": "icon.png" },
   "permissions": ["storage", "tabs"],
   "host_permissions": ["*://*.travian.com/*"],
   "background": {
