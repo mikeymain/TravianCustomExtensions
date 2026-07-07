@@ -246,6 +246,17 @@ if (typeof window !== "undefined") {
 				lastKnown: _lastKnownActiveDid,
 				holders: _villageLockHolders,
 			});
+			// Persist the expected village so the next page load can detect a
+			// wrong landing (the reload's GET racing past this beacon) and
+			// self-heal — see the startup block below.
+			try {
+				sessionStorage.setItem(
+					"_twVlockPending",
+					JSON.stringify({ did, ts: Date.now() }),
+				);
+			} catch {
+				/* unload — nothing we can do */
+			}
 			try {
 				navigator.sendBeacon(`/dorf1.php?newdid=${did}`);
 			} catch {
@@ -254,6 +265,65 @@ if (typeof window !== "undefined") {
 		}
 	});
 }
+
+// Records village ids our own newdid= fetches have targeted this tab session,
+// so the self-heal below can tell "our fetch race dumped the user here" apart
+// from a deliberate village switch.
+function _noteNewdidTarget(vid) {
+	if (!vid) return;
+	try {
+		const raw = JSON.parse(sessionStorage.getItem("_twVlockTargets") || "null");
+		const vids = raw && Array.isArray(raw.vids) ? raw.vids : [];
+		if (!vids.includes(String(vid))) vids.push(String(vid));
+		sessionStorage.setItem(
+			"_twVlockTargets",
+			JSON.stringify({ vids, ts: Date.now() }),
+		);
+	} catch {
+		/* silenced */
+	}
+}
+
+// Self-heal wrong landings: if the previous page unloaded while a newdid=
+// fetch/restore was in flight, the reload's GET can race past the pagehide
+// beacon and land the user on the last village we fetched (the attacked one).
+// Detect that here — expected DID persisted at pagehide vs the village the
+// server actually rendered — and reload once onto the right village. Only
+// fires when the landed village is one OUR fetches targeted, so a deliberate
+// sidebar switch is never bounced.
+(() => {
+	if (typeof window === "undefined") return;
+	let marker = null;
+	try {
+		marker = JSON.parse(sessionStorage.getItem("_twVlockPending") || "null");
+		sessionStorage.removeItem("_twVlockPending");
+	} catch {
+		/* silenced */
+	}
+	if (!marker || !marker.did) return;
+	if (Date.now() - (marker.ts || 0) > 30000) return;
+	// URL already carries newdid= → deliberate switch; leave it alone.
+	if (/[?&]newdid=\d+/.test(window.location.search)) return;
+	const active = _readDidFromSidebar();
+	if (!active || active === String(marker.did)) return;
+	let targets = null;
+	try {
+		targets = JSON.parse(sessionStorage.getItem("_twVlockTargets") || "null");
+	} catch {
+		/* silenced */
+	}
+	if (!targets || !Array.isArray(targets.vids)) return;
+	if (!targets.vids.includes(String(active))) return;
+	console.warn(
+		"[travAlarm:vlock] self-heal: landed on",
+		active,
+		"expected",
+		marker.did,
+	);
+	const url = new URL(window.location.href);
+	url.searchParams.set("newdid", String(marker.did));
+	window.location.replace(url.toString());
+})();
 
 /**
  * Returns true if the named fetcher is allowed to run (not already running and past cooldown).
@@ -451,6 +521,7 @@ const STORAGE_THRESHOLD = 3600000; // 1h in ms
  */
 async function fetchGranaryEmptyDelay(vDid) {
 	try {
+		_noteNewdidTarget(vDid);
 		const res = await fetch(`/dorf1.php?newdid=${vDid}`, {
 			credentials: "include",
 		});
@@ -697,7 +768,23 @@ async function fetchCelebrationsData() {
 // PERIODIC RALLY POINT CHECK FOR VILLAGES UNDER ATTACK
 // ==========================================
 async function checkResourceVillageAttacks() {
+	// Seed the throttle from the persisted timestamp so a page refresh doesn't
+	// reset the 10-minute cooldown and re-fire a newdid= burst shortly after
+	// every load (same reload-race as the rally cooldown in
+	// scanForSidebarAttacksAndFetch).
+	if (fetchState.attackCheck.lastTime === 0) {
+		fetchState.attackCheck.lastTime =
+			parseInt(localStorage.getItem(`_twAtkChkTs_${serverTag}`), 10) || 0;
+	}
 	if (!canFetch("attackCheck", 600000)) return; // 10 minutes
+	try {
+		localStorage.setItem(
+			`_twAtkChkTs_${serverTag}`,
+			String(fetchState.attackCheck.lastTime),
+		);
+	} catch {
+		/* silenced */
+	}
 
 	// Find villages with active resource/storage alarms
 	const resourceVillages = new Set();
@@ -836,12 +923,25 @@ function scanForSidebarAttacksAndFetch() {
 	// village. 60s detection delay for new waves is the cost we pay for not
 	// thrashing the active village.
 	const now = Date.now();
+	// The cooldown must survive page reloads: lastRallyFetchTime resets to 0
+	// on every refresh, so without the persisted timestamp a refresh while
+	// under attack fired a newdid= burst within the first second of every
+	// page load — exactly when the user is about to click something, which is
+	// how they kept landing on the attacked village. localStorage also shares
+	// the cooldown across tabs.
+	const persistedRallyTs =
+		parseInt(localStorage.getItem(`_twRallyTs_${serverTag}`), 10) || 0;
 	if (
 		villagesToFetch.size > 0 &&
 		!isFetchingRally &&
-		now - lastRallyFetchTime > 60000
+		now - Math.max(lastRallyFetchTime, persistedRallyTs) > 60000
 	) {
 		lastRallyFetchTime = now;
+		try {
+			localStorage.setItem(`_twRallyTs_${serverTag}`, String(now));
+		} catch {
+			/* silenced */
+		}
 
 		const fetchOrder = Array.from(villagesToFetch);
 		withVillageLock(async () => {
@@ -924,7 +1024,10 @@ async function fetchAndParseRallyPoint(vid) {
 
 	let url =
 		window.location.origin + "/build.php?gid=16&tt=1&filter=1&subfilters=1";
-	if (vid) url += `&newdid=${vid}`;
+	if (vid) {
+		url += `&newdid=${vid}`;
+		_noteNewdidTarget(vid);
+	}
 
 	try {
 		const response = await fetch(url);
