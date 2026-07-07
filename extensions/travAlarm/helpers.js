@@ -41,6 +41,28 @@ function parseSmartDuration(input) {
   return null;
 }
 
+/**
+ * Next future timestamp matching the time-of-day (H:M:S) of `anchorMs`.
+ * Keeps "daily" alarms pinned to their set clock time when re-armed: returns
+ * today's occurrence if it's still ahead, otherwise tomorrow's — so a daily
+ * alarm always fires at the set time regardless of when it's reset.
+ * @param {number} anchorMs - a timestamp whose time-of-day is the target
+ * @param {number} [now=Date.now()] - reference "now"
+ * @returns {number} epoch ms of the next occurrence
+ */
+function nextDailyOccurrence(anchorMs, now = Date.now()) {
+  const anchor = new Date(anchorMs);
+  const next = new Date(now);
+  next.setHours(
+    anchor.getHours(),
+    anchor.getMinutes(),
+    anchor.getSeconds(),
+    0,
+  );
+  if (next.getTime() <= now) next.setDate(next.getDate() + 1);
+  return next.getTime();
+}
+
 function formatDurationForPrompt(ms) {
   if (ms < 0) return "0";
   const totalSec = Math.floor(ms / 1000);

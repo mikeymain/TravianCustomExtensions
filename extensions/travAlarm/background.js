@@ -506,8 +506,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           // Tracker names embed `@ HH:MM:SS` (absolute impact time). Parse
           // that to dedup across refreshes — `scheduledTime` drifts when the
           // 20s dodge-lead clamps near impact, but impact time is stable.
-          // Sirens use exact-name match (their name already contains the
-          // unique `@ HH:MM:SS` per-wave key).
           const parseImpactMs = (name) => {
             const m = name && name.match(/ @ (\d{2}):(\d{2}):(\d{2})/);
             if (!m) return null;
@@ -524,14 +522,35 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             const m = newB.name.match(/^(⚠️ .+?)(?:\s\(wave\s×\d+\))?\s@\s/);
             headlineOnly = m ? `${m[1]} ` : null;
           }
-          const newImpactMs = isTracker ? parseImpactMs(newB.name) : null;
+          // Sirens, like trackers, embed `@ HH:MM:SS`. Two fetches a moment
+          // apart can round the same wave's impact to adjacent seconds (e.g.
+          // 15:03:20 vs 15:03:21), so match sirens by their `🚨 Attack on
+          // <village> @` prefix + impact tolerance instead of exact name —
+          // otherwise that 1s drift spawns a duplicate siren.
+          let sirenPrefix = null;
+          if (isSiren) {
+            const m = newB.name.match(/^(🚨 Attack on .+?) @ /);
+            sirenPrefix = m ? `${m[1]} @ ` : null;
+          }
+          const newImpactMs =
+            isTracker || isSiren ? parseImpactMs(newB.name) : null;
           // Tight 2s tolerance — keeps 1-3s-apart attacks as distinct
           // alarms while still merging re-detections of the same attack
           // across refreshes (which drift <1s between fetches).
           const ATTACK_DEDUP_TOLERANCE_MS = 2000;
           const existingAttack = alarms.find((a) => {
             if (a.customType !== "attack") return a.name === newB.name;
-            if (isSiren) return a.name === newB.name;
+            if (isSiren) {
+              if (!sirenPrefix || !a.name.startsWith(sirenPrefix)) return false;
+              const existingImpact = parseImpactMs(a.name);
+              if (existingImpact != null && newImpactMs != null) {
+                return (
+                  Math.abs(existingImpact - newImpactMs) <
+                  ATTACK_DEDUP_TOLERANCE_MS
+                );
+              }
+              return a.name === newB.name;
+            }
             if (!isTracker) return a.name === newB.name;
             if (!headlineOnly || !a.name.startsWith(headlineOnly)) return false;
             const existingImpact = parseImpactMs(a.name);

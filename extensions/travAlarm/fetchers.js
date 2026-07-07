@@ -2,8 +2,8 @@
  * TRAVIAN WATCHMAN PRO - REMOTE FETCHERS
  */
 
-let _noAttackCheckCount = 0;
-const ATTACK_CLEANUP_SCANS = 15; // consecutive scan cycles with no attacks before auto-clearing
+let _noAttackSince = 0; // timestamp when the current no-attack streak began (0 = attack present)
+const ATTACK_CLEANUP_GRACE_MS = 60000; // require 60s of confirmed no-attacks before auto-clearing
 
 // ==========================================
 // VILLAGE LOCK — serializes restore across all newdid= fetchers.
@@ -773,6 +773,11 @@ function scanForSidebarAttacksAndFetch() {
 	let hasAnyAttack = false;
 
 	const listEntries = document.querySelectorAll(".villageList .listEntry");
+	// No village-list sidebar rendered on this page (reports, statistics,
+	// fullscreen map, or a mid-re-render frame) → we have zero visibility into
+	// incoming attacks. Absence of `.attack` markers here is NOT evidence the
+	// attack ended, so bail before the no-attack cleanup can wipe live alarms.
+	if (listEntries.length === 0) return;
 	listEntries.forEach((entry) => {
 		if (!entry.classList.contains("attack")) return;
 
@@ -803,12 +808,6 @@ function scanForSidebarAttacksAndFetch() {
 		hasAnyAttack = true;
 
 		// 1. EXTRACT DATA
-		const nameNode = entry.querySelector(".name");
-		const villageName = nameNode
-			? cleanText(nameNode.innerText)
-			: "Unknown Village";
-		const sirenKey = `SIREN_${villageName}`;
-
 		const link = entry.querySelector("a");
 		const isActive = entry.classList.contains("active");
 		let vid = null;
@@ -828,19 +827,9 @@ function scanForSidebarAttacksAndFetch() {
 		} else if (isActive) {
 			villagesToFetch.add("CURRENT");
 		}
-
-		// 3. CREATE SIREN (Immediate Alert)
-		if (!acknowledgedSirens.has(sirenKey) && !suppressedAttacks.has(sirenKey)) {
-			foundAlarms.push({
-				name: `🚨 Attack on ${villageName} (Scanning...) ${serverTag}`,
-				delay: 100,
-				customType: "attack",
-				uniqueKey: sirenKey,
-			});
-		}
 	});
 
-	// 4. EXECUTE FETCHES (For Trackers)
+	// 3. EXECUTE FETCHES (For Trackers)
 	// Cooldown is generous (60s) — each rally fetch opens a window where
 	// Travian's server-side active village briefly points at the attacked
 	// village, and a refresh during that window lands the user on the wrong
@@ -854,8 +843,9 @@ function scanForSidebarAttacksAndFetch() {
 	) {
 		lastRallyFetchTime = now;
 
+		const fetchOrder = Array.from(villagesToFetch);
 		withVillageLock(async () => {
-			const fetchPromises = Array.from(villagesToFetch).map((idKey) => {
+			const fetchPromises = fetchOrder.map((idKey) => {
 				const vid = idKey === "CURRENT" ? null : idKey;
 				return fetchAndParseRallyPoint(vid);
 			});
@@ -875,15 +865,19 @@ function scanForSidebarAttacksAndFetch() {
 		}).catch(() => {});
 	}
 
-	// 5. CLEANUP
+	// 4. CLEANUP
 	if (!hasAnyAttack) {
 		const hasActiveAttackAlarms = currentAlarms.some(
 			(a) => a.customType === "attack" && a.name.includes(serverTag),
 		);
 		if (hasActiveAttackAlarms) {
-			_noAttackCheckCount++;
+			// Gate auto-clear on ELAPSED TIME, not scan count: scan() fires on
+			// every DOM mutation (up to ~20×/s), so a raw count reached the
+			// threshold within seconds and wiped live attack alarms during brief
+			// sidebar re-renders. Only clear after a sustained no-attack window.
+			if (_noAttackSince === 0) _noAttackSince = Date.now();
 
-			if (_noAttackCheckCount > ATTACK_CLEANUP_SCANS) {
+			if (Date.now() - _noAttackSince > ATTACK_CLEANUP_GRACE_MS) {
 				currentAlarms.forEach((a) => {
 					if (a.customType === "attack" && a.name.includes(serverTag)) {
 						api.runtime.sendMessage({
@@ -896,10 +890,11 @@ function scanForSidebarAttacksAndFetch() {
 				});
 				acknowledgedSirens.clear();
 				suppressedAttacks.clear();
+				_noAttackSince = 0;
 			}
 		}
 	} else {
-		_noAttackCheckCount = 0;
+		_noAttackSince = 0;
 	}
 
 	if (foundAlarms.length > 0) {
@@ -1049,13 +1044,24 @@ async function fetchAndParseRallyPoint(vid) {
 			}
 
 			// Per-wave detection siren — keyed by impact time so it's unique
-			// to this wave. Background dedups by name + preserves notified
-			// state so it only sounds ONCE per wave (not on every refresh).
+			// to this wave. Background dedups by impact tolerance + preserves
+			// notified state so it only sounds ONCE per wave (not on every
+			// refresh). Match existing sirens by `🚨 Attack on <village> @`
+			// prefix + impact tolerance (not exact name) so a 1s impact-time
+			// drift between two fetches doesn't spawn a duplicate siren.
 			const village =
 				(headlineText.match(/(?:attacks|raids)\s+(.+)/i) || [])[1] ||
 				headlineText;
 			const sirenName = `🚨 Attack on ${village} @ ${impactStr} ${serverTag}`;
-			const sirenExists = currentAlarms.some((a) => a.name === sirenName);
+			const sirenPrefix = `🚨 Attack on ${village} @ `;
+			const sirenExists = currentAlarms.some((a) => {
+				if (!a.name.startsWith(sirenPrefix)) return false;
+				if (!a.name.endsWith(serverTag)) return false;
+				const existingImpact = parseImpactTimeFromName(a.name);
+				if (existingImpact != null)
+					return Math.abs(existingImpact - impactMs) < DEDUP_TOLERANCE_MS;
+				return a.name === sirenName;
+			});
 			if (!sirenExists) {
 				foundAlarms.push({
 					name: sirenName,

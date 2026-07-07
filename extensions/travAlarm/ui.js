@@ -377,6 +377,7 @@ function renderSoundCategoryToggles(root) {
         : false;
       if (currentSoundCategories) currentSoundCategories[cat] = next;
       applyToggleVisual(row, next);
+      updateSectionMuteVisuals();
       updateAudioButtonIcon();
       api.runtime
         .sendMessage({ type: "SET_SOUND_CATEGORY", category: cat, enabled: next })
@@ -964,11 +965,18 @@ function setupAlarmListeners(node, a, uniqueId) {
     const isStickyRecurring =
       a.customType === "farmlist" || a.customType === "daily";
     if (isStickyRecurring) {
+      // Daily alarms must re-arm to their set clock time so they always fire at
+      // that time regardless of when they're reset; farm-list keeps its rolling
+      // "now + period" behaviour.
+      const newDelay =
+        a.customType === "daily"
+          ? nextDailyOccurrence(a.scheduledTime) - Date.now()
+          : a.recurring;
       api.runtime
         .sendMessage({
           type: "EDIT_ALARM",
           id: a.id,
-          newDelay: a.recurring,
+          newDelay,
         })
         .then(() => syncState(true));
       return;
