@@ -516,6 +516,12 @@ body {
 	font-family: inherit;
 	outline: none;
 	-moz-appearance: textfield;
+	appearance: textfield;
+}
+.th-input::-webkit-outer-spin-button,
+.th-input::-webkit-inner-spin-button {
+	-webkit-appearance: none;
+	margin: 0;
 }
 
 /* Timer badges */
