@@ -377,7 +377,6 @@ function renderSoundCategoryToggles(root) {
         : false;
       if (currentSoundCategories) currentSoundCategories[cat] = next;
       applyToggleVisual(row, next);
-      updateSectionMuteVisuals();
       updateAudioButtonIcon();
       api.runtime
         .sendMessage({ type: "SET_SOUND_CATEGORY", category: cat, enabled: next })
