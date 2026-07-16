@@ -149,8 +149,11 @@ function extractReactData(html) {
 			res.valCpSoFar = cpSoFar.cpProduction;
 		}
 
-		// Total avatars created on the server (for percentile-based rank coloring)
+		// Active accounts (players with ≥1 village) — the denominator for percentile
+		// rank coloring. `villageStrength.totalPlayers` excludes deleted / abandoned /
+		// never-built avatars. Falls back to lifetime avatars created if it's missing.
 		const totalPlayers =
+			data.villageStrength?.totalPlayers ??
 			data.culturePointsRank?.totalPlayers ??
 			data.serverProgression?.timeLine?.activatedPlayers ??
 			null;
@@ -385,6 +388,103 @@ async function fetchTop10(serverOrigin) {
 	} catch {}
 
 	return result;
+}
+
+/**
+ * Parse a Travian message-list date label into a ms timestamp.
+ * Handles "today, 17:09", "yesterday, 17:09" and "dd.mm.yy(yy), 17:09".
+ *
+ * @param {string} text - The td.dat cell text.
+ * @returns {number|null}
+ */
+function parseTravianDate(text) {
+	if (!text) return null;
+	const timeM = text.match(/(\d{1,2}):(\d{2})/);
+	if (!timeM) return null;
+	const h = parseInt(timeM[1], 10);
+	const min = parseInt(timeM[2], 10);
+
+	const lower = text.toLowerCase();
+	const d = new Date();
+	d.setHours(h, min, 0, 0);
+	if (lower.includes("today")) return d.getTime();
+	if (lower.includes("yesterday")) {
+		d.setDate(d.getDate() - 1);
+		return d.getTime();
+	}
+
+	const dateM = text.match(/(\d{1,2})[./](\d{1,2})[./](\d{2,4})/);
+	if (!dateM) return null;
+	const dd = parseInt(dateM[1], 10);
+	const mm = parseInt(dateM[2], 10);
+	let yy = parseInt(dateM[3], 10);
+	if (yy < 100) yy += 2000;
+	return new Date(yy, mm - 1, dd, h, min, 0, 0).getTime();
+}
+
+/**
+ * Playtime anchor: the received-time of the first system message in the inbox
+ * ("TG Support" / "Travian") — i.e. when the account started on this server.
+ * Fetched at most once per server; the result is stored in `gameStart_{origin}`
+ * and returned from storage on subsequent calls. Returns null when the inbox
+ * can't be fetched/parsed (logged out, no DOMParser, message deleted).
+ *
+ * @param {string} serverOrigin - e.g. "https://ts1.travian.com"
+ * @param {Object} api          - `browser` or `chrome` API namespace.
+ * @returns {Promise<number|null>} ms timestamp or null.
+ */
+async function fetchGameStart(serverOrigin, api) {
+	const key = `gameStart_${serverOrigin}`;
+	const stored = await api.storage.local.get([key]);
+	if (stored[key] != null) return stored[key];
+	if (typeof DOMParser === "undefined") return null;
+
+	try {
+		const loadPage = async (page) => {
+			const url = `${serverOrigin}/messages/inbox${page > 1 ? `?page=${page}` : ""}`;
+			const res = await fetch(url, { credentials: "include" });
+			if (!res.ok) return null;
+			const text = await res.text();
+			if (text.includes('name="login"')) return null;
+			return new DOMParser().parseFromString(text, "text/html");
+		};
+
+		let doc = await loadPage(1);
+		if (!doc) return null;
+
+		// Oldest messages sit on the LAST inbox page.
+		let lastPage = 1;
+		for (const a of doc.querySelectorAll('a[href*="/messages/inbox"]')) {
+			const m = (a.getAttribute("href") || "").match(/[?&]page=(\d+)/);
+			if (m) lastPage = Math.max(lastPage, parseInt(m[1], 10));
+		}
+		if (lastPage > 1) {
+			// Human-like pause before "clicking" through to the last page
+			await new Promise((r) => setTimeout(r, 400 + Math.random() * 700));
+			doc = (await loadPage(lastPage)) || doc;
+		}
+
+		// Oldest system message = last support row (fallback: match sender name).
+		const rows = Array.from(doc.querySelectorAll("table.index tr.support"));
+		let row = rows[rows.length - 1];
+		if (!row) {
+			row = Array.from(doc.querySelectorAll("table.index tr"))
+				.reverse()
+				.find((tr) =>
+					/travian|tg support/i.test(
+						tr.querySelector("td.send")?.textContent || "",
+					),
+				);
+		}
+
+		const ts = parseTravianDate(
+			row?.querySelector("td.dat")?.textContent?.trim(),
+		);
+		if (ts != null) await api.storage.local.set({ [key]: ts });
+		return ts;
+	} catch {
+		return null;
+	}
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -679,15 +779,15 @@ async function fetchAllEndpoints(serverOrigin, api, storageKey, options = {}) {
  * falls into Iron.
  */
 const RANK_TIERS = [
-	{ name: "immortal", maxPct: 0.01, color: "#a50512" },
-	{ name: "ascended", maxPct: 0.03, color: "#e668a5" },
-	{ name: "diamond", maxPct: 0.1, color: "hsl(250, 71%, 66%)" },
-	{ name: "emerald", maxPct: 0.15, color: "#13b958" },
-	{ name: "platinum", maxPct: 0.20, color: "#7ac3e0" },
-	{ name: "gold", maxPct: 0.40, color: "#ffb020" },
-	{ name: "silver", maxPct: 0.6, color: "#acacac" },
-	{ name: "bronze", maxPct: 0.85, color: "#cd7f32" },
-	{ name: "iron", maxPct: 1.0, color: "#ffffff" },
+	{ name: "immortal", maxPct: 0.0045, color: "#a50512" }, // top 0.45% (~83 on an 18k world)
+	{ name: "ascended", maxPct: 0.009, color: "#e668a5" }, // top 0.9% (~166)
+	{ name: "diamond", maxPct: 0.02, color: "hsl(250, 71%, 66%)" }, // top 2%
+	{ name: "emerald", maxPct: 0.03, color: "#13b958" }, // top 3%
+	{ name: "platinum", maxPct: 0.06, color: "#7ac3e0" }, // top 6%
+	{ name: "gold", maxPct: 0.14, color: "#ffb020" }, // top 14%
+	{ name: "silver", maxPct: 0.20, color: "#acacac" }, // top 20%
+	{ name: "bronze", maxPct: 0.30, color: "#cd7f32" }, // top 30%
+	{ name: "iron", maxPct: 1.0, color: "#ffffff" }, // bottom 70%
 ];
 
 /**

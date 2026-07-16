@@ -217,19 +217,24 @@ function setUpdateStatus(text) {
 }
 
 /**
- * Render the playtime label: elapsed time since the first recorded snapshot
- * for `serverOrigin`. Reads the never-trimmed `firstSeen_{origin}` anchor,
- * falling back to the oldest retained history entry. Hidden when unknown.
+ * Render the playtime label: elapsed time since the game started on this
+ * server, anchored to the received-time of the first Travian system message
+ * in the inbox (`gameStart_{origin}`, fetched once via fetchGameStart).
+ * Falls back to the never-trimmed `firstSeen_{origin}` anchor, then to the
+ * oldest retained history entry. Hidden when unknown.
  */
 async function updatePlaytime(serverOrigin) {
 	const el = document.getElementById("playtime");
 	if (!el || !serverOrigin) return;
 
+	const gameStartKey = `gameStart_${serverOrigin}`;
 	const firstSeenKey = `firstSeen_${serverOrigin}`;
 	const histKey = `history_${serverOrigin}`;
-	const res = await api.storage.local.get([firstSeenKey, histKey]);
+	const res = await api.storage.local.get([gameStartKey, firstSeenKey, histKey]);
 
-	let anchor = res[firstSeenKey];
+	let anchor = res[gameStartKey];
+	if (anchor == null) anchor = await fetchGameStart(serverOrigin, api);
+	if (anchor == null) anchor = res[firstSeenKey];
 	if (anchor == null) {
 		const hist = res[histKey] || [];
 		anchor = hist.length > 0 ? hist[0].timestamp : null;
@@ -667,12 +672,14 @@ function renderUI(data, history) {
 	);
 
 	// ── Average Rank ──
+	// Only the ranks that appear in the in-game general rankings table
+	// (the .rankDisplay badges scraped in utils.js). The cumulative
+	// "Prod So Far" / "CP So Far" ranks come from the React data only and
+	// are deliberately excluded from the average.
 	const GEN_RANK_KEYS = [
 		"rankPop",
 		"rankProd",
-		"rankProdSoFar",
 		"rankCp",
-		"rankCpSoFar",
 		"rankOff",
 		"rankDef",
 	];

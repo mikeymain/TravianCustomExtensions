@@ -1,5 +1,35 @@
 # Travian Rank Tracker v5.0 — Refactor Changelog
 
+## v4.8.0 — Playtime anchored to game start
+
+- Playtime timer now starts from the received-time of the first Travian system
+  message ("TG Support") in the inbox — i.e. when the account actually started
+  on the server — instead of the first tracker snapshot.
+- New `fetchGameStart()` in utils.js: fetches `/messages/inbox` (last page when
+  paginated), takes the oldest `tr.support` row, parses its `td.dat` label
+  ("today, 17:09" / "yesterday, …" / "dd.mm.yy, …") via `parseTravianDate()`.
+- Fetched at most once per server; stored in a `gameStart_{origin}` key.
+  Falls back to the old `firstSeen_{origin}` anchor, then oldest history entry.
+
+---
+
+## v4.7.0 — Rebalanced Rank Tiers
+
+- Reworked `RANK_TIERS` so the elite tiers are genuinely rare and the middle is
+  no longer a free ride. Old curve gave diamond to the entire top 10% and gold
+  all the way down to the 40th percentile.
+- **Denominator changed to active accounts.** Percentiles now divide by
+  `villageStrength.totalPlayers` (players with ≥1 village, ~14.6k) instead of
+  `activatedPlayers` (every avatar ever created, ~18.4k, incl. dead accounts).
+  Falls back to the old avatars count if the field is missing.
+- New percentile cutoffs (as a fraction of active accounts):
+  immortal 0.45% · ascended 0.9% · diamond 2% · emerald 3% · platinum 6%
+  · gold 14% · silver 20% · bronze 30% · iron rest.
+- Net effect: a rank in the top ~12% of active players reads as **gold**, and
+  iron covers the bottom ~70%.
+
+---
+
 ## v4.6.0 — Playtime
 
 - **New:** Header now shows playtime — elapsed time since the first recorded
