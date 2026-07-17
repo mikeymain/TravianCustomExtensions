@@ -887,6 +887,10 @@ function setupAlarmListeners(node, a, uniqueId) {
   if (editBtn) {
     editBtn.onclick = (e) => {
       e.stopPropagation();
+      // The closure's `a` goes stale after edits (cards are reused without
+      // re-binding listeners) — resolve the live alarm so the time prompt
+      // reflects the current remaining time, not the pre-edit schedule.
+      a = currentAlarms.find((x) => x.id === a.id) || a;
       let currentTag = serverTag;
       const tagMatch = a.name.match(/\[[^\]]+\]/);
       if (tagMatch) currentTag = tagMatch[0];
