@@ -71,6 +71,16 @@ async function syncHeroStats(force) {
     }
     document.getElementById("_vpdmg-red").value = totalDmgRed;
 
+    // Mount status — an item in the horse slot makes the hero count as
+    // cavalry against the animals' split defense values
+    const mountedEl = document.getElementById("_vphero-mounted");
+    if (mountedEl) {
+      const horseSlot = Object.keys(equipment).find((k) =>
+        k.toLowerCase().includes("horse"),
+      );
+      mountedEl.value = horseSlot && equipment[horseSlot] ? "1" : "0";
+    }
+
     if (!dataFound) {
       throw new Error("Hero stats not found in API response.");
     }

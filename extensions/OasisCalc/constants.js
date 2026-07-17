@@ -29,17 +29,18 @@ const _BASE_SY = 14;
 // Centralized Regex for performance (Compiled once)
 const UNIT_REGEX = /u(\d+)["'].*?class=["']val(?:ue)?\s*["']>(\d+)/g;
 
+// defI = defense vs infantry, defC = defense vs cavalry (mounted hero counts as cavalry)
 const ANIMAL_STATS = {
-	31: { name: "Rat", def: 20, xp: 1, res: 160 },
-	32: { name: "Spider", def: 40, xp: 1, res: 160 },
-	33: { name: "Snake", def: 60, xp: 1, res: 160 },
-	34: { name: "Bat", def: 50, xp: 1, res: 160 },
-	35: { name: "Wild Boar", def: 33, xp: 2, res: 320 },
-	36: { name: "Wolf", def: 70, xp: 2, res: 320 },
-	37: { name: "Bear", def: 200, xp: 3, res: 480 },
-	38: { name: "Crocodile", def: 240, xp: 3, res: 480 },
-	39: { name: "Tiger", def: 250, xp: 3, res: 480 },
-	40: { name: "Elephant", def: 520, xp: 5, res: 800 },
+	31: { name: "Rat", defI: 25, defC: 20, xp: 1, res: 160 },
+	32: { name: "Spider", defI: 35, defC: 40, xp: 1, res: 160 },
+	33: { name: "Snake", defI: 40, defC: 60, xp: 1, res: 160 },
+	34: { name: "Bat", defI: 66, defC: 50, xp: 1, res: 160 },
+	35: { name: "Wild Boar", defI: 70, defC: 33, xp: 2, res: 320 },
+	36: { name: "Wolf", defI: 80, defC: 70, xp: 2, res: 320 },
+	37: { name: "Bear", defI: 140, defC: 200, xp: 3, res: 480 },
+	38: { name: "Crocodile", defI: 380, defC: 240, xp: 3, res: 480 },
+	39: { name: "Tiger", defI: 170, defC: 250, xp: 3, res: 480 },
+	40: { name: "Elephant", defI: 440, defC: 520, xp: 5, res: 800 },
 };
 
 // Original stats for 3-tribe servers (Romans, Teutons, Gauls only)
@@ -56,6 +57,14 @@ const TROOP_DATA_ORIGINAL = {
 				cost: [120, 100, 150, 30],
 			},
 			{
+				id: "u2",
+				name: "Praetorian",
+				atk: 30,
+				spd: 5,
+				carry: 20,
+				cost: [100, 130, 160, 70],
+			},
+			{
 				id: "u3",
 				name: "Imperian",
 				atk: 70,
@@ -66,6 +75,7 @@ const TROOP_DATA_ORIGINAL = {
 			{
 				id: "u5",
 				name: "EI",
+				cav: true,
 				atk: 120,
 				spd: 14,
 				carry: 100,
@@ -74,6 +84,7 @@ const TROOP_DATA_ORIGINAL = {
 			{
 				id: "u6",
 				name: "EC",
+				cav: true,
 				atk: 180,
 				spd: 10,
 				carry: 70,
@@ -93,6 +104,14 @@ const TROOP_DATA_ORIGINAL = {
 				cost: [95, 75, 40, 40],
 			},
 			{
+				id: "u12",
+				name: "Spearman",
+				atk: 10,
+				spd: 7,
+				carry: 40,
+				cost: [145, 70, 85, 40],
+			},
+			{
 				id: "u13",
 				name: "Axeman",
 				atk: 60,
@@ -103,6 +122,7 @@ const TROOP_DATA_ORIGINAL = {
 			{
 				id: "u15",
 				name: "Paladin",
+				cav: true,
 				atk: 55,
 				spd: 10,
 				carry: 110,
@@ -111,6 +131,7 @@ const TROOP_DATA_ORIGINAL = {
 			{
 				id: "u16",
 				name: "TK",
+				cav: true,
 				atk: 150,
 				spd: 9,
 				carry: 80,
@@ -122,6 +143,14 @@ const TROOP_DATA_ORIGINAL = {
 		name: "Gauls",
 		units: [
 			{
+				id: "u21",
+				name: "Phalanx",
+				atk: 15,
+				spd: 7,
+				carry: 35,
+				cost: [100, 130, 55, 30],
+			},
+			{
 				id: "u22",
 				name: "Swordsman",
 				atk: 65,
@@ -132,6 +161,7 @@ const TROOP_DATA_ORIGINAL = {
 			{
 				id: "u24",
 				name: "TT",
+				cav: true,
 				atk: 90,
 				spd: 19,
 				carry: 75,
@@ -140,6 +170,7 @@ const TROOP_DATA_ORIGINAL = {
 			{
 				id: "u25",
 				name: "Druidrider",
+				cav: true,
 				atk: 45,
 				spd: 16,
 				carry: 35,
@@ -148,6 +179,7 @@ const TROOP_DATA_ORIGINAL = {
 			{
 				id: "u26",
 				name: "Haeduan",
+				cav: true,
 				atk: 140,
 				spd: 13,
 				carry: 65,
@@ -172,6 +204,14 @@ const TROOP_DATA_REBALANCED = {
 				cost: [120, 100, 150, 30],
 			},
 			{
+				id: "u2",
+				name: "Praetorian",
+				atk: 30,
+				spd: 6,
+				carry: 20,
+				cost: [100, 130, 160, 70],
+			},
+			{
 				id: "u3",
 				name: "Imperian",
 				atk: 75,
@@ -182,6 +222,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u5",
 				name: "EI",
+				cav: true,
 				atk: 130,
 				spd: 15,
 				carry: 100,
@@ -190,6 +231,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u6",
 				name: "EC",
+				cav: true,
 				atk: 195,
 				spd: 10,
 				carry: 70,
@@ -209,6 +251,14 @@ const TROOP_DATA_REBALANCED = {
 				cost: [95, 75, 40, 40],
 			},
 			{
+				id: "u12",
+				name: "Spearman",
+				atk: 10,
+				spd: 7,
+				carry: 40,
+				cost: [145, 70, 85, 40],
+			},
+			{
 				id: "u13",
 				name: "Axeman",
 				atk: 65,
@@ -219,6 +269,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u15",
 				name: "Paladin",
+				cav: true,
 				atk: 90,
 				spd: 14,
 				carry: 110,
@@ -227,6 +278,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u16",
 				name: "TK",
+				cav: true,
 				atk: 150,
 				spd: 12,
 				carry: 80,
@@ -238,6 +290,14 @@ const TROOP_DATA_REBALANCED = {
 		name: "Gauls",
 		units: [
 			{
+				id: "u21",
+				name: "Phalanx",
+				atk: 15,
+				spd: 7,
+				carry: 35,
+				cost: [100, 130, 55, 30],
+			},
+			{
 				id: "u22",
 				name: "Swordsman",
 				atk: 70,
@@ -248,6 +308,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u24",
 				name: "TT",
+				cav: true,
 				atk: 110,
 				spd: 19,
 				carry: 75,
@@ -256,6 +317,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u25",
 				name: "Druidrider",
+				cav: true,
 				atk: 45,
 				spd: 16,
 				carry: 35,
@@ -264,6 +326,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u26",
 				name: "Haeduan",
+				cav: true,
 				atk: 150,
 				spd: 13,
 				carry: 65,
@@ -283,6 +346,14 @@ const TROOP_DATA_REBALANCED = {
 				cost: [45, 60, 30, 15],
 			},
 			{
+				id: "u52",
+				name: "Ash Warden",
+				atk: 30,
+				spd: 6,
+				carry: 45,
+				cost: [115, 100, 145, 60],
+			},
+			{
 				id: "u53",
 				name: "Khopesh",
 				atk: 65,
@@ -293,6 +364,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u55",
 				name: "Anhur",
+				cav: true,
 				atk: 50,
 				spd: 15,
 				carry: 50,
@@ -301,6 +373,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u56",
 				name: "Chariot",
+				cav: true,
 				atk: 110,
 				spd: 10,
 				carry: 70,
@@ -320,8 +393,17 @@ const TROOP_DATA_REBALANCED = {
 				cost: [130, 80, 40, 40],
 			},
 			{
+				id: "u62",
+				name: "Bowman",
+				atk: 50,
+				spd: 6,
+				carry: 30,
+				cost: [140, 110, 60, 60],
+			},
+			{
 				id: "u64",
 				name: "Steppe",
+				cav: true,
 				atk: 120,
 				spd: 16,
 				carry: 75,
@@ -330,6 +412,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u65",
 				name: "Marksman",
+				cav: true,
 				atk: 110,
 				spd: 15,
 				carry: 105,
@@ -338,6 +421,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u66",
 				name: "Marauder",
+				cav: true,
 				atk: 180,
 				spd: 14,
 				carry: 80,
@@ -357,6 +441,14 @@ const TROOP_DATA_REBALANCED = {
 				cost: [110, 185, 110, 35],
 			},
 			{
+				id: "u73",
+				name: "Shieldsman",
+				atk: 40,
+				spd: 8,
+				carry: 40,
+				cost: [145, 95, 245, 45],
+			},
+			{
 				id: "u74",
 				name: "Twinsteel",
 				atk: 90,
@@ -367,6 +459,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u75",
 				name: "Elpida",
+				cav: true,
 				atk: 55,
 				spd: 16,
 				carry: 110,
@@ -375,6 +468,7 @@ const TROOP_DATA_REBALANCED = {
 			{
 				id: "u76",
 				name: "Crusher",
+				cav: true,
 				atk: 195,
 				spd: 9,
 				carry: 80,
@@ -411,3 +505,6 @@ let knownOases = new Set();
 let scannedKeys = new Set();
 let sessionScannedOases = new Set();
 let skippedOases = [];
+// Unit ids the user has toggled off in the Troops tab — excluded from all
+// troop calculations and the preview unit pool. Persisted in settings.
+let disabledUnits = new Set();

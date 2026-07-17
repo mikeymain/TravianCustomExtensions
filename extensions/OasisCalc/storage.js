@@ -75,32 +75,37 @@ function clearDatabase() {
 
 function updateDBCount() {
   const el = document.getElementById("_vpdb-count");
-  if (el) el.innerText = `${knownOases.size}`;
+  if (el) el.innerText = `${knownOases.size} stored`;
+  const modalCount = document.getElementById("_vpmodal-count");
+  if (modalCount) modalCount.innerText = `${knownOases.size} stored`;
 }
 
 function showErrors() {
   const modal = document.getElementById("_vpdb-modal");
   const list = document.getElementById("_vpdb-list");
   document.getElementById("_vpmodal-title").innerText = "SKIPPED & ERRORS";
+  const modalCount = document.getElementById("_vpmodal-count");
+  if (modalCount) modalCount.innerText = `${skippedOases.length} skipped`;
+  // The Location · Dist · Garrison column header is meaningless here.
+  const colhead = document.querySelector("._vpmodal-colhead");
+  if (colhead) colhead.style.display = "none";
 
   list.innerHTML = "";
   let html = "";
 
   if (skippedOases.length > 0) {
-    html += `<div style="padding:5px; background:#422006; color:#fdba74; font-weight:bold; margin-top:5px;">⚠️ FILTERED OUT (${skippedOases.length})</div>`;
     skippedOases.forEach((o) => {
       html += `
                 <div class="_vpmodal-item">
-                    <a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" target="_blank" class="_vpmodal-coords">(${escapeHTML(o.x)}|${escapeHTML(o.y)})</a>
-                    <span style="color:#fdba74; font-size:10px;">${escapeHTML(o.reason)}</span>
+                    <a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" target="_blank" class="_vpmodal-coords">${escapeHTML(o.x)}|${escapeHTML(o.y)}</a>
+                    <span class="_vpmodal-gar _vpresult-xp">${escapeHTML(o.reason)}</span>
                 </div>
             `;
     });
   }
 
   if (html === "") {
-    html =
-      '<div style="padding:20px; text-align:center; color:#666;">No errors or skipped items yet.</div>';
+    html = '<div class="_vpresults-empty">No errors or skipped items yet.</div>';
   }
 
   list.innerHTML = html;
@@ -110,7 +115,11 @@ function showErrors() {
 function viewDatabase() {
   const modal = document.getElementById("_vpdb-modal");
   const list = document.getElementById("_vpdb-list");
-  document.getElementById("_vpmodal-title").innerText = "DATABASE";
+  document.getElementById("_vpmodal-title").innerText = "OASIS DATABASE";
+  const modalCount = document.getElementById("_vpmodal-count");
+  if (modalCount) modalCount.innerText = `${knownOases.size} stored`;
+  const colhead = document.querySelector("._vpmodal-colhead");
+  if (colhead) colhead.style.display = "";
 
   const { cx, cy } = getCoords();
   list.innerHTML = "";
@@ -119,17 +128,25 @@ function viewDatabase() {
     const dx = torusDelta(ox, cx);
     const dy = torusDelta(oy, cy);
     const dist = Math.sqrt(dx * dx + dy * dy).toFixed(1);
-    return { x: ox, y: oy, dist: parseFloat(dist) };
+    // Garrison comes from the live results map (animal data); fall back to "—"
+    // for oases known only by location (never scanned with animals this session).
+    const entry = resultsMap.get(key);
+    const garrison =
+      entry && entry.animals && entry.animals.length
+        ? entry.animals
+            .map((a) => `${a.count} ${ANIMAL_STATS[a.id]?.name || a.id}`)
+            .join(" · ")
+        : "—";
+    return { x: ox, y: oy, dist: parseFloat(dist), garrison };
   });
   arr.sort((a, b) => a.dist - b.dist);
   if (arr.length === 0) {
-    list.innerHTML =
-      '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">Empty</div>';
+    list.innerHTML = '<div class="_vpresults-empty">Empty</div>';
   } else {
     arr.forEach((o) => {
       const row = document.createElement("div");
       row.className = "_vpmodal-item";
-      row.innerHTML = `<a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" target="_blank" class="_vpmodal-coords">(${escapeHTML(o.x)}|${escapeHTML(o.y)})</a><span class="_vpmodal-dist">${escapeHTML(o.dist)}</span>`;
+      row.innerHTML = `<a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" target="_blank" class="_vpmodal-coords">${escapeHTML(o.x)}|${escapeHTML(o.y)}</a><span class="_vpmodal-dist">${escapeHTML(o.dist)}</span><span class="_vpmodal-gar">${escapeHTML(o.garrison)}</span>`;
       list.appendChild(row);
     });
   }
@@ -204,9 +221,16 @@ async function fetchVillageTroops(did) {
 }
 
 async function fetchAndStoreTroops() {
+  const btn = document.getElementById("_vpfetch-troops");
   try {
     const village = getActiveVillage();
     if (!village) return;
+
+    // Loading feedback while the village-overview fetch is in flight
+    if (btn) {
+      btn.textContent = "Fetching…";
+      btn.disabled = true;
+    }
 
     const troops = await fetchVillageTroops(village.did);
 
@@ -219,7 +243,17 @@ async function fetchAndStoreTroops() {
     browser.storage.local.set(obj);
 
     prefillTroopsFromStorage(village.name);
-  } catch (_) {}
+    if (btn) btn.textContent = "Fetched ✓";
+  } catch (_) {
+    if (btn) btn.textContent = "Failed";
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      setTimeout(() => {
+        if (btn) btn.textContent = "Fetch Troops";
+      }, 1800);
+    }
+  }
 }
 
 // Persisted text/number inputs and selects. _vpcoords is saved but not
@@ -228,6 +262,7 @@ const SETTING_FIELDS = [
   "_vpradius",
   "_vphero-off",
   "_vpdmg-red",
+  "_vphero-mounted",
   "_vpmax-hp",
   "_vpts-lvl",
   "_vpspeed",
@@ -252,8 +287,19 @@ function saveSettings() {
     document.querySelector("._vptab.active")?.dataset.tab || "hero";
   settings["_vpactive-tab"] = activeTab;
 
+  // Density is a panel class, not an input — persist it explicitly.
+  settings["_vpdensity"] = getDensity();
+
+  // Persist the dragged panel position (set as inline left/top while dragging).
+  const panel = document.getElementById("_vppanel");
+  if (panel && panel.style.left) {
+    settings["_vppos"] = { left: panel.style.left, top: panel.style.top };
+  }
+
   const previewUnit = document.getElementById("_vppreview-unit");
   if (previewUnit) settings["_vppreview-unit"] = previewUnit.value;
+
+  settings["_vpdisabled-units"] = Array.from(disabledUnits);
 
   const tribeId = detectTribe();
   if (tribeId && TROOP_DATA[tribeId]) {
@@ -317,22 +363,49 @@ function loadSettings() {
       savedTab === "hero" ? "" : "none";
     document.getElementById("_vptab-troops").style.display =
       savedTab === "troops" ? "" : "none";
+    setPanelTab(savedTab);
 
     const previewUnit = document.getElementById("_vppreview-unit");
     if (previewUnit && settings["_vppreview-unit"])
       previewUnit.value = settings["_vppreview-unit"];
 
+    // Restore disabled units and reflect them on the (already built) unit grid
+    if (Array.isArray(settings["_vpdisabled-units"])) {
+      disabledUnits = new Set(settings["_vpdisabled-units"]);
+      document.querySelectorAll("._vpunit-cell").forEach((cell) => {
+        cell.classList.toggle(
+          "unit-disabled",
+          disabledUnits.has(cell.dataset.unitId),
+        );
+      });
+    }
+
+    // Restore density (panel class) and sync the mode segmented buttons + hero summary
+    setDensity(settings["_vpdensity"] || "normal");
+    updateModeButtons();
+    updateHeroSummary();
+
+    // Restore a previously dragged panel position
+    if (settings["_vppos"]) {
+      const panel = document.getElementById("_vppanel");
+      if (panel) {
+        panel.style.left = settings["_vppos"].left;
+        panel.style.top = settings["_vppos"].top;
+        panel.style.right = "auto";
+      }
+    }
+
     // Prefill troop inputs and smithy levels from stored data for the active village
     const matched = getActiveVillage();
     if (matched) prefillTroopsFromStorage(matched.name);
 
-    // Update risk slider label after restoring value
+    // Update risk slider label + color after restoring value
     const riskLabel = document.getElementById("_vprisk-label");
     const riskSlider = document.getElementById("_vprisk");
     if (riskLabel && riskSlider) {
-      riskLabel.textContent = getRiskThresholds(
-        parseInt(riskSlider.value),
-      ).label;
+      const lvl = parseInt(riskSlider.value);
+      riskLabel.textContent = getRiskThresholds(lvl).label;
+      riskLabel.className = "_vprisk-label _vprisk-" + lvl;
     }
   });
 }

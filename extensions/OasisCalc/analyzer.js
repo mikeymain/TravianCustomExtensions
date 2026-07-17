@@ -115,15 +115,30 @@ function _debouncedRender() {
   _renderTimer = setTimeout(renderResults, 50);
 }
 
+// Hero counts as cavalry only when a horse is equipped (synced from the hero
+// screen; defaults to mounted, matching the old single-def behaviour).
+function heroIsMounted() {
+  return document.getElementById("_vphero-mounted")?.value !== "0";
+}
+
+// Effective oasis defense for an attacker whose offense is `cavShare` cavalry
+// (0 = pure infantry, 1 = pure cavalry) — the game weighs each defender's two
+// defense values by the attacker's offense split.
+function oasisDefense(animals, cavShare) {
+  let def = 0;
+  animals.forEach((u) => {
+    const s = ANIMAL_STATS[u.id];
+    def += (s.defI * (1 - cavShare) + s.defC * cavShare) * u.count;
+  });
+  return def + OASIS_BASE_DEF;
+}
+
 function calculateMetrics(oasis, s) {
   const dx = torusDelta(oasis.x, s.cx);
   const dy = torusDelta(oasis.y, s.cy);
   const dist = Math.sqrt(dx * dx + dy * dy);
 
-  let totalDef = 0;
-  oasis.animals.forEach((u) => (totalDef += ANIMAL_STATS[u.id].def * u.count));
-
-  const finalDef = totalDef + OASIS_BASE_DEF;
+  const finalDef = oasisDefense(oasis.animals, heroIsMounted() ? 1 : 0);
   const heroOff = Math.max(1, s.heroOff);
   const isHeroStronger = heroOff > finalDef;
   const ratio = isHeroStronger ? finalDef / heroOff : heroOff / finalDef;
@@ -202,21 +217,23 @@ function calculateTroopMetrics(
   const dy = torusDelta(oasis.y, cy);
   const dist = Math.sqrt(dx * dx + dy * dy);
 
-  let totalAtk = 0;
+  let infAtk = 0,
+    cavAtk = 0;
   troopUnits.forEach(({ unit, count, smithyLvl }) => {
     const effectiveAtk = unit.atk * (1 + 0.015 * (smithyLvl || 0));
-    totalAtk += effectiveAtk * count;
+    if (unit.cav) cavAtk += effectiveAtk * count;
+    else infAtk += effectiveAtk * count;
   });
 
-  if (hero) totalAtk += hero.off;
+  if (hero) {
+    if (hero.mounted) cavAtk += hero.off;
+    else infAtk += hero.off;
+  }
 
+  const totalAtk = infAtk + cavAtk;
   if (totalAtk === 0) return null;
 
-  let totalDef = 0;
-  oasis.animals.forEach((u) => {
-    totalDef += ANIMAL_STATS[u.id].def * u.count;
-  });
-  const oasisDef = totalDef + OASIS_BASE_DEF;
+  const oasisDef = oasisDefense(oasis.animals, cavAtk / totalAtk);
 
   const stronger = totalAtk > oasisDef;
   const ratio = stronger ? oasisDef / totalAtk : totalAtk / oasisDef;
@@ -300,10 +317,60 @@ function calculateTroopMetrics(
 }
 
 function getScoreClass(score) {
-  if (score >= 100) return "_vpscore-great";
-  if (score >= 60) return "_vpscore-good";
-  if (score >= 30) return "_vpscore-mid";
+  // Score tiers drive both the badge color and the row's 3px left-border rail.
+  if (score >= 130) return "_vpscore-great";
+  if (score >= 90) return "_vpscore-good";
+  if (score >= 60) return "_vpscore-mid";
   return "_vpscore-low";
+}
+
+// Garrison chips for the detail drawer (from each oasis's `animals`)
+function _garrisonChips(animals) {
+  if (!animals || !animals.length) return '<span class="_vpchip">—</span>';
+  return animals
+    .map(
+      (a) =>
+        `<span class="_vpchip"><b>${escapeHTML(String(a.count))}</b> ${escapeHTML(ANIMAL_STATS[a.id]?.name || String(a.id))}</span>`,
+    )
+    .join("");
+}
+
+// Shared result-row shell. `meta` and `stats` are pre-built HTML strings; the
+// detail drawer markup is always emitted and revealed by CSS only in detail mode.
+function _resultRowHTML(p) {
+  return `
+            <div class="_vpresult-row ${p.scoreClass}">
+                <div class="_vpresult-line">
+                    <div class="_vpresult-body">
+                        <div class="_vpresult-primary">
+                            <span class="_vpresult-value">${p.value}</span>
+                            <span class="_vpresult-unit">${p.unit}</span>
+                        </div>
+                        <div class="_vpresult-meta">${p.meta}</div>
+                    </div>
+                    <span class="_vpscore-badge">${p.score}</span>
+                    <a href="${p.rallyHref}" class="_vpresult-link _vprally-go" target="_blank"${p.rallyAttrs || ""}>${p.rallyLabel}</a>
+                </div>
+                <div class="_vpresult-drawer">
+                    <div class="_vpdrawer-chips">${p.chips}</div>
+                    <div class="_vpdrawer-stats">${p.stats}</div>
+                </div>
+            </div>`;
+}
+
+// Coord (map-go) link + rpm/dist/time + a tab-specific safety field
+function _metaHTML(o, safetyHTML) {
+  return (
+    `<a href="/karte.php?x=${o.x}&y=${o.y}" class="_vpresult-link _vpmap-go">(${o.x}|${o.y})</a>` +
+    `<span class="_vpmeta-rpm">${escapeHTML(o.rpm.toFixed(0))}/m</span>` +
+    `<span class="_vpmeta-dist">${escapeHTML(o.dist)}◇</span>` +
+    `<span class="_vpmeta-time">${escapeHTML(o.time)}m</span>` +
+    safetyHTML
+  );
+}
+
+function _countLineHTML(targets, shown) {
+  return `<div class="_vpcount-line"><span class="_vpcount-targets">${escapeHTML(String(targets))} targets in range</span><span class="_vpcount-avail">${escapeHTML(String(shown))} available</span></div>`;
 }
 
 function getSourceMap(_scanMode) {
@@ -315,6 +382,7 @@ function TROOP_UNIT_COST(cost) {
 }
 
 function renderResults() {
+  updateHeroSummary();
   const activeTab =
     document.querySelector("._vptab.active")?.dataset.tab || "hero";
   if (activeTab === "troops") {
@@ -448,41 +516,41 @@ function renderHeroTab() {
   if (list.length === 0) {
     if (knownInRadius === 0) {
       container.innerHTML =
-        '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
+        '<div class="_vpresults-empty">No oases found yet…</div>';
     } else {
-      container.innerHTML = `<div class="_vpcount-line">${escapeHTML(String(animalsInRadius))} oases with animals</div>`;
+      container.innerHTML = _countLineHTML(animalsInRadius, 0);
     }
     return;
   }
 
   const halfMap = (MAP_SIZE - 1) / 2;
   const villageDid = getSelectedVillageDid();
-  let html = `<div class="_vpcount-line">${escapeHTML(String(animalsInRadius))} oases with animals</div>`;
-  list.slice(0, 20).forEach((o, i) => {
+  const topList = list.slice(0, 20);
+  let html = _countLineHTML(animalsInRadius, topList.length);
+  topList.forEach((o) => {
     const hpCls = hpClass(parseInt(o.hp));
     const scoreClass = getScoreClass(o.rawScore);
     const targetMapId = (-o.y + halfMap) * MAP_SIZE + (o.x + halfMap) + 1;
     const didParam = villageDid ? `&newdid=${villageDid}` : "";
-    html += `
-            <div class="_vpresult-row">
-                <div class="_vprank">#${i + 1}</div>
-                <div class="_vpresult-info">
-                    <div class="_vpresult-main">
-                        <i class="resources_small"></i>${escapeHTML(o.res.toLocaleString())}&#x20;res
-                        <span class="_vpresult-rpm">⚡${escapeHTML(o.rpm.toFixed(0))}/m</span>
-                    </div>
-                    <div class="_vpresult-meta-hero">
-                        <span>📏${escapeHTML(o.dist)}</span>
-                        <span>⏳${escapeHTML(o.time)}m</span>
-                        <span class="${hpCls}">💔-${escapeHTML(o.hp)}%</span>
-                        <span>💔${escapeHTML(String(o.resPerHp))}/hp</span>
-                        <span class="_vpresult-xp">⭐${escapeHTML(String(o.xp))}xp</span>
-                        <span class="${scoreClass}">🏆${escapeHTML(String(o.rawScore.toFixed(0)))}</span>
-                    </div>
-                </div>
-                <a href="/karte.php?x=${o.x}&y=${o.y}" class="_vpresult-link _vpmap-go">(${o.x}|${o.y})</a>
-                <a href="/build.php?gid=16&tt=2&eventType=4&targetMapId=${targetMapId}${didParam}" class="_vpresult-link _vprally-go" target="_blank">Go</a>
-            </div>`;
+    const meta = _metaHTML(
+      o,
+      `<span class="${hpCls}">−${escapeHTML(o.hp)}% hp</span>`,
+    );
+    const stats =
+      `<span>score <b class="_vpresult-xp">${escapeHTML(String(o.rawScore.toFixed(0)))}</b></span>` +
+      `<span>loss <b class="_vpresult-negative">${escapeHTML(o.hp)}%</b></span>` +
+      `<span>res/hp <b style="color:#cfd3d8">${escapeHTML(String(o.resPerHp))}</b></span>`;
+    html += _resultRowHTML({
+      scoreClass,
+      value: `+${escapeHTML(o.res.toLocaleString())}`,
+      unit: "res",
+      meta,
+      score: escapeHTML(String(o.xp)),
+      rallyHref: `/build.php?gid=16&tt=2&eventType=4&targetMapId=${targetMapId}${didParam}`,
+      rallyLabel: "Send",
+      chips: _garrisonChips(o.animals),
+      stats,
+    });
   });
 
   container.innerHTML = html;
@@ -515,11 +583,10 @@ function calculateOptimalTroopCount(
   if (effectiveAtk <= 0) return 1;
 
   const heroOff = hero ? hero.off : 0;
-  const totalRawDef = oasis.animals.reduce(
-    (sum, a) => sum + ANIMAL_STATS[a.id].def * a.count,
-    0,
-  );
-  const oasisDef = totalRawDef + OASIS_BASE_DEF;
+  // The optimizer searches over the troop count, so the stack dominates the
+  // offense split — weigh defense by the unit's type alone. The displayed
+  // metrics recompute with the exact hero+troops split afterwards.
+  const oasisDef = oasisDefense(oasis.animals, unit.cav ? 1 : 0);
 
   const unitCost = unit.cost.reduce((s, v) => s + v, 0);
 
@@ -585,17 +652,28 @@ function renderTroopTabPreview(
 ) {
   if (resultsMap.size === 0) {
     container.innerHTML =
-      '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
+      '<div class="_vpresults-empty">No oases found yet…</div>';
     return;
   }
 
-  // Pick the unit selected in the preview dropdown (default: fastest)
+  // Pick the unit selected in the preview dropdown (default: fastest).
+  // Disabled units are excluded from the pool; a disabled explicit selection
+  // falls back to the fastest enabled unit.
+  const enabledUnits = tribe.units.filter((u) => !disabledUnits.has(u.id));
+  if (enabledUnits.length === 0) {
+    container.innerHTML =
+      '<div class="_vpresults-empty">All units disabled — click a unit icon to re-enable.</div>';
+    return;
+  }
   const previewSel = document.getElementById("_vppreview-unit");
   const previewVal = previewSel ? previewSel.value : "fastest";
+  const fastestEnabled = enabledUnits.reduce((best, u) =>
+    u.spd > best.spd ? u : best,
+  );
   const previewUnit =
     previewVal === "fastest"
-      ? tribe.units.reduce((best, u) => (u.spd > best.spd ? u : best))
-      : tribe.units.find((u) => u.id === previewVal) || tribe.units[0];
+      ? fastestEnabled
+      : enabledUnits.find((u) => u.id === previewVal) || fastestEnabled;
 
   const smithyEl = document.getElementById(`_vpsmithy-${previewUnit.id}`);
   const previewSmithyLvl = smithyEl ? parseInt(smithyEl.value) || 0 : 0;
@@ -666,53 +744,50 @@ function renderTroopTabPreview(
   if (topList.length === 0) {
     if (knownInRadiusTroop === 0) {
       container.innerHTML =
-        '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
+        '<div class="_vpresults-empty">No oases found yet…</div>';
     } else {
-      container.innerHTML = `<div class="_vpcount-line">${escapeHTML(String(animalsInRadiusTroop))} oases with animals</div>`;
+      container.innerHTML = _countLineHTML(animalsInRadiusTroop, 0);
     }
     return;
   }
 
-  let html = `<div class="_vpcount-line">${escapeHTML(String(animalsInRadiusTroop))} oases with animals</div>`;
+  let html = _countLineHTML(animalsInRadiusTroop, topList.length);
 
   const rk = rallyKey();
   const halfMap = (MAP_SIZE - 1) / 2;
   const villageDid = getSelectedVillageDid();
 
-  topList.forEach((o, i) => {
+  topList.forEach((o) => {
     const targetMapId = (-o.y + halfMap) * MAP_SIZE + (o.x + halfMap) + 1;
     const didParam = villageDid ? `&newdid=${villageDid}` : "";
     const rallyUrl = `/build.php?gid=16&tt=2&eventType=4&targetMapId=${targetMapId}${didParam}`;
-    const netClass =
-      o.netRes >= 0 ? "_vpresult-positive" : "_vpresult-negative";
     const netSign = o.netRes >= 0 ? "+" : "";
     const scoreClass = getScoreClass(o.rawScore);
 
-    html += `
-            <div class="_vpresult-row">
-                <div class="_vprank">#${i + 1}</div>
-                <div class="_vpresult-info">
-                    <div class="_vpresult-main">
-                        <span class="${netClass}"><i class="resources_small"></i> ${netSign}${escapeHTML(o.netRes.toLocaleString())}&#x20;net</span>
-                        <span class="_vpresult-rpm">⚡${escapeHTML(o.rpm.toFixed(0))}/m</span>
-                    </div>
-                    <div class="_vpresult-meta-preview">
-                        <span>📏${escapeHTML(o.dist)}</span>
-                        <span>⏳${escapeHTML(o.time)}m</span>
-                        <span style="color:#60a5fa;">🗡️${escapeHTML(String(o.minCount))} ${escapeHTML(previewUnit.name)}s</span>
-                        ${o.troopLossCount > 0 ? `<span class="_vpresult-negative">💀${escapeHTML(String(o.troopLossCount))}</span>` : ""}
-                        ${hero ? `<span class="_vpresult-xp">⭐${escapeHTML(String(o.oasisXP))}xp</span>` : ""}
-                        ${o.heroHpLoss != null ? `<span class="${hpClass(o.heroHpLoss)}">💔-${escapeHTML(String(o.heroHpLoss))}%</span>` : ""}
-                        <span class="${scoreClass}">🏆${escapeHTML(String(o.rawScore.toFixed(0)))}</span>
-                    </div>
-                </div>
-                <a href="/karte.php?x=${o.x}&y=${o.y}" class="_vpresult-link _vpmap-go">(${o.x}|${o.y})</a>
-                <a href="${rallyUrl}"
-                   class="_vpresult-link _vprally-go"
-                   target="_blank"
-                   data-slot="${troopSlot}"
-                   data-count="${o.minCount}">Go</a>
-            </div>`;
+    const lossHTML = `<span class="_vpresult-negative">−${escapeHTML(String(o.troopLossCount))} lost</span>`;
+    const safety =
+      o.heroHpLoss != null
+        ? `<span class="${hpClass(o.heroHpLoss)}">−${escapeHTML(String(o.heroHpLoss))}% hp</span>` +
+          lossHTML
+        : lossHTML;
+    const meta = _metaHTML(o, safety);
+    const stats =
+      `<span>score <b class="_vpresult-xp">${escapeHTML(String(o.rawScore.toFixed(0)))}</b></span>` +
+      `<span>loss <b class="_vpresult-negative">${escapeHTML(String(o.troopLossCount))}</b></span>` +
+      `<span>res/loss <b style="color:#cfd3d8">${escapeHTML(String(Math.round(o.resPerLoss)))}</b></span>`;
+
+    html += _resultRowHTML({
+      scoreClass,
+      value: `${netSign}${escapeHTML(o.netRes.toLocaleString())}`,
+      unit: "net",
+      meta,
+      score: escapeHTML(String(o.oasisXP)),
+      rallyHref: rallyUrl,
+      rallyAttrs: ` data-slot="${troopSlot}" data-count="${o.minCount}"`,
+      rallyLabel: `Send ${escapeHTML(String(o.minCount))}`,
+      chips: _garrisonChips(o.animals),
+      stats,
+    });
   });
 
   container.innerHTML = html;
@@ -737,6 +812,7 @@ function getHeroForTroops() {
     off: parseInt(document.getElementById("_vphero-off").value) || 0,
     dmgRed: parseInt(document.getElementById("_vpdmg-red").value) || 0,
     speed: parseInt(document.getElementById("_vpspeed").value) || 7,
+    mounted: heroIsMounted(),
   };
 }
 
@@ -746,7 +822,7 @@ function renderTroopTab() {
 
   if (!tribeId || !TROOP_DATA[tribeId]) {
     container.innerHTML =
-      '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">Tribe not detected</div>';
+      '<div class="_vpresults-empty">Tribe not detected</div>';
     return;
   }
 
@@ -764,7 +840,8 @@ function renderTroopTab() {
     const smithyEl = document.getElementById(`_vpsmithy-${unit.id}`);
     const count = el ? parseInt(el.value) || 0 : 0;
     const smithyLvl = smithyEl ? parseInt(smithyEl.value) || 0 : 0;
-    if (count > 0) troopUnits.push({ unit, count, smithyLvl });
+    if (count > 0 && !disabledUnits.has(unit.id))
+      troopUnits.push({ unit, count, smithyLvl });
   });
 
   const riskLevel = parseInt(document.getElementById("_vprisk")?.value) || 3;
@@ -825,46 +902,49 @@ function renderTroopTab() {
   });
 
   if (list.length === 0 && resultsMap.size > 0) {
-    container.innerHTML = `<div style="padding:10px;text-align:center;color:#fb923c;font-size:10px;">No oases in radius. Found ${escapeHTML(String(resultsMap.size))} total.</div>`;
+    container.innerHTML = `<div class="_vpresults-empty">No oases in radius. Found ${escapeHTML(String(resultsMap.size))} total.</div>`;
     return;
   }
   if (list.length === 0) {
     container.innerHTML =
-      '<div style="padding:10px;text-align:center;color:#555;font-size:10px;">No oases found yet...</div>';
+      '<div class="_vpresults-empty">No oases found yet…</div>';
     return;
   }
 
   const halfMap = (MAP_SIZE - 1) / 2;
   const villageDid = getSelectedVillageDid();
-  let html = "";
-  list.slice(0, 20).forEach((o, i) => {
-    const netClass =
-      o.netRes >= 0 ? "_vpresult-positive" : "_vpresult-negative";
+  const topList = list.slice(0, 20);
+  const animalsInRadius = countResultsInRadius(cx, cy, radius);
+  let html = _countLineHTML(animalsInRadius, topList.length);
+  topList.forEach((o) => {
     const netSign = o.netRes >= 0 ? "+" : "";
     const scoreClass = getScoreClass(o.rawScore);
     const targetMapId = (-o.y + halfMap) * MAP_SIZE + (o.x + halfMap) + 1;
     const didParam = villageDid ? `&newdid=${villageDid}` : "";
 
-    html += `
-            <div class="_vpresult-row">
-                <div class="_vprank">#${i + 1}</div>
-                <div class="_vpresult-info">
-                    <div class="_vpresult-main">
-                        <span class="${netClass}"><i class="resources_small"></i> ${netSign}${escapeHTML(o.netRes.toLocaleString())}&#x20;net</span>
-                        <span class="_vpresult-rpm">⚡${escapeHTML(o.rpm.toFixed(0))}/m</span>
-                    </div>
-                    <div class="_vpresult-meta-village">
-                        <span>📏${escapeHTML(o.dist)}</span>
-                        <span>⏳${escapeHTML(o.time)}m</span>
-                        <span class="_vpresult-negative">💀-${escapeHTML(o.troopLossRes.toLocaleString())} (${escapeHTML(String(o.troopLossCount))})</span>
-                        ${hero ? `<span class="_vpresult-xp">⭐${escapeHTML(String(o.oasisXP))}xp</span>` : ""}
-                        ${o.heroHpLoss != null ? `<span class="${hpClass(o.heroHpLoss)}">💔-${escapeHTML(String(o.heroHpLoss))}%</span>` : ""}
-                        <span class="${scoreClass}">🏆${escapeHTML(String(o.rawScore.toFixed(0)))}</span>
-                    </div>
-                </div>
-                <a href="/karte.php?x=${o.x}&y=${o.y}" class="_vpresult-link _vpmap-go">(${o.x}|${o.y})</a>
-                <a href="/build.php?gid=16&tt=2&eventType=4&targetMapId=${targetMapId}${didParam}" class="_vpresult-link _vprally-go" target="_blank">Go</a>
-            </div>`;
+    const lossHTML = `<span class="_vpresult-negative">−${escapeHTML(String(o.troopLossCount))} lost</span>`;
+    const safety =
+      o.heroHpLoss != null
+        ? `<span class="${hpClass(o.heroHpLoss)}">−${escapeHTML(String(o.heroHpLoss))}% hp</span>` +
+          lossHTML
+        : lossHTML;
+    const meta = _metaHTML(o, safety);
+    const stats =
+      `<span>score <b class="_vpresult-xp">${escapeHTML(String(o.rawScore.toFixed(0)))}</b></span>` +
+      `<span>loss <b class="_vpresult-negative">−${escapeHTML(o.troopLossRes.toLocaleString())} (${escapeHTML(String(o.troopLossCount))})</b></span>` +
+      `<span>res/loss <b style="color:#cfd3d8">${escapeHTML(String(Math.round(o.resPerLoss)))}</b></span>`;
+
+    html += _resultRowHTML({
+      scoreClass,
+      value: `${netSign}${escapeHTML(o.netRes.toLocaleString())}`,
+      unit: "net",
+      meta,
+      score: escapeHTML(String(o.oasisXP)),
+      rallyHref: `/build.php?gid=16&tt=2&eventType=4&targetMapId=${targetMapId}${didParam}`,
+      rallyLabel: "Send",
+      chips: _garrisonChips(o.animals),
+      stats,
+    });
   });
 
   container.innerHTML = html;
