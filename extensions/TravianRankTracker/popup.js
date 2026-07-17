@@ -638,7 +638,7 @@ function renderUI(data, history) {
 	addGen("Prod / Hour", data.rankProd, data.valProd, "rankProd", "valProd");
 	const prodSoFarDisplay =
 		data.valBounty != null && data.valProdSoFar != null
-			? `${data.valProdSoFar.toLocaleString()} / ${data.valBounty.toLocaleString()}`
+			? `${data.valBounty.toLocaleString()} / ${data.valProdSoFar.toLocaleString()}`
 			: null;
 	addGen(
 		"Prod So Far",
