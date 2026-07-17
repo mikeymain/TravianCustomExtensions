@@ -662,64 +662,30 @@
 			}[c]));
 		}
 
-		// Place events on a normalized 0..1 axis. Two stages:
-		//   1. Merge events that share the same second — counter and the
-		//      attacker's return-to-home moment, for instance, are exactly
-		//      simultaneous by construction, so they should share one dot
-		//      and one stacked label cluster.
-		//   2. Labels that would visually collide (within COLLIDE of the
-		//      previous neighbour) flip to a staggered second row; we
-		//      ping-pong the row so 3+ tight clusters don't all stack.
-		function buildTimeline(events) {
-			const merged = [];
-			for (const e of events) {
-				const last = merged[merged.length - 1];
-				if (last && Math.abs(last.t.getTime() - e.t.getTime()) < 1000) {
-					last.labels.push(e.label);
-					// Promote the visual `kind` if a more prominent event
-					// folds in (counter > others).
-					if (e.kind === 'counter' || e.kind === 'hit-us') last.kind = e.kind;
-				} else {
-					merged.push({ t: e.t, kind: e.kind, labels: [e.label] });
-				}
-			}
-
-			const times = merged.map((e) => e.t.getTime());
-			const min = Math.min(...times), max = Math.max(...times);
-			const span = Math.max(max - min, 1);
-			const PAD = 0.06;
-			const COLLIDE = 0.13;
-
-			const positioned = merged.map((e) => ({
-				...e,
-				p: PAD + ((e.t.getTime() - min) / span) * (1 - 2 * PAD),
-				row: 0,
-			}));
-			// Multi-row stagger: pick the lowest row not used by any recent
-			// neighbour within COLLIDE. Allows up to 3 rows for tight 3+
-			// clusters (counter / now / arrival in fast scenarios).
-			for (let i = 0; i < positioned.length; i++) {
-				const used = new Set();
-				for (let j = i - 1; j >= 0 && positioned[i].p - positioned[j].p < COLLIDE; j--) {
-					used.add(positioned[j].row);
-				}
-				let row = 0;
-				while (used.has(row)) row++;
-				positioned[i].row = Math.min(row, 2);
-			}
-
-			const marks = positioned.map((e) => {
-				const labelHtml = e.labels.map((l) => `<span>${escapeHtml(l)}</span>`).join('');
+		// Vertical sequence of the events that matter, in time order. A
+		// stacked rail can never overlap (unlike the old horizontal strip),
+		// so no collision/stagger logic is needed — just render rows.
+		// `events` arrive pre-sorted; the last row drops its connector line.
+		function buildSequence(events) {
+			const rows = events.map((e, i) => {
+				const isLast = i === events.length - 1;
 				return `
-					<div class="ca__tl-mark" data-kind="${e.kind}" data-row="${e.row}" style="--p:${e.p}">
-						<span class="ca__tl-time">${escapeHtml(fmtTime(e.t))}</span>
-						<span class="ca__tl-dot"></span>
-						<span class="ca__tl-label">${labelHtml}</span>
+					<div class="ca__seq-row" data-kind="${e.kind}">
+						<span class="ca__seq-time">${escapeHtml(fmtTime(e.t))}</span>
+						<span class="ca__seq-rail">
+							<span class="ca__seq-dot"></span>
+							${isLast ? '' : '<span class="ca__seq-line"></span>'}
+						</span>
+						<span class="ca__seq-body">
+							<span class="ca__seq-label">${escapeHtml(e.label)}</span>
+							${e.desc ? `<span class="ca__seq-desc">${escapeHtml(e.desc)}</span>` : ''}
+						</span>
 					</div>`;
 			}).join('');
 			return `
-				<div class="ca__timeline">
-					${marks}
+				<div class="ca__seq">
+					<div class="ca__seq-head">Sequence</div>
+					${rows}
 				</div>`;
 		}
 
@@ -730,26 +696,26 @@
 			}
 			const ms = launchAt.getTime() - Date.now();
 			if (ms <= -1000) {
-				return { cls: 'ca__status--bad', label: 'Too late', value: 'MISSED', sub: `Should have launched ${fmtDuration(-ms / 1000)} ago.` };
+				return { cls: 'ca__answer--bad', label: 'Too late', value: 'MISSED', sub: `Should have launched ${fmtDuration(-ms / 1000)} ago.` };
 			}
 			if (ms <= 10_000) {
-				return { cls: 'ca__status--bad', label: 'Launch now', value: 'NOW', sub: 'Send the counter immediately.' };
+				return { cls: 'ca__answer--bad', label: 'Launch now', value: 'NOW', sub: 'Send the counter immediately.' };
 			}
 			if (ms <= 10 * 60 * 1000) {
-				return { cls: 'ca__status--warn', label: 'Launch in', value: fmtDuration(ms / 1000), sub: `at ${fmtTime(launchAt)}` };
+				return { cls: 'ca__answer--warn', label: 'Launch in', value: fmtDuration(ms / 1000), sub: `at ${fmtTime(launchAt)}` };
 			}
-			return { cls: 'ca__status--ok', label: 'Launch in', value: fmtDuration(ms / 1000), sub: `at ${fmtTime(launchAt)}` };
+			return { cls: 'ca__answer--ok', label: 'Launch in', value: fmtDuration(ms / 1000), sub: `at ${fmtTime(launchAt)}` };
 		}
 
-		// Re-render just the banner — cheap; runs once per second.
+		// Re-render just the answer block — cheap; runs once per second.
 		function renderStatus(launchAt) {
 			const s = statusFor(launchAt);
-			const node = outEl.querySelector('.ca__status');
+			const node = outEl.querySelector('.ca__answer');
 			if (!node) return;
-			node.className = `ca__status ${s.cls}`.trim();
-			node.querySelector('.ca__status-label').textContent = s.label;
+			node.className = `ca__answer ${s.cls}`.trim();
+			node.querySelector('.ca__answer-label').textContent = s.label;
 			node.querySelector('.ca__countdown').textContent = s.value;
-			node.querySelector('.ca__countdown-sub').textContent = s.sub;
+			node.querySelector('.ca__answer-note').textContent = s.sub;
 		}
 
 		function recompute() {
@@ -798,47 +764,35 @@
 
 			plan = { counterDepart };
 
-			// Timeline events. Arrival is user input — the interesting
-			// calculated moment is `returns`, when the attacker's army gets
-			// back home using its own troop speed. Counter must land there.
+			// Sequence events in time order. Arrival is user input; the
+			// calculated moments are `returns` (attacker army home) and the
+			// counter launch. Each carries a short desc for the sequence rail.
 			const events = [];
-			if (counterDepart) events.push({ t: counterDepart, kind: 'counter', label: 'Counter' });
-			events.push({ t: arrival, kind: 'hit-us',  label: 'Attacker hits us' });
-			events.push({ t: returns, kind: 'return',  label: 'Attacker returns' });
+			events.push({ t: arrival, kind: 'hit-us', label: 'Attack hits us', desc: 'their army turns for home' });
+			if (counterDepart) events.push({ t: counterDepart, kind: 'counter', label: 'Launch your counter \u2192', desc: `travel ${fmtDuration(tInt)} \u00b7 ${distInt.toFixed(1)} f` });
+			events.push({ t: returns, kind: 'return', label: 'Army home \u00b7 counter lands', desc: counterDepart ? 'snipe connects' : 'attacker army back home' });
 			events.sort((a, b) => a.t - b.t);
 
-			const counterRow = counterDepart
-				? `<div class="ca__out-row ca__out-row--hl">
-						<span class="ca__out-key">Counter launch</span>
-						<span class="ca__out-val">${fmtTime(counterDepart)}</span>
-						<span class="ca__out-sub">travel ${fmtDuration(tInt)} · ${distInt.toFixed(1)} f</span>
-					</div>`
+			// Bottom raw strip — distances + counter travel only. Each side
+			// is a grid cell; CSS draws the divider between them so it aligns
+			// with the answer/sequence column boundary above.
+			const rawCounter = counterDepart
+				? `<span><b>Counter</b> ${distInt.toFixed(1)} f \u00b7 travel ${fmtDuration(tInt)}</span>`
 				: '';
 
 			outEl.className = 'ca__out ca__out--rich';
 			outEl.innerHTML = `
-				<div class="ca__status">
-					<span class="ca__status-label"></span>
-					<span class="ca__countdown"></span>
-					<span class="ca__countdown-sub"></span>
-					${counterDepart ? `<button type="button" class="ca__copy" data-copy="${escapeHtml(fmtTime(counterDepart))}" title="Copy launch time">Copy</button>` : ''}
+				<div class="ca__plan">
+					<div class="ca__answer">
+						<span class="ca__answer-label"></span>
+						<span class="ca__countdown"></span>
+						<span class="ca__answer-note"></span>
+					</div>
+					${buildSequence(events)}
 				</div>
-				${buildTimeline(events)}
-				<div class="ca__out-rows">
-					<div class="ca__out-row">
-						<span class="ca__out-key">Att. distance</span>
-						<span class="ca__out-val">${distAtt.toFixed(1)} fields</span>
-						<span class="ca__out-sub">one-way ${fmtDuration(tAtt)}</span>
-					</div>
-					<div class="ca__out-row">
-						<span class="ca__out-key">Att. departed</span>
-						<span class="ca__out-val">${fmtTime(depart)}</span>
-					</div>
-					<div class="ca__out-row">
-						<span class="ca__out-key">Returns at</span>
-						<span class="ca__out-val">${fmtTime(returns)}</span>
-					</div>
-					${counterRow}
+				<div class="ca__raw">
+					<span><b>Att</b> ${distAtt.toFixed(1)} f</span>
+					${rawCounter}
 				</div>`;
 
 			renderStatus(counterDepart);
@@ -847,18 +801,7 @@
 		// Wire up live recompute on any change/input within the panel.
 		root.addEventListener('input', () => { recompute(); scheduleSave(); });
 		root.addEventListener('change', () => { recompute(); scheduleSave(); });
-		// Click delegation for the copy button (re-rendered on every recompute).
-		root.addEventListener('click', (ev) => {
-			const btn = ev.target.closest('.ca__copy');
-			if (!btn) return;
-			const text = btn.getAttribute('data-copy') || '';
-			navigator.clipboard.writeText(text).then(() => {
-				btn.classList.add('is-copied');
-				btn.textContent = 'Copied';
-				setTimeout(() => { btn.classList.remove('is-copied'); btn.textContent = 'Copy'; }, 1200);
-			}).catch(() => {});
-		});
-		// 1-Hz countdown refresh — cheap, only touches the banner. Tracked
+		// 1-Hz countdown refresh — cheap, only touches the answer block. Tracked
 		// so we can drop it on page unload (cleanliness, not necessity).
 		const tickId = setInterval(() => { if (plan) renderStatus(plan.counterDepart); }, 1000);
 		window.addEventListener('beforeunload', () => clearInterval(tickId), { once: true });

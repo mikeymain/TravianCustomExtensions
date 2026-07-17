@@ -819,11 +819,11 @@ body:has(#tab-counter.is-active) .app {
 	padding: 6px 0;
 }
 
-/* --- Counter-attack: reworked output ----------------------------------- */
-/* Output stack: status banner → timeline → diagram → numeric rows.
-   Block layout — the parent .ca__out is flex-column, which would shrink
-   our absolutely-populated sections to 0px. Reset to block, and lock
-   flex-shrink:0 so the surrounding flex column doesn't crop us. */
+/* --- Counter-attack: reworked output (split: answer + vertical sequence) -
+   Two-column plan — the answer hero on the left, a vertical event rail on
+   the right. A stacked rail can never overlap, so the old horizontal
+   timeline's collision problem is gone. Block container so the inner
+   sections don't get shrunk by the parent flex column. */
 .ca__out--rich {
 	display: block;
 	gap: 0;
@@ -831,47 +831,45 @@ body:has(#tab-counter.is-active) .app {
 	flex: 0 0 auto;
 	min-height: 0;
 }
-/* Status banner — hero treatment. Layout: [label stack] [hero countdown] [copy].
-   The countdown is the dominant element; everything else orbits it. */
-.ca__status {
+.ca__plan {
+	display: grid;
+	grid-template-columns: minmax(210px, 0.85fr) 1.15fr;
+}
+@media (max-width: 560px) {
+	.ca__plan { grid-template-columns: 1fr; }
+}
+
+/* Left column — the answer. Hero countdown is the dominant element; the
+   accent border + countdown color shift with status (ok/warn/bad). */
+.ca__answer {
 	display: flex;
-	align-items: center;
-	gap: 18px;
-	padding: 18px 24px;
-	border-bottom: 1px solid var(--border-subtle);
+	flex-direction: column;
+	gap: 9px;
+	justify-content: center;
+	padding: 20px 22px;
+	border-right: 1px solid var(--border-subtle);
+	border-left: 3px solid var(--amber);
 	background:
-		linear-gradient(180deg, rgba(255, 184, 77, 0.04), transparent 60%),
+		linear-gradient(180deg, rgba(255, 184, 77, 0.045), transparent 55%),
 		repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 3px),
 		var(--bg-raised);
-	position: relative;
-	overflow: hidden;
 }
-/* Hairline tick marks along the top edge — gives the banner a console feel. */
-.ca__status::before {
-	content: '';
-	position: absolute;
-	left: 0; right: 0; top: 0;
-	height: 6px;
-	background: repeating-linear-gradient(90deg,
-		var(--border-visible) 0 1px, transparent 1px 14px);
-	opacity: 0.35;
-	pointer-events: none;
+@media (max-width: 560px) {
+	.ca__answer { border-right: none; border-bottom: 1px solid var(--border-subtle); }
 }
-.ca__status-label {
+.ca__answer-label {
 	font-family: var(--font-mono);
-	font-size: 10.5px;
+	font-size: 10px;
 	font-weight: 500;
-	letter-spacing: 0.24em;
+	letter-spacing: 0.22em;
 	text-transform: uppercase;
 	color: var(--text-secondary);
-	line-height: 1.2;
 	display: inline-flex;
 	align-items: center;
-	gap: 10px;
-	padding: 6px 12px 6px 0;
-	position: relative;
+	gap: 9px;
+	line-height: 1.2;
 }
-.ca__status-label::before {
+.ca__answer-label::before {
 	content: '';
 	width: 8px; height: 8px;
 	background: var(--amber);
@@ -879,210 +877,151 @@ body:has(#tab-counter.is-active) .app {
 	box-shadow: 0 0 10px var(--amber-glow);
 	flex-shrink: 0;
 }
-.ca__status--bad .ca__status-label::before { background: var(--rose); box-shadow: 0 0 10px rgba(251, 113, 133, 0.55); }
-.ca__status--ok  .ca__status-label::before { background: var(--emerald); box-shadow: 0 0 10px rgba(52, 211, 153, 0.5); }
 .ca__countdown {
 	font-family: var(--font-mono);
-	font-size: 40px;
+	font-size: 44px;
 	font-weight: 600;
 	letter-spacing: 0.02em;
 	color: var(--amber);
 	line-height: 1;
 	font-variant-numeric: tabular-nums;
 	text-shadow: 0 0 28px rgba(245, 166, 35, 0.35);
-	position: absolute;
-	left: 49.8%;
-	top: 50%;
-	transform: translate(-50%, -50%);
-	pointer-events: none;
 }
-.ca__countdown-sub {
+.ca__answer-note {
 	font-family: var(--font-mono);
-	font-size: 11px;
-	letter-spacing: 0.08em;
+	font-size: 11.5px;
+	letter-spacing: 0.04em;
 	color: var(--text-secondary);
-	margin-left: auto;
-	text-align: right;
-	max-width: 30ch;
 	line-height: 1.4;
-	transform: translateX(10px);
 }
-.ca__status--ok    .ca__countdown { color: var(--emerald); text-shadow: 0 0 28px rgba(52, 211, 153, 0.35); }
-.ca__status--warn  .ca__countdown { color: var(--amber-hi); text-shadow: 0 0 28px rgba(255, 184, 77, 0.45); }
-.ca__status--bad   .ca__countdown { color: var(--rose); text-shadow: 0 0 28px rgba(251, 113, 133, 0.4); animation: ca-pulse 1.8s ease-in-out infinite; }
-.ca__status--ok   { border-left: 3px solid var(--emerald); }
-.ca__status--warn { border-left: 3px solid var(--amber-hi); }
-.ca__status--bad  { border-left: 3px solid var(--rose); }
+.ca__answer--ok    { border-left-color: var(--emerald); }
+.ca__answer--warn  { border-left-color: var(--amber-hi); }
+.ca__answer--bad   { border-left-color: var(--rose); }
+.ca__answer--ok   .ca__answer-label::before { background: var(--emerald); box-shadow: 0 0 10px rgba(52, 211, 153, 0.5); }
+.ca__answer--bad  .ca__answer-label::before { background: var(--rose); box-shadow: 0 0 10px rgba(251, 113, 133, 0.55); }
+.ca__answer--ok    .ca__countdown { color: var(--emerald); text-shadow: 0 0 28px rgba(52, 211, 153, 0.35); }
+.ca__answer--warn  .ca__countdown { color: var(--amber-hi); text-shadow: 0 0 28px rgba(255, 184, 77, 0.45); }
+.ca__answer--bad   .ca__countdown { color: var(--rose); text-shadow: 0 0 28px rgba(251, 113, 133, 0.4); animation: ca-pulse 1.8s ease-in-out infinite; }
 @keyframes ca-pulse {
 	0%, 100% { opacity: 1; }
 	50%      { opacity: 0.78; }
 }
 
-/* Horizontal time strip. Positions are set inline via --p (0..1). */
-.ca__timeline {
-	position: relative;
-	margin: 10px 28px 12px;
-	height: 80px;
+/* Right column — vertical event rail. Each row: [time] [dot+line] [body].
+   The connector line is omitted on the last row by the renderer. */
+.ca__seq {
+	display: flex;
+	flex-direction: column;
+	padding: 16px 20px 14px;
 }
-.ca__tl-mark {
-	position: absolute;
-	top: 0; bottom: 0;
-	left: calc(var(--p) * 100%);
-	transform: translateX(-50%);
+.ca__seq-head {
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	color: var(--text-tertiary);
+	margin-bottom: 6px;
+}
+.ca__seq-row {
+	display: grid;
+	grid-template-columns: 72px 20px 1fr;
+	align-items: start;
+	column-gap: 9px;
+}
+.ca__seq-time {
+	font-family: var(--font-mono);
+	font-size: 12px;
+	color: var(--text-primary);
+	text-align: right;
+	padding-top: 6px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.ca__seq-rail {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 2px;
+	align-self: stretch;
 }
-.ca__tl-dot {
-	width: 10px; height: 10px;
-	margin-top: 12px;
+.ca__seq-dot {
+	width: 11px; height: 11px;
+	margin-top: 7px;
 	border-radius: 50%;
 	background: var(--text-tertiary);
-	border: 2px solid var(--bg-base);
-	box-shadow: 0 0 0 1px var(--border-visible);
-	position: relative;
+	flex-shrink: 0;
 }
-.ca__tl-dot::after {
-	content: '';
-	position: absolute;
-	inset: -6px;
-	border-radius: 50%;
-	pointer-events: none;
+.ca__seq-line {
+	width: 2px;
+	flex: 1;
+	min-height: 18px;
+	background: var(--border-visible);
 }
-.ca__tl-mark[data-kind="now"]      .ca__tl-dot {
-	background: var(--text-secondary);
-	border-radius: 1px;
-	width: 8px; height: 8px;
-	margin-top: 13px;
-	transform: rotate(45deg);
-	transform-origin: center;
-}
-.ca__tl-mark[data-kind="launch"]   .ca__tl-dot { background: var(--amber); box-shadow: 0 0 0 1px var(--amber-glow), 0 0 10px var(--amber-glow); }
-.ca__tl-mark[data-kind="arrival"]  .ca__tl-dot { background: var(--rose); box-shadow: 0 0 0 1px rgba(251, 113, 133, 0.5), 0 0 10px rgba(251, 113, 133, 0.4); }
-.ca__tl-mark[data-kind="return"]   .ca__tl-dot { background: var(--emerald); box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.5), 0 0 8px rgba(52, 211, 153, 0.3); }
-.ca__tl-mark[data-kind="counter"]  .ca__tl-dot {
-	background: var(--amber-hi);
-	box-shadow: 0 0 0 1px var(--amber-glow), 0 0 12px var(--amber-glow);
-}
-.ca__tl-mark[data-kind="counter"]  .ca__tl-dot::after {
-	border: 1px solid rgba(255, 184, 77, 0.4);
-	animation: ca-pulse 1.8s ease-in-out infinite;
-}
-/* "Hit us" — if the attacker came at our village instead. Hollow rose
-   ring so it reads as a threat without competing with the actual arrival
-   dot at the target. */
-.ca__tl-mark[data-kind="hit-us"]   .ca__tl-dot {
-	background: transparent;
-	border-color: var(--rose);
-	box-shadow: 0 0 0 1px rgba(251, 113, 133, 0.4), inset 0 0 0 1px rgba(251, 113, 133, 0.5);
-}
-/* Time-then-label stack below each dot, with a real gap between them.
-   Each row block is ~36px tall (time 12 + gap 7 + label 11 + breath). */
-.ca__tl-time {
-	position: absolute;
-	top: 30px;
-	font-family: var(--font-mono);
-	font-size: 11.5px;
-	font-weight: 500;
-	color: var(--text-primary);
-	white-space: nowrap;
-	font-variant-numeric: tabular-nums;
-	line-height: 1;
-}
-.ca__tl-label {
-	position: absolute;
-	top: 47px;
+.ca__seq-body {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	gap: 1px;
+	gap: 2px;
+	padding: 4px 0 16px;
+}
+.ca__seq-row:last-child .ca__seq-body { padding-bottom: 0; }
+.ca__seq-label {
 	font-family: var(--font-mono);
 	font-size: 9.5px;
 	letter-spacing: 0.14em;
 	text-transform: uppercase;
 	color: var(--text-secondary);
-	white-space: nowrap;
-	line-height: 1.1;
+	line-height: 1.2;
 }
+.ca__seq-desc {
+	font-size: 11px;
+	color: var(--text-tertiary);
+	line-height: 1.3;
+}
+/* Per-event coloring of dot, connector and label. */
+.ca__seq-row[data-kind="hit-us"]  .ca__seq-dot {
+	background: transparent;
+	box-shadow: 0 0 0 2px var(--rose), inset 0 0 0 1px rgba(251, 113, 133, 0.4);
+}
+.ca__seq-row[data-kind="hit-us"]  .ca__seq-label { color: var(--rose); }
+.ca__seq-row[data-kind="counter"] .ca__seq-dot {
+	background: var(--amber-hi);
+	box-shadow: 0 0 0 1px var(--amber-glow), 0 0 12px var(--amber-glow);
+}
+.ca__seq-row[data-kind="counter"] .ca__seq-label { color: var(--amber); }
+.ca__seq-row[data-kind="return"]  .ca__seq-dot {
+	background: var(--emerald);
+	box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.5), 0 0 8px rgba(52, 211, 153, 0.35);
+}
+.ca__seq-row[data-kind="return"]  .ca__seq-label,
+.ca__seq-row[data-kind="return"]  .ca__seq-time { color: var(--emerald); font-weight: 600; }
+.ca__seq-row[data-kind="counter"] .ca__seq-time { color: var(--amber-hi); font-weight: 600; }
 
-/* Diagram + numeric rows side-by-side. Fixed-width diagram so the rows
-   column always has room to render on one line; top-aligned so neither
-   column stretches into empty space. */
-/* Numeric rows below the timeline. Each row is a console readout:
-   key on the left in a fixed column, value in bright mono, sub note trailing. */
-.ca__out-rows {
-	display: flex;
-	flex-direction: column;
-	padding: 6px 22px 8px 16px;
+/* Bottom raw strip — grid mirrors .ca__plan columns so the cell divider
+   lines up exactly with the answer/sequence boundary above. */
+.ca__raw {
+	display: grid;
+	grid-template-columns: minmax(210px, 0.85fr) 1.15fr;
 	border-top: 1px solid var(--border-subtle);
-	background: linear-gradient(180deg, rgba(0, 0, 0, 0.12), transparent 40%);
-	position: relative;
-	z-index: 1;
-}
-.ca__out-rows .ca__out-row {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	column-gap: 14px;
-	row-gap: 0;
-	padding: 10px 0;
-	border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
-}
-.ca__out-rows .ca__out-row:last-child { border-bottom: none; }
-.ca__out-rows .ca__out-key {
-	flex: 0 0 130px;
-	position: relative;
-	padding-left: 12px;
-}
-.ca__out-rows .ca__out-key::before {
-	content: '';
-	position: absolute;
-	left: 0; top: 50%;
-	width: 4px; height: 4px;
-	background: var(--text-tertiary);
-	transform: translateY(-50%) rotate(45deg);
-}
-.ca__out-rows .ca__out-row--hl .ca__out-key::before { background: var(--amber); }
-.ca__out-rows .ca__out-val { flex: 0 1 auto; min-width: 0; font-size: 14px; }
-.ca__out-rows .ca__out-sub { flex: 0 1 auto; min-width: 0; opacity: 0.72; }
-
-/* Copy-to-clipboard pill in the status banner. */
-.ca__copy {
-	all: unset;
+	background: rgba(0, 0, 0, 0.14);
 	font-family: var(--font-mono);
-	font-size: 10px;
-	letter-spacing: 0.2em;
-	text-transform: uppercase;
+	font-size: 11px;
 	color: var(--text-secondary);
-	padding: 7px 14px;
-	border: 1px solid var(--border-visible);
-	border-radius: 2px;
-	background: rgba(0, 0, 0, 0.2);
-	cursor: pointer;
-	transition: background 140ms var(--ease), color 140ms var(--ease),
-		border-color 140ms var(--ease), transform 140ms var(--ease);
-	transform: translateX(10px);
 }
-.ca__copy:active { transform: translateX(10px) translateY(1px); }
-.ca__copy:hover {
-	background: var(--amber-dim);
-	color: var(--amber);
-	border-color: rgba(245, 166, 35, 0.35);
+.ca__raw > span {
+	padding: 10px 20px;
 }
-.ca__copy.is-copied {
-	background: var(--emerald-dim);
-	color: var(--emerald);
-	border-color: rgba(52, 211, 153, 0.35);
+.ca__raw > span:first-child { padding-left: 25px; }
+.ca__raw > span + span { border-left: 1px solid var(--border-subtle); margin-left: -2px; padding-left: 22px; }
+.ca__raw b {
+	color: var(--text-tertiary);
+	font-weight: 500;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	font-size: 9.5px;
 }
-
-/* Timeline label stagger: marks tagged with data-row="1" push their bottom
-   label down to a second row so adjacent labels don't overlap. */
-.ca__timeline { height: 80px; }
-.ca__tl-mark[data-row="1"] .ca__tl-time  { top: 66px; }
-.ca__tl-mark[data-row="1"] .ca__tl-label { top: 83px; }
-.ca__tl-mark[data-row="2"] .ca__tl-time  { top: 102px; }
-.ca__tl-mark[data-row="2"] .ca__tl-label { top: 119px; }
+@media (max-width: 560px) {
+	.ca__raw { grid-template-columns: 1fr; }
+	.ca__raw > span + span { border-left: none; border-top: 1px solid var(--border-subtle); }
+}
 
 .lc-reset, .button {
 	all: unset;
@@ -1242,3 +1181,4 @@ body:has(#tab-counter.is-active) .app {
 	.lc-server-row > label { flex: 0 0 130px; font-size: 12px; }
 	.panel__title { font-size: 20px; }
 }
+
