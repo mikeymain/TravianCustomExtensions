@@ -8,6 +8,11 @@ const NIGHT_MODE_CONFIG = {
 	styleId: "travian-night-mode",
 	storageKey: "nightMode",
 	defaultEnabled: true,
+	buttonColorKey: "purpleButtonColor",
+	buttonStyleId: "travian-night-mode-buttons",
+	// Sentinel = "leave the game's native buttons untouched". Any hex value
+	// instead opts the round buttons into recoloring.
+	defaultButtonColor: "default",
 	themeAttribute: "data-theme",
 	themeValues: {
 		dark: "night",
@@ -51,6 +56,10 @@ const THEME = {
 
   /* hue rotation */
   --nm-hue-purple:    164deg;
+
+  /* Fallback for the opt-in round-button recolor; the live value is set inline
+     from the popup, and at the default setting buttons are left native. */
+  --nm-btn-purple:    #71d000;
 }
 `,
 
@@ -73,6 +82,14 @@ const THEME = {
 
 .alliance-bonuses-overview h4.round {
   filter: brightness(1.3) hue-rotate(157deg) !important;
+}
+
+/* Embassy "General information" / "Leave the alliance" headers keep their
+   native light-green bar background, so the lightened body text washes out.
+   Force black for readability. */
+#build.gid18 #info > h4.roundV2.details,
+#build.gid18 #leave > h4.roundV2.details {
+  color: var(--nm-black) !important;
 }
 
 .iconValueBox {
@@ -960,21 +977,10 @@ div.a2b table#short_info {
   filter: hue-rotate(201deg) saturate(1.3) brightness(1.16) !important;
 }
 
-/* Green round buttons */
-.buttonFramed.round.green:before {
-  background-color: #7e31e4 !important;
-  box-shadow: inset 0 -2px 1px 1px #9a64ff, inset 2px -1px 1px 0 #f5cb41, inset -2px -1px 1px 0 #ecc850, inset 0 2px 1px 1px #ffb6f996 !important;
-}
-.buttonFramed.round.green:hover::before {
-  filter: brightness(1.3) !important;
-  background-color: #7e31e4 !important;
-  box-shadow: inset 0 -2px 1px 1px #9a64ff, inset 2px -1px 1px 0 #f5cb41, inset -2px -1px 1px 0 #ecc850, inset 0 2px 1px 1px #ffb6f996 !important;
-}
-.buttonFramed.round.green.disabled:before {
-  background-color: #562299 !important;
-  box-shadow: inset 0 -2px 1px 1px #9a64ff, inset 2px -1px 1px 0 #f5cb41, inset -2px -1px 1px 0 #ecc850, inset 0 2px 1px 1px #ffb6f996 !important;
-  filter: saturate(0.2) brightness(0.72) !important;
-}
+/* Round green buttons are recolored separately and opt-in — see
+   ROUND_BUTTON_RECOLOR_CSS / applyButtonColor() lower in this file. At the
+   default setting nothing here touches them, so the game's native buttons
+   show through unchanged. */
 
 /*green menu buttons*/
 button.textButtonV1.green {
@@ -1187,6 +1193,14 @@ button.textButtonV1.gold.disabled, button.textButtonV1.gold:disabled { color: va
   background-color: var(--nm-base) !important;
 }
 
+/* Waterworks "Bonus level" node (Annexed oasis flow diagram) keeps its
+   native near-white background while night mode lightens the text, leaving
+   a glaring white box. Match it to the dark surface. */
+.bonusLevelInformation,
+.bonusLevelInformation .levelAbove {
+  background-color: var(--nm-base) !important;
+}
+
 #tradeRoutes > div.tradeRouteCollection > div > div {
   color: var(--nm-base) !important;
 }
@@ -1229,6 +1243,14 @@ div#build.gid16 table.troop_details thead a {
 #build > div > form > div.destination > table:nth-child(1) > tbody > tr > td:nth-child(1),
 #build > div > form > div.destination > table:nth-child(1) > tbody > tr > td.compactInput {
   background-color: var(--nm-card) !important;
+}
+
+/* Build-form info row — Travian paints it white; match the dark theme */
+#build > div > form > table > tbody.infos,
+#build > div > form > table > tbody.infos > tr > th,
+#build > div > form > table > tbody.infos > tr > td {
+  background-color: var(--nm-base) !important;
+  color: var(--nm-white) !important;
 }
 
 
@@ -1802,6 +1824,12 @@ div.cropfinder div.inputWrapper {
   color: var(--nm-white) !important;
 }
 
+/* Recharts chart text (axis labels, pie chart values) */
+.recharts-layer text,
+.recharts-text {
+  fill: var(--nm-white) !important;
+}
+
 #serverProgression > h4 {
   color: var(--nm-white) !important;
 }
@@ -2292,6 +2320,7 @@ div.cropBalanceContainer .balanceTroops {
 // ════════════════════════════════════════════════════════════════
 
 let themeObserver = null;
+let currentButtonColor = NIGHT_MODE_CONFIG.defaultButtonColor;
 
 // ════════════════════════════════════════════════════════════════
 // UTILITY FUNCTIONS
@@ -2311,8 +2340,9 @@ function injectCSS(cssText) {
  * Removes the night mode stylesheet
  */
 function removeCSS() {
-	const style = document.getElementById(NIGHT_MODE_CONFIG.styleId);
-	style?.remove();
+	document.getElementById(NIGHT_MODE_CONFIG.styleId)?.remove();
+	document.getElementById(NIGHT_MODE_CONFIG.buttonStyleId)?.remove();
+	document.documentElement.style.removeProperty("--nm-btn-purple");
 }
 
 /**
@@ -2363,13 +2393,78 @@ function stopThemeObserver() {
 function setNightMode(isEnabled) {
 	if (isEnabled) {
 		setGameTheme(NIGHT_MODE_CONFIG.themeValues.dark);
-		injectCSS(Object.values(THEME).join("\n\n"));
+		applyTheme();
 		startThemeObserver();
 	} else {
 		stopThemeObserver();
 		setGameTheme(NIGHT_MODE_CONFIG.themeValues.light);
 		removeCSS();
 	}
+}
+
+/**
+ * Opt-in round-button recolor. Lives in its own <style> element so it can be
+ * added (custom color picked) or removed (default setting → native buttons)
+ * independently of the main theme. Colors derive from --nm-btn-purple via
+ * oklch() so hue and saturation track the picked color.
+ */
+const ROUND_BUTTON_RECOLOR_CSS = `
+.buttonFramed.round.green:before {
+  background-color: var(--nm-btn-purple) !important;
+  /* Vanilla round-button frame border (#34220d, fully round), preserved on the
+     recolored disc so it keeps Travian's crisp dark edge. */
+  border: 1px solid #34220d !important;
+  border-radius: 50% !important;
+  box-shadow: inset 0 -2px 1px 1px oklch(from var(--nm-btn-purple) calc(l - 0.14) c h), inset 2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.14) calc(c * 1.08) h), inset -2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.1) calc(c * 1.05) h), inset 0 2px 2px 1px oklch(from var(--nm-btn-purple) calc(l + 0.1) c h) !important;
+}
+.buttonFramed.round.green:hover::before {
+  filter: brightness(1.15) !important;
+  background-color: var(--nm-btn-purple) !important;
+  box-shadow: inset 0 -2px 1px 1px oklch(from var(--nm-btn-purple) calc(l - 0.14) c h), inset 2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.14) calc(c * 1.08) h), inset -2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.1) calc(c * 1.05) h), inset 0 2px 2px 1px oklch(from var(--nm-btn-purple) calc(l + 0.1) c h) !important;
+}
+.buttonFramed.round.green.disabled:before {
+  background-color: var(--nm-btn-purple) !important;
+  box-shadow: inset 0 -2px 1px 1px oklch(from var(--nm-btn-purple) calc(l - 0.14) c h), inset 2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.14) calc(c * 1.08) h), inset -2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.1) calc(c * 1.05) h), inset 0 2px 2px 1px oklch(from var(--nm-btn-purple) calc(l + 0.1) c h) !important;
+  filter: saturate(0.2) brightness(0.72) !important;
+}`;
+
+/**
+ * Adds or removes the round-button recolor based on the current setting:
+ *   - default sentinel → remove the override → the game's native buttons
+ *   - any hex color    → inject the override, tinted to that color
+ * Also removes the override when night mode is off.
+ */
+function applyButtonColor() {
+	const themeActive = !!document.getElementById(NIGHT_MODE_CONFIG.styleId);
+	const existing = document.getElementById(NIGHT_MODE_CONFIG.buttonStyleId);
+	const isDefault =
+		!currentButtonColor ||
+		currentButtonColor === NIGHT_MODE_CONFIG.defaultButtonColor;
+
+	if (!themeActive || isDefault) {
+		existing?.remove();
+		document.documentElement.style.removeProperty("--nm-btn-purple");
+		return;
+	}
+
+	document.documentElement.style.setProperty(
+		"--nm-btn-purple",
+		currentButtonColor,
+	);
+	const style = existing ?? document.createElement("style");
+	if (!existing) {
+		style.id = NIGHT_MODE_CONFIG.buttonStyleId;
+		(document.head || document.documentElement).appendChild(style);
+	}
+	style.textContent = ROUND_BUTTON_RECOLOR_CSS;
+}
+
+/**
+ * Builds the full theme CSS and injects it, then applies the button color.
+ */
+function applyTheme() {
+	injectCSS(Object.values(THEME).join("\n\n"));
+	applyButtonColor();
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -2383,7 +2478,11 @@ async function initializeNightMode() {
 	try {
 		const result = await chrome.storage.local.get({
 			[NIGHT_MODE_CONFIG.storageKey]: NIGHT_MODE_CONFIG.defaultEnabled,
+			[NIGHT_MODE_CONFIG.buttonColorKey]: NIGHT_MODE_CONFIG.defaultButtonColor,
 		});
+		currentButtonColor =
+			result[NIGHT_MODE_CONFIG.buttonColorKey] ||
+			NIGHT_MODE_CONFIG.defaultButtonColor;
 		const isEnabled = result[NIGHT_MODE_CONFIG.storageKey];
 		setNightMode(isEnabled);
 	} catch {
@@ -2395,8 +2494,15 @@ async function initializeNightMode() {
 // Initialize on load
 initializeNightMode();
 
-// Listen for toggle messages from popup
+// Listen for messages from popup (toggle and/or button color change)
 chrome.runtime.onMessage.addListener((message) => {
-	if (typeof message?.nightMode !== "boolean") return;
-	setNightMode(message.nightMode);
+	if (typeof message?.buttonColor === "string") {
+		currentButtonColor = message.buttonColor;
+		// Hex → tint the buttons live; "default" sentinel → drop the override so
+		// the game's native buttons show through.
+		applyButtonColor();
+	}
+	if (typeof message?.nightMode === "boolean") {
+		setNightMode(message.nightMode);
+	}
 });
