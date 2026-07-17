@@ -90,7 +90,7 @@ const _EGYPTIANS = {
 		{ name: "Ram", unit: "u57", cost: [995, 575, 340, 80] },
 		{ name: "Stone Catapult", unit: "u58", cost: [980, 1510, 660, 100] },
 		{ name: "Nomarch", unit: "u59", cost: [34000, 50000, 34000, 42000] },
-		{ name: "Settler", unit: "u60", cost: [4560, 5890, 4370, 4180] },
+		{ name: "Settler", unit: "u60", cost: [5040, 6510, 4830, 4620] },
 	],
 };
 

@@ -118,17 +118,9 @@ NPC.PullDialogObserver = {
 // ---- Hero Page Observer (display-only indicator) ----
 NPC.HeroPageObserver = {
   init() {
-    if (this._isHeroPage() || this._isMarketplace()) {
+    if (this._isMarketplace()) {
       this._showNeededIndicator();
     }
-  },
-
-  _isHeroPage() {
-    return (
-      window.location.href.includes("/hero") ||
-      document.querySelector("#heroV2") !== null ||
-      document.querySelector(".heroV2Inventory") !== null
-    );
   },
 
   _isMarketplace() {
@@ -573,13 +565,7 @@ NPC.NPCObserver = {
       (e) => {
         const btn = e.target.closest("button.exchange");
         if (!btn) return;
-        const troopAction = btn.closest(".action.troop");
-        if (!troopAction) return;
-        const troopClass = Array.from(troopAction.classList).find((c) =>
-          /^troopt\d+$/.test(c),
-        );
-        if (!troopClass) return;
-        const unitId = parseInt(troopClass.replace("troopt", ""), 10);
+        const unitId = this._unitIdForExchangeButton(btn);
         if (!unitId) return;
         sessionStorage.setItem(
           NPC.STORAGE_KEYS.PENDING_TROOP,
@@ -588,6 +574,44 @@ NPC.NPCObserver = {
       },
       true,
     );
+  },
+
+  // Resolve which unit's "exchange" (NPC) button was clicked.
+  //
+  // The unit icon's `uN` class is the source of truth (tribe-detector reads it
+  // the same way). We do NOT trust the row's `trooptN` class: the Residence/
+  // Palace hardcodes the admin slot troopt9 and the settler slot troopt10 for
+  // every tribe, so only Romans line up — an Egyptian settler row is troopt10
+  // but the unit is really u60. Reading the icon is correct for barracks/stable/
+  // workshop too, where the icon and `trooptN` always agree.
+  _unitIdForExchangeButton(btn) {
+    const scope =
+      btn.closest(".action.troop") ||
+      btn.closest("table.troop_details, tr, .troop, form");
+    if (scope) {
+      for (const el of scope.querySelectorAll('[class*="unit"]')) {
+        if (typeof el.className !== "string") continue;
+        const m = el.className.match(/\bu(\d{1,2})\b/);
+        if (!m) continue;
+        const id = Number(m[1]);
+        // Playable unit ids only: 1-30 (Rom/Teu/Gaul), 51-80 (Egy/Hun/Spa).
+        // 31-50 are Nature/Natars.
+        if ((id >= 1 && id <= 30) || (id >= 51 && id <= 80)) return id;
+      }
+    }
+
+    // Fallback: no unit icon found — derive from the `trooptN` class.
+    const troopAction = btn.closest(".action.troop");
+    if (troopAction) {
+      const troopClass = Array.from(troopAction.classList).find((c) =>
+        /^troopt\d+$/.test(c),
+      );
+      if (troopClass) {
+        const id = parseInt(troopClass.replace("troopt", ""), 10);
+        if (id) return id;
+      }
+    }
+    return null;
   },
 
   stop() {
