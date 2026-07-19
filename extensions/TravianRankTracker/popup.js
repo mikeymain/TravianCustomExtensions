@@ -739,6 +739,14 @@ function renderUI(data, history) {
 		genHtml += `<div class="diff-row"><span class="lead-diff" title="Change since last popup open (refreshes every 5 min)">${avgLead}</span> Rk: ${parts}</div>`;
 	}
 
+	if (data.totalPlayers != null) {
+		genHtml += `
+			<div class="stat-row stat-row--flat avg-rank-row">
+				<span class="label" title="Active accounts (players with at least 1 village) — excludes deleted and never-settled avatars">Active Players</span>
+				<span class="val">${data.totalPlayers.toLocaleString()}</span>
+			</div>`;
+	}
+
 	document.getElementById("stats-list").innerHTML = genHtml;
 
 	if (data.timestamp) {
