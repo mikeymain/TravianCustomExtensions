@@ -117,7 +117,8 @@ h2 {
 	margin-right: 10px;
 }
 
-#playtime {
+#playtime,
+#active-players {
 	font-size: calc(var(--fs-xs) + 2px);
 	color: var(--text-dim);
 	white-space: nowrap;
