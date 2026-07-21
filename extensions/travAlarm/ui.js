@@ -616,10 +616,21 @@ function createSectionNode(type, meta) {
             <span class="tw-section-label" style="color: ${meta.color}">${meta.label}</span>
             <span class="tw-section-next-village"></span>
             <span class="tw-section-count">0</span>
+            <button type="button" class="tw-section-clear" title="Clear all ${meta.label} timers">${makeUiIcon("trash")}</button>
             <span class="tw-section-done-badge"></span>
             <span class="tw-section-soonest"></span>
         </div>
         <div class="tw-section-body"></div>`;
+
+  const clearBtn = section.querySelector(".tw-section-clear");
+  clearBtn.onclick = (e) => {
+    e.stopPropagation();
+    const inSection = currentAlarms.filter((a) => classifyAlarm(a) === type);
+    if (inSection.length === 0) return;
+    if (confirm(`Clear all ${inSection.length} ${meta.label} timers?`)) {
+      deleteAlarms(inSection);
+    }
+  };
 
   const header = section.querySelector(".tw-section-header");
   header.onclick = () => {
@@ -1025,21 +1036,37 @@ function setupAlarmListeners(node, a, uniqueId) {
   if (deleteBtn) {
     deleteBtn.onclick = (e) => {
       e.stopPropagation();
-      if (a.customType === "attack") {
-        if (a.name.startsWith("🚨")) {
-          const villageMatch = a.name.match(/Attack on (.+?) \(/);
-          if (villageMatch) {
-            const sirenKey = `SIREN_${villageMatch[1]}`;
-            acknowledgedSirens.add(sirenKey);
-            suppressedAttacks.add(sirenKey);
-          }
-        }
-      }
-      api.runtime
-        .sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name })
-        .then(syncState);
+      deleteAlarms([a]);
     };
   }
+}
+
+/**
+ * Deletes a batch of alarms, suppressing their sirens so the scanners don't
+ * immediately recreate them.
+ * @param {Object[]} alarms
+ */
+async function deleteAlarms(alarms) {
+  if (alarms.length === 0) return;
+
+  alarms.forEach((a) => {
+    if (a.customType === "attack" && a.name.startsWith("🚨")) {
+      const villageMatch = a.name.match(/Attack on (.+?) \(/);
+      if (villageMatch) {
+        const sirenKey = `SIREN_${villageMatch[1]}`;
+        acknowledgedSirens.add(sirenKey);
+        suppressedAttacks.add(sirenKey);
+      }
+    }
+    silencedAlarms.delete(a.id || a.name);
+  });
+
+  await Promise.all(
+    alarms.map((a) =>
+      api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name }),
+    ),
+  );
+  syncState();
 }
 
 // ==========================================

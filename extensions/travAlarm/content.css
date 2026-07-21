@@ -370,6 +370,41 @@
   text-align: center;
 }
 
+/* Only offered on an expanded section, and only on hover, so a category can't
+   be wiped by a stray click while skimming collapsed headers. */
+.tw-section-clear {
+  display: none;
+  margin-left: auto;
+  width: 18px;
+  height: 16px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex-shrink: 0;
+}
+/* Laid out (but invisible) whenever expanded, so revealing it on hover can't
+   change the header height that updateSectionHeights measures. */
+.tw-section:not(.is-collapsed) .tw-section-clear {
+  display: flex;
+  visibility: hidden;
+}
+.tw-section:not(.is-collapsed) .tw-section-header:hover .tw-section-clear {
+  visibility: visible;
+}
+.tw-section-clear .tw-ui-icon {
+  width: 12px;
+  height: 12px;
+  fill: var(--tw-text-dim);
+  transition: fill 0.12s ease;
+}
+.tw-section-clear:hover .tw-ui-icon {
+  fill: var(--tw-done);
+}
+
 .tw-section-next-village {
   font-size: 9px;
   color: var(--tw-text-dim);
