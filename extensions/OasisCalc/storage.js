@@ -220,6 +220,61 @@ async function fetchVillageTroops(did) {
   return troops;
 }
 
+/**
+ * Reads the per-unit upgrade levels off the village smithy page (gid=13).
+ * Returns null when the levels can't be read — no smithy in this village, or
+ * the page didn't parse — so callers leave any stored levels alone rather than
+ * zeroing them out.
+ * @param {string|number} did - village id, or falsy for the active village
+ * @returns {Promise<Object<string, number>|null>} unit id ("u1") → level
+ */
+async function fetchVillageSmithy(did) {
+  await sleep(500 + Math.random() * 700);
+  const base = "/build.php?gid=13";
+  const url = did ? `${base}&newdid=${did}` : base;
+  const res = await fetch(url, {
+    credentials: "include",
+    referrer: location.origin + "/dorf2.php",
+    headers: {
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": navigator.language || "en-US,en;q=0.9",
+    },
+  });
+  const text = await res.text();
+  const doc = new DOMParser().parseFromString(text, "text/html");
+
+  const container = doc.getElementById("build") || doc;
+  const levels = {};
+
+  container.querySelectorAll("img.unit").forEach((img) => {
+    const m = img.className.match(/\bu(\d+)\b/);
+    if (!m) return;
+    const uX = parseInt(m[1], 10);
+    if (!uX || uX > 80) return;
+
+    // Walk up from the icon to the unit's card and take the level shown there.
+    // Units still at level 0 render no level marker, so they stay absent and
+    // fall back to 0 on prefill.
+    let node = img.parentElement;
+    for (let depth = 0; depth < 4 && node; depth++) {
+      const lvlEl = node.querySelector(".level, .unitLevel");
+      if (lvlEl) {
+        const num = parseInt(lvlEl.textContent.replace(/\D/g, ""), 10);
+        if (!isNaN(num)) {
+          levels[`u${uX}`] = Math.max(0, Math.min(20, num));
+          return;
+        }
+      }
+      node = node.parentElement;
+    }
+  });
+
+  // Nothing parsed means no smithy here, or markup we don't recognise. Either
+  // way, report failure so hand-entered levels survive rather than being
+  // silently reset to 0.
+  return Object.keys(levels).length ? levels : null;
+}
+
 async function fetchAndStoreTroops() {
   const btn = document.getElementById("_vpfetch-troops");
   try {
@@ -233,13 +288,20 @@ async function fetchAndStoreTroops() {
     }
 
     const troops = await fetchVillageTroops(village.did);
+    const smithy = await fetchVillageSmithy(village.did);
 
     // Merge into existing map so other villages' stored data is preserved
-    const data = await browser.storage.local.get(TROOPS_KEY);
+    const data = await browser.storage.local.get([TROOPS_KEY, SMITHY_KEY]);
     const troopsMap = data[TROOPS_KEY] || {};
     troopsMap[village.name] = troops;
     const obj = {};
     obj[TROOPS_KEY] = troopsMap;
+
+    if (smithy) {
+      const smithyMap = data[SMITHY_KEY] || {};
+      smithyMap[village.name] = smithy;
+      obj[SMITHY_KEY] = smithyMap;
+    }
     browser.storage.local.set(obj);
 
     prefillTroopsFromStorage(village.name);

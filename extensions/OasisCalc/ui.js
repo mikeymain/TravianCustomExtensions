@@ -614,7 +614,7 @@ function createUI() {
                     </label>
                 </div>
                 <div class="_vptroop-actions">
-                    <button id="_vpfetch-troops" class="_vpbtn-mini" style="display:none">Fetch Troops</button>
+                    <button id="_vpfetch-troops" class="_vpbtn-mini" style="display:none" title="Read troop counts and smithy levels from this village">Fetch Troops</button>
                     <button id="_vpclear-troops" class="_vpbtn-mini _vpbtn-mini-dim" style="display:none">None</button>
                 </div>
                 <div class="_vptroop-extra" id="_vppreview-unit-row" style="display:none">
