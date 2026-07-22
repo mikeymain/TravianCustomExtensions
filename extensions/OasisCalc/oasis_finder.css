@@ -393,21 +393,27 @@
 
 /* ============================ Tabs ============================ */
 ._vptabs {
-  display: flex;
-  padding: 0 13px;
+  padding: 10px 13px;
   border-bottom: 1px solid #1b1f25;
-  gap: 18px;
+}
+._vptab-track {
+  display: flex;
+  background: #101216;
+  border: 1px solid #262b33;
+  border-radius: 8px;
+  padding: 2px;
 }
 ._vptab {
+  flex: 1;
   border: none;
-  background: none;
+  border-radius: 6px;
+  background: transparent;
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
-  color: #6b7280;
-  padding: 11px 0;
+  color: #7a818b;
+  padding: 7px 0;
   cursor: pointer;
-  border-bottom: 2px solid transparent;
 }
 ._vptab:hover {
   color: #cfd3d8;
@@ -415,7 +421,7 @@
 ._vptab.active {
   font-weight: 600;
   color: #e6e8ea;
-  border-bottom-color: #5bd394;
+  background: #222831;
 }
 ._vptab-content {
   border-bottom: 1px solid #1b1f25;
@@ -839,7 +845,7 @@
 }
 
 ._vpresult-row {
-  padding: 9px 10px;
+  padding: 6px 10px;
   border-radius: 9px;
   border-left: 3px solid transparent;
   background: transparent;
@@ -982,13 +988,13 @@
 
 /* ---- density modes (class on #_vppanel) drive row layout in CSS ---- */
 #_vppanel.dens-compact ._vpresult-row {
-  padding: 6px 9px;
+  padding: 4px 9px;
 }
 #_vppanel.dens-compact ._vpresult-meta {
   display: none;
 }
 #_vppanel.dens-detail ._vpresult-row {
-  padding: 11px 10px;
+  padding: 9px 10px;
   background: #161a1f;
   margin-bottom: 5px;
 }
@@ -1003,21 +1009,21 @@
 ._vpfooter {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 10px 13px;
+  gap: 6px;
+  padding: 9px 13px;
   border-top: 1px solid #1b1f25;
 }
 ._vpbtn {
-  border-radius: 6px;
+  border-radius: 5px;
   cursor: pointer;
   font-family: inherit;
-  font-size: 10px;
+  font-size: 9px;
 }
 ._vpbtn-sm {
   color: #8a909a;
   background: #141821;
   border: 1px solid #262b33;
-  padding: 5px 10px;
+  padding: 3px 7px;
 }
 ._vpbtn-sm:hover {
   color: #e6e8ea;
@@ -1026,6 +1032,7 @@
   color: #e8786b;
   background: #1d1416;
   border: 1px solid #3a2226;
+  padding: 3px 7px;
 }
 ._vpbtn-warn:hover {
   color: #ef8d80;

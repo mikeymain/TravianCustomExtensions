@@ -42,7 +42,7 @@ async function syncHeroStats(force) {
     if (typeof hero.health === "number") {
       document.getElementById("_vpmax-hp").value = Math.max(
         1,
-        Math.ceil(hero.health - 7),
+        Math.ceil(hero.health),
       );
       dataFound = true;
     }

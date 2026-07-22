@@ -483,7 +483,7 @@ function updateHeroSummary() {
   const tierDisp = document.getElementById("_vphero-tier-disp");
   if (offDisp) offDisp.textContent = off.toLocaleString();
   if (sub)
-    sub.textContent = `off · ${hp}% HP · TS ${ts} · ${heroIsMounted() ? "horse" : "foot"}`;
+    sub.textContent = `off · ${hp}% HP · TS ${ts}`;
   if (tierDisp) tierDisp.textContent = `Map bonus tier ${tier}`;
 }
 
@@ -556,8 +556,10 @@ function createUI() {
             <input type="hidden" id="_vphero-mounted" value="1">
 
             <div class="_vptabs">
-                <button class="_vptab active" data-tab="hero">Hero</button>
-                <button class="_vptab" data-tab="troops">Troops</button>
+                <div class="_vptab-track">
+                    <button class="_vptab active" data-tab="hero">Hero</button>
+                    <button class="_vptab" data-tab="troops">Troops</button>
+                </div>
             </div>
 
             <div class="_vptab-content" id="_vptab-hero">
