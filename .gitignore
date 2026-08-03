@@ -9,6 +9,9 @@ node_modules/
 .chrome_*_profile/
 .screenshots/
 .scratch/
+
+# Manual pre-change snapshots. Git history is the backup.
+_backups/
 .claude/worktrees/
 .claude/settings.local.json
 **/.claude/settings.local.json
