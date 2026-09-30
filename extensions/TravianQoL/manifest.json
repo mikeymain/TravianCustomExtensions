@@ -3,7 +3,7 @@
 	"name": "Travian QoL",
 	"version": "0.1.0",
 	"description": "Collection of small quality-of-life tweaks for Travian. Each feature is independently toggleable.",
-	"permissions": ["storage", "tabs", "contextMenus"],
+	"permissions": ["storage", "contextMenus"],
 	"host_permissions": [
 		"*://*.travian.com/*",
 		"*://*.travian.de/*",
@@ -76,12 +76,6 @@
 				"content.js"
 			],
 			"run_at": "document_start"
-		}
-	],
-	"web_accessible_resources": [
-		{
-			"resources": ["features/skip-ads/inject.js"],
-			"matches": ["*://media.oadts.com/*"]
 		}
 	]
 }

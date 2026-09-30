@@ -2,9 +2,6 @@
  * TRAVIAN WATCHMAN PRO - REMOTE FETCHERS
  */
 
-let _noAttackSince = 0; // timestamp when the current no-attack streak began (0 = attack present)
-const ATTACK_CLEANUP_GRACE_MS = 60000; // require 60s of confirmed no-attacks before auto-clearing
-
 // ==========================================
 // VILLAGE LOCK — serializes restore across all newdid= fetchers.
 // Travian treats any authenticated request containing `newdid=VID` as a
@@ -855,44 +852,24 @@ async function checkResourceVillageAttacks() {
 // ==========================================
 
 function scanForSidebarAttacksAndFetch() {
-	const foundAlarms = [];
 	const villagesToFetch = new Set();
-	let hasAnyAttack = false;
 
 	const listEntries = document.querySelectorAll(".villageList .listEntry");
 	// No village-list sidebar rendered on this page (reports, statistics,
 	// fullscreen map, or a mid-re-render frame) → we have zero visibility into
 	// incoming attacks. Absence of `.attack` markers here is NOT evidence the
-	// attack ended, so bail before the no-attack cleanup can wipe live alarms.
+	// attack ended; leave the background lifecycle unchanged.
 	if (listEntries.length === 0) return;
 	listEntries.forEach((entry) => {
-		if (!entry.classList.contains("attack")) return;
+		// Travian moved the incoming-attack marker off the .listEntry class and
+		// onto an inner icon: `<span class="incomingTroops"><svg class="attack">`.
+		// The old `entry.classList.contains("attack")` check matched nothing after
+		// that change, so every entry bailed here, no rally fetch was ever queued,
+		// so no rally fetch was queued.
+		if (!entry.querySelector(".incomingTroops svg.attack")) return;
 
-		// Hero movements to oases use the same .attack class as incoming enemy
-		// attacks. Skip entries that contain a hero icon — they are outbound, not
-		// incoming threats.
-		if (entry.querySelector(".hero-icon, .unit.hero")) return;
-
-		// Secondary guard: the DOM-based .hero-icon check above can miss during
-		// transient re-renders triggered by hover/tooltip events (Tippy appends
-		// to document.body → MutationObserver fires scan() → we arrive here while
-		// Travian simultaneously removes/reinserts the .hero-icon span in the same
-		// event-loop tick). Check the live tooltip DOM instead — if a hero tooltip
-		// is open containing movement keywords, any .attack entry is outbound hero.
-		const _heroTooltip = document.querySelector(
-			".tippy-content, #travian_tooltip",
-		);
-		if (_heroTooltip) {
-			const _ttText = (_heroTooltip.innerText || "").toLowerCase();
-			if (
-				_ttText.includes("oasis") ||
-				_ttText.includes("adventure") ||
-				_ttText.includes("reinforc")
-			)
-				return;
-		}
-
-		hasAnyAttack = true;
+		// An explicit incoming marker is authoritative. A hero elsewhere in
+		// this village, or an unrelated open tooltip, cannot negate it.
 
 		// 1. EXTRACT DATA
 		const link = entry.querySelector("a");
@@ -965,60 +942,11 @@ function scanForSidebarAttacksAndFetch() {
 		}).catch(() => {});
 	}
 
-	// 4. CLEANUP
-	if (!hasAnyAttack) {
-		const hasActiveAttackAlarms = currentAlarms.some(
-			(a) => a.customType === "attack" && a.name.includes(serverTag),
-		);
-		if (hasActiveAttackAlarms) {
-			// Gate auto-clear on ELAPSED TIME, not scan count: scan() fires on
-			// every DOM mutation (up to ~20×/s), so a raw count reached the
-			// threshold within seconds and wiped live attack alarms during brief
-			// sidebar re-renders. Only clear after a sustained no-attack window.
-			if (_noAttackSince === 0) _noAttackSince = Date.now();
-
-			if (Date.now() - _noAttackSince > ATTACK_CLEANUP_GRACE_MS) {
-				currentAlarms.forEach((a) => {
-					if (a.customType === "attack" && a.name.includes(serverTag)) {
-						api.runtime.sendMessage({
-							type: "DELETE_ALARM",
-							id: a.id,
-							name: a.name,
-							autoClear: true,
-						});
-					}
-				});
-				acknowledgedSirens.clear();
-				suppressedAttacks.clear();
-				_noAttackSince = 0;
-			}
-		}
-	} else {
-		_noAttackSince = 0;
-	}
-
-	if (foundAlarms.length > 0) {
-		api.runtime.sendMessage({ type: "REFRESH_ALARMS", buildings: foundAlarms });
-	}
+	// Absence in a cached sidebar is not an authoritative cancellation.
+	// The background expires known attacks at their recorded impact time.
 }
 
-// Parses `@ HH:MM:SS` from a tracker name into an absolute millisecond
-// timestamp. Returns null when no such marker is present. Handles midnight
-// rollover: if the parsed HH:MM:SS is more than 1 hour earlier than `now`,
-// assume the impact is on the following day.
-function parseImpactTimeFromName(name) {
-	const m = name && name.match(/ @ (\d{2}):(\d{2}):(\d{2})/);
-	if (!m) return null;
-	const now = new Date();
-	const t = new Date(now);
-	t.setHours(parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), 0);
-	if (t.getTime() < now.getTime() - 3600 * 1000) {
-		t.setDate(t.getDate() + 1);
-	}
-	return t.getTime();
-}
-
-// Fetcher Function (Strictly for Trackers ⚠️)
+// Fetch attack observations for detection and imminent-warning phases.
 async function fetchAndParseRallyPoint(vid) {
 	isFetchingRally = true;
 
@@ -1031,7 +959,9 @@ async function fetchAndParseRallyPoint(vid) {
 
 	try {
 		const response = await fetch(url);
+		if (!response.ok) return [];
 		const text = await response.text();
+		const observedAt = Date.now();
 		const parser = new DOMParser();
 		const doc = parser.parseFromString(text, "text/html");
 
@@ -1051,7 +981,7 @@ async function fetchAndParseRallyPoint(vid) {
 			while (sibling) {
 				if (sibling.tagName === "THEAD") {
 					const headline = sibling.querySelector(".troopHeadline");
-					if (headline) headlineText = cleanText(headline.innerText);
+					if (headline) headlineText = cleanText(headline.textContent || "");
 					break;
 				}
 				sibling = sibling.previousElementSibling;
@@ -1068,11 +998,11 @@ async function fetchAndParseRallyPoint(vid) {
 		const WAVE_WINDOW_S = 5;
 		const clusters = [];
 		attacks.forEach((atk) => {
-			const last = clusters[clusters.length - 1];
+			const last = clusters.findLast(cluster => cluster.headlineText === atk.headlineText);
 			if (
 				last &&
 				last.headlineText === atk.headlineText &&
-				atk.seconds - last.lastSeconds <= WAVE_WINDOW_S
+				atk.seconds - last.firstSeconds <= WAVE_WINDOW_S
 			) {
 				last.count++;
 				last.lastSeconds = atk.seconds;
@@ -1086,92 +1016,29 @@ async function fetchAndParseRallyPoint(vid) {
 			}
 		});
 
-		// 3) Emit alarms per cluster. Dedup is by ABSOLUTE impact time parsed
-		//    from existing alarm names — stable across refreshes even when the
-		//    20s dodge lead clamps near impact (which makes scheduledTime
-		//    drift relative to the original schedule). Each cluster also gets
-		//    a sibling `🚨` detection alarm that fires immediately so the
-		//    user hears a sound on first sighting AND again 20s before impact.
-		const pad = (n) => String(n).padStart(2, "0");
-		const nowMs = Date.now();
-		clusters.forEach(({ headlineText, firstSeconds, count }) => {
-			const seconds = firstSeconds;
-			const impactMs = nowMs + seconds * 1000;
-			const impactDate = new Date(impactMs);
+		// Always report observations. The background owns durable deduplication;
+		// a tab's cached alarm list must not control notification state.
+		const pad = n => String(n).padStart(2, "0");
+		const villageId = String(vid || _readDidFromSidebar(doc) || "CURRENT");
+		clusters.forEach(({ headlineText, firstSeconds, lastSeconds, count }) => {
+			const impactAt = observedAt + firstSeconds * 1000;
+			const impactDate = new Date(impactAt);
 			const impactStr = `${pad(impactDate.getHours())}:${pad(impactDate.getMinutes())}:${pad(impactDate.getSeconds())}`;
 			const waveLabel = count > 1 ? ` (wave ×${count})` : "";
-			// Tracker is the "Attack Imminent" warning that fires 20s before
-			// impact. Background creates a follow-up `💥 Attack Landing` alarm
-			// when this one fires (scheduled for actual impact time).
-			const uniquePrefix = `⚠️ Attack Imminent: ${headlineText}${waveLabel} @ ${impactStr}`;
-
-			const headlinePrefix = `⚠️ Attack Imminent: ${headlineText} `;
-			// Tolerance is tight (2s) so two attacks impacting 1-3s apart
-			// stay as distinct alarms. Re-detections of the SAME attack
-			// drift by <1s between fetches, so they still dedup correctly.
-			const DEDUP_TOLERANCE_MS = 2000;
-			const trackerExists = currentAlarms.some((a) => {
-				if (!a.name.startsWith(headlinePrefix)) return false;
-				if (!a.name.endsWith(serverTag)) return false;
-				const existingImpact = parseImpactTimeFromName(a.name);
-				if (existingImpact != null)
-					return Math.abs(existingImpact - impactMs) < DEDUP_TOLERANCE_MS;
-				return (
-					Math.abs((a.scheduledTime || 0) - impactMs) < DEDUP_TOLERANCE_MS
-				);
-			});
-
-			const DODGE_LEAD_MS = 20000;
-			// Imminent alarm is the "20 seconds left" warning — only meaningful
-			// when there's actually >=20s of lead time. If detected closer than
-			// that, skip the imminent alarm entirely (detection siren already
-			// warned the user; cascading a 1s-delayed warning is just noise).
-			if (!trackerExists && seconds * 1000 > DODGE_LEAD_MS) {
-				const detectedAt = new Date().toLocaleTimeString([], {
-					hour: "2-digit",
-					minute: "2-digit",
-					hour12: false,
-				});
-				const h = Math.floor(seconds / 3600);
-				const m = Math.floor((seconds % 3600) / 60);
-				const s = seconds % 60;
-				const transit =
-					h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
-				const trackerName = `${uniquePrefix} (${transit} · detected ${detectedAt}) ${serverTag}`;
-				const leadDelay = seconds * 1000 - DODGE_LEAD_MS;
-				foundAlarms.push({
-					name: trackerName,
-					delay: leadDelay,
-					customType: "attack",
+			const attackScope = JSON.stringify([window.location.hostname, villageId, headlineText]);
+			const shared = { customType: "attack", attackScope, impactAt, waveEndAt: observedAt + lastSeconds * 1000, waveCount: count };
+			if (firstSeconds > 20) {
+				foundAlarms.push({ ...shared,
+					name: `⚠️ Attack Imminent: ${headlineText}${waveLabel} @ ${impactStr} ${serverTag}`,
+					attackPhase: "imminent", dueAt: impactAt - 20000,
+					delay: firstSeconds * 1000 - 20000,
 				});
 			}
-
-			// Per-wave detection siren — keyed by impact time so it's unique
-			// to this wave. Background dedups by impact tolerance + preserves
-			// notified state so it only sounds ONCE per wave (not on every
-			// refresh). Match existing sirens by `🚨 Attack on <village> @`
-			// prefix + impact tolerance (not exact name) so a 1s impact-time
-			// drift between two fetches doesn't spawn a duplicate siren.
-			const village =
-				(headlineText.match(/(?:attacks|raids)\s+(.+)/i) || [])[1] ||
-				headlineText;
-			const sirenName = `🚨 Attack on ${village} @ ${impactStr} ${serverTag}`;
-			const sirenPrefix = `🚨 Attack on ${village} @ `;
-			const sirenExists = currentAlarms.some((a) => {
-				if (!a.name.startsWith(sirenPrefix)) return false;
-				if (!a.name.endsWith(serverTag)) return false;
-				const existingImpact = parseImpactTimeFromName(a.name);
-				if (existingImpact != null)
-					return Math.abs(existingImpact - impactMs) < DEDUP_TOLERANCE_MS;
-				return a.name === sirenName;
+			const village = (headlineText.match(/(?:attacks|raids)\s+(.+)/i) || [])[1] || headlineText;
+			foundAlarms.push({ ...shared,
+				name: `🚨 Attack on ${village}${waveLabel} @ ${impactStr} ${serverTag}`,
+				attackPhase: "detected", dueAt: observedAt, delay: 0,
 			});
-			if (!sirenExists) {
-				foundAlarms.push({
-					name: sirenName,
-					delay: 100,
-					customType: "attack",
-				});
-			}
 		});
 
 		return foundAlarms;

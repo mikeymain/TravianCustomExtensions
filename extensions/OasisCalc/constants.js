@@ -19,15 +19,9 @@ const SCAN_DATA_KEY = "sc_" + _host;
 const SETTINGS_KEY = "cf_" + _host;
 const TROOPS_KEY = "tp_" + _host;
 const SMITHY_KEY = "sm_" + _host;
-const COVERAGE_KEY = "cv_" + _host;
+// Version 2 stores observed coordinates, not inferred viewport blocks.
+const COVERAGE_KEY = "cv2_" + _host;
 const HERO_SYNC_KEY = "hs_" + _host;
-
-// Viewport block dimensions (tiles per API response viewport)
-const _BASE_SX = 25;
-const _BASE_SY = 14;
-
-// Centralized Regex for performance (Compiled once)
-const UNIT_REGEX = /u(\d+)["'].*?class=["']val(?:ue)?\s*["']>(\d+)/g;
 
 // defI = defense vs infantry, defC = defense vs cavalry (mounted hero counts as cavalry)
 const ANIMAL_STATS = {
@@ -488,6 +482,9 @@ let detectedServerType = null; // "3-tribe" | "5-tribe" | "6-tribe"
 
 const RISK_STEEPNESS = 2.5;
 
+// Safety margin (HP %) kept in reserve so estimation error can't kill the hero
+const HERO_HP_BUFFER = 7;
+
 function getRiskThresholds(level) {
 	const levels = {
 		1: { hp: 15, loss: 0.095, label: "Safe" },
@@ -504,6 +501,8 @@ let resultsMap = new Map();
 let knownOases = new Set();
 let scannedKeys = new Set();
 let sessionScannedOases = new Set();
+// Tombstones prevent async storage restoration from resurrecting cleared targets.
+let resolvedOases = new Set();
 let skippedOases = [];
 // Unit ids the user has toggled off in the Troops tab — excluded from all
 // troop calculations and the preview unit pool. Persisted in settings.

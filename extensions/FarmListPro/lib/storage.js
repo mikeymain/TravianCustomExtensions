@@ -17,7 +17,7 @@ const STATE_SCHEMA = 3;
 
 // Default OasisCalc extension ID for the bridge, so the per-village Oasis lists
 // can pull oasis coords without the user pasting an ID. Overridable in Settings.
-const DEFAULT_OASISCALC_ID = 'pmgjolfjcfpbpbanjnmccdmlndmiaoea';
+const DEFAULT_OASISCALC_ID = 'fkgpfadmhiihddkgobopkbameglcebcm';
 
 // Default inactive Opener (InactiveSearch) extension ID — the sender allowed to
 // push collected village coords into FarmList Pro. Overridable in Settings.

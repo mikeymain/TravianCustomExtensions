@@ -4,19 +4,12 @@
  * data to the isolated content scripts via CustomEvent on document.
  */
 (function () {
-  function _mkChannel() {
-    const h = location.hostname.replace(/\./g, "").slice(0, 4);
-    const c = document.cookie.length & 0xff;
-    const t = Math.floor(Date.now() / 3600000) & 0xffff;
-    const n = (c * 31 + t) & 0xfffff;
-    return h + n.toString(36);
-  }
-  const _td = _mkChannel();
+  const _td = "oasiscalc:map-data:v1";
 
   let _wrapped = false;
 
   function _tryWrap() {
-    if (!window.Travian || !window.Travian.api) return false;
+    if (!window.Travian || typeof window.Travian.api !== "function") return false;
     if (_wrapped) return true;
 
     const _orig = Travian.api;

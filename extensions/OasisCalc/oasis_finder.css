@@ -882,10 +882,18 @@
 }
 ._vpresult-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 11px;
+  gap: 4px 11px;
   margin-top: 5px;
   font-size: 10.5px;
+}
+._vpresult-meta > span,
+._vpresult-meta > a {
+  white-space: nowrap;
+}
+._vpresult-meta > ._vpage:empty {
+  display: none;
 }
 ._vpresult-meta ._vpmap-go {
   font-family: "IBM Plex Mono", ui-monospace, monospace;
@@ -1036,6 +1044,15 @@
 }
 ._vpbtn-warn:hover {
   color: #ef8d80;
+}
+#_vppanel ._vpfooter > ._vpbtn {
+  padding: 2px 5px;
+  font-size: 8px;
+  line-height: 12px;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  border-radius: 3px;
 }
 ._vpdb-count {
   margin-left: auto;

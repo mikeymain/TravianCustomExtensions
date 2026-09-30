@@ -13,13 +13,10 @@ function analyzeTiles(tiles) {
   // for players with tribeId > 3 (map API includes tribe data per tile)
   if (!detectedServerType) {
     for (const tile of tiles) {
-      const tid = tile.tribeId || tile.tribe;
-      if (tid && parseInt(tid) > 3) {
+      const tid = tile?.tribeId || tile?.tribe;
+      if ([6, 7, 8].includes(Number(tid))) {
         detectedServerType = parseInt(tid) >= 8 ? "6-tribe" : "5-tribe";
-        TROOP_DATA =
-          detectedServerType === "6-tribe"
-            ? TROOP_DATA_REBALANCED
-            : TROOP_DATA_ORIGINAL;
+        TROOP_DATA = TROOP_DATA_REBALANCED;
         updateServerTypeBadge();
         break;
       }
@@ -27,81 +24,52 @@ function analyzeTiles(tiles) {
   }
 
   tiles.forEach((tile) => {
-    if (!tile.position) return;
-    let rawX = parseInt(tile.position.x);
-    let rawY = parseInt(tile.position.y);
+    if (!tile?.position || !("text" in tile || "t" in tile || "title" in tile)) return;
+    if (tile.position.x === null || tile.position.y === null ||
+        String(tile.position.x).trim() === "" || String(tile.position.y).trim() === "") return;
+    let rawX = Number(tile.position.x);
+    let rawY = Number(tile.position.y);
+    if (!Number.isSafeInteger(rawX) || !Number.isSafeInteger(rawY)) return;
 
     let normX = rawX,
       normY = rawY;
     const limit = Math.floor(MAP_SIZE / 2);
-    while (normX > limit) normX -= MAP_SIZE;
-    while (normX < -limit) normX += MAP_SIZE;
-    while (normY > limit) normY -= MAP_SIZE;
-    while (normY < -limit) normY += MAP_SIZE;
+    normX = ((normX + limit) % MAP_SIZE + MAP_SIZE) % MAP_SIZE - limit;
+    normY = ((normY + limit) % MAP_SIZE + MAP_SIZE) % MAP_SIZE - limit;
 
     const key = `${normX}|${normY}`;
 
-    // Mark this tile's viewport block as covered (passive + gap-fill)
+    // Record this exact observed coordinate, independent of zoom.
     _markCovered(normX, normY);
 
     if (!scannedKeys.has(key)) scannedKeys.add(key);
 
-    const text = tile.text || tile.t || "";
-    const title = tile.title || "";
-    const isOasis =
-      title.includes("{k.fo}") ||
-      text.toLowerCase().includes("oasis") ||
-      text.includes("%");
-
-    if (!isOasis && !text.match(/u\d+.*val/)) return;
+    const observation = inspectOasisTile(tile);
+    if (!observation.isOasis) return;
 
     // In Update mode, skip oases that aren't already in the DB — the user
     // only wants to refresh animal data for previously-discovered oases.
     if (updateOnly && !knownOases.has(key)) return;
 
-    sessionScannedOases.add(key);
     if (!knownOases.has(key)) {
       knownOases.add(key);
       dbUpdated = true;
     }
 
-    if (
-      (tile.uid && tile.uid > 0) ||
-      text.includes("Player:") ||
-      text.includes("Alliance:")
-    ) {
-      // Authoritative: oasis is no longer wild. Drop stale animal history
-      // so the Results tab does not display old counts for an oasis a player
-      // has settled. Distinct from the empty-animal branch below (NOT
-      // authoritative — see learnings.md 2026-04-21).
+    if (observation.status === "occupied" || observation.status === "empty") {
+      resolvedOases.add(key);
+      sessionScannedOases.add(key);
       resultsMap.delete(key);
       return;
     }
-
-    const unitsFound = [];
-    let match;
-
-    // Reusing centralized regex to prevent memory thrashing
-    UNIT_REGEX.lastIndex = 0;
-    while ((match = UNIT_REGEX.exec(text)) !== null) {
-      const uId = parseInt(match[1]);
-      const count = parseInt(match[2]);
-      if (ANIMAL_STATS[uId]) {
-        unitsFound.push({ id: uId, count: count });
-      }
-    }
-
-    if (unitsFound.length === 0) {
-      // Oasis confirmed but currently shows no animals — prune only the live
-      // session map. Do NOT delete from storedResultsMap: a single empty read
-      // is not authoritative evidence that history should be wiped, and tile
-      // batches during page load often lack unit data for non-viewport tiles.
-      // Wiping history here was the root cause of the DB-reset bug.
-      resultsMap.delete(key);
+    if (observation.status === "unknown") {
+      const previous = resultsMap.get(key);
+      if (previous) previous.observationIncomplete = true;
       return;
     }
-
-    resultsMap.set(key, { x: normX, y: normY, animals: unitsFound });
+    resolvedOases.add(key);
+    sessionScannedOases.add(key);
+    resultsMap.set(key, { x: normX, y: normY, animals: observation.animals, scannedAt: Date.now() });
   });
 
   if (dbUpdated) saveDatabase();
@@ -360,12 +328,14 @@ function _resultRowHTML(p) {
 
 // Coord (map-go) link + rpm/dist/time + a tab-specific safety field
 function _metaHTML(o, safetyHTML) {
+  const age = getObservationAge(o);
   return (
     `<a href="/karte.php?x=${o.x}&y=${o.y}" class="_vpresult-link _vpmap-go">(${o.x}|${o.y})</a>` +
     `<span class="_vpmeta-rpm">${escapeHTML(o.rpm.toFixed(0))}/m</span>` +
     `<span class="_vpmeta-dist">${escapeHTML(o.dist)}◇</span>` +
     `<span class="_vpmeta-time">${escapeHTML(o.time)}m</span>` +
-    safetyHTML
+    safetyHTML +
+    `<span class="_vpage ${age.stale ? "_vphp-mid" : "_vphp-ok"}" data-scanned-at="${Number(o.scannedAt) || 0}" data-incomplete="${o.observationIncomplete ? 1 : 0}" title="${o.observationIncomplete ? "Latest read was incomplete; showing last known animals" : "Animal counts can change; check the target before sending"}">${escapeHTML(age.label)}</span>`
   );
 }
 
@@ -374,7 +344,11 @@ function _countLineHTML(targets, shown) {
 }
 
 function getSourceMap(_scanMode) {
-  return resultsMap;
+  const now = Date.now();
+  // Hide unknown-age and incomplete readings; retain their saved history.
+  return new Map([...resultsMap].filter(([, o]) =>
+    !o.observationIncomplete && Number.isFinite(o.scannedAt) && o.scannedAt > 0 && o.scannedAt <= now,
+  ));
 }
 
 function TROOP_UNIT_COST(cost) {
@@ -382,6 +356,7 @@ function TROOP_UNIT_COST(cost) {
 }
 
 function renderResults() {
+  if (!document.getElementById("_vpresults-container")) return;
   updateHeroSummary();
   const activeTab =
     document.querySelector("._vptab.active")?.dataset.tab || "hero";
@@ -413,11 +388,20 @@ function _countKeysInRadius(set, cx, cy, radius) {
 }
 
 function countKnownOasesInRadius(cx, cy, radius) {
-  return _countKeysInRadius(knownOases, cx, cy, radius);
+  const datedResults = getSourceMap();
+  // Unknown-age history is hidden from progress as well as target lists.
+  // Confirmed empty/occupied oases still count as successful updates.
+  const eligible = new Set([...knownOases].filter(key =>
+    datedResults.has(key) || (sessionScannedOases.has(key) && !resultsMap.get(key)?.observationIncomplete),
+  ));
+  return _countKeysInRadius(eligible, cx, cy, radius);
 }
 
 function countSessionOasesInRadius(cx, cy, radius) {
-  return _countKeysInRadius(sessionScannedOases, cx, cy, radius);
+  const eligible = new Set([...sessionScannedOases].filter(key =>
+    knownOases.has(key) && !resultsMap.get(key)?.observationIncomplete,
+  ));
+  return _countKeysInRadius(eligible, cx, cy, radius);
 }
 
 function countScannedTilesInRadius(cx, cy, radius) {
@@ -442,7 +426,7 @@ function countTotalTilesInRadius(radius) {
 function countResultsInRadius(cx, cy, radius) {
   const r2 = radius * radius;
   let count = 0;
-  resultsMap.forEach((o) => {
+  getSourceMap().forEach((o) => {
     const dx = torusDelta(o.x, cx);
     const dy = torusDelta(o.y, cy);
     if (dx * dx + dy * dy <= r2) count++;
@@ -458,7 +442,9 @@ function renderHeroTab() {
     radius: parseInt(document.getElementById("_vpradius").value) || 25,
     heroOff: parseInt(document.getElementById("_vphero-off").value) || 1000,
     dmgRed: parseInt(document.getElementById("_vpdmg-red").value) || 0,
-    maxHp: parseInt(document.getElementById("_vpmax-hp").value) || 100,
+    maxHp:
+      (parseInt(document.getElementById("_vpmax-hp").value) || 100) -
+      HERO_HP_BUFFER,
     tsLvl: parseInt(document.getElementById("_vpts-lvl").value) || 0,
     speed: parseInt(document.getElementById("_vpspeed").value) || 7,
     riskLevel: parseInt(document.getElementById("_vprisk")?.value) || 3,
@@ -650,7 +636,7 @@ function renderTroopTabPreview(
   sortMode,
   riskLevel,
 ) {
-  if (resultsMap.size === 0) {
+  if (getSourceMap().size === 0) {
     container.innerHTML =
       '<div class="_vpresults-empty">No oases found yet…</div>';
     return;
@@ -683,7 +669,9 @@ function renderTroopTabPreview(
   const troopSlot = ((parseInt(previewUnit.id.substring(1)) - 1) % 10) + 1;
 
   const hero = getHeroForTroops();
-  const maxHp = parseInt(document.getElementById("_vpmax-hp").value) || 100;
+  const maxHp =
+    (parseInt(document.getElementById("_vpmax-hp").value) || 100) -
+    HERO_HP_BUFFER;
   const maxTroopsCap =
     parseInt(document.getElementById("_vpmax-troops")?.value) || 0;
   const scanMode = document.getElementById("_vpmode")?.value || "GRID";
@@ -860,7 +848,9 @@ function renderTroopTab() {
     return;
   }
 
-  const maxHp = parseInt(document.getElementById("_vpmax-hp").value) || 100;
+  const maxHp =
+    (parseInt(document.getElementById("_vpmax-hp").value) || 100) -
+    HERO_HP_BUFFER;
   const scanMode = document.getElementById("_vpmode")?.value || "GRID";
 
   const source = getSourceMap(scanMode);
@@ -901,8 +891,8 @@ function renderTroopTab() {
     }
   });
 
-  if (list.length === 0 && resultsMap.size > 0) {
-    container.innerHTML = `<div class="_vpresults-empty">No oases in radius. Found ${escapeHTML(String(resultsMap.size))} total.</div>`;
+  if (list.length === 0 && source.size > 0) {
+    container.innerHTML = `<div class="_vpresults-empty">No oases in radius. Found ${escapeHTML(String(source.size))} total.</div>`;
     return;
   }
   if (list.length === 0) {

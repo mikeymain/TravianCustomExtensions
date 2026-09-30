@@ -1,0 +1,132 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { worker } = require("./helpers/cp-worker.cjs");
+const url = "https://ts12.x1.international.travian.com";
+const key = `tsp_data_${url}`,
+	targetKey = `tsp_target_cp_${url}`;
+test("fresh single-server installs acquire an alarm server", async () => {
+	const w = await worker({
+		tsp_servers: [url],
+		[key]: { totalCp: 2100, lastUpdate: Date.now(), actualDailyCp: 0 },
+		[targetKey]: 2000,
+	});
+	assert.equal(w.data.tsp_last_viewed, url);
+	assert.equal(w.notifications.size, 1);
+});
+test("clicking the notification dismisses it across worker restarts", async () => {
+	const w = await worker({
+		tsp_servers: [url],
+		tsp_last_viewed: url,
+		[key]: { totalCp: 2100, lastUpdate: Date.now() },
+		[targetKey]: 2000,
+	});
+	w.chrome.notifications.onClicked.emit("tsp-alarm-notif");
+	await w.flush();
+	assert.equal(w.notifications.size, 0);
+	const restarted = await worker(w.data);
+	assert.equal(restarted.notifications.size, 0);
+});
+test("muting immediately stops the running alarm", async () => {
+	const w = await worker(
+		{
+			tsp_servers: [url],
+			tsp_last_viewed: url,
+			[key]: { totalCp: 2100, lastUpdate: Date.now() },
+			[targetKey]: 2000,
+		},
+		{ tabs: [{ id: 1, url }] },
+	);
+	await w.chrome.storage.local.set({ tsp_is_muted: true });
+	await w.flush();
+	assert.equal(w.notifications.size, 0);
+	assert.ok(w.messages.some((m) => m.action === "STOP_ALARM"));
+});
+test("worker wake preserves alarm schedules and does not initiate fetches", async () => {
+	let fetches = 0;
+	const alarms = new Map([
+		["checkCP", { when: 111 }],
+		["autoFetchCP", { when: 222 }],
+	]);
+	await worker(
+		{ tsp_servers: [url] },
+		{
+			alarms,
+			fetch: async () => {
+				fetches++;
+				return { ok: false };
+			},
+		},
+	);
+	assert.equal(fetches, 0);
+	assert.equal(alarms.get("autoFetchCP").when, 222);
+});
+test("concurrent scans and edits retain both fresh readings and user settings", async () => {
+	const w = await worker({
+		tsp_servers: [url],
+		[key]: {
+			totalCp: 100,
+			lastUpdate: 1,
+			villages: [{ id: "1", name: "v", townHall: 1, smallCel: false }],
+		},
+	});
+	await Promise.all([
+		w.send(
+			{
+				action: "SAVE_SCAN",
+				url,
+				scan: {
+					hasData: true,
+					totalCp: 200,
+					observedAt: 100,
+					timerObservedAt: 100,
+					villages: [
+						{ id: "1", name: "v", cpProduction: 20, cooldownEndsAt: 0 },
+					],
+				},
+			},
+			{ id: "test", url: url + "/dorf1.php" },
+		),
+		w.send({
+			action: "UPDATE_VILLAGE",
+			url,
+			id: "1",
+			updates: { townHall: 12, largeCel: true },
+		}),
+	]);
+	await w.flush();
+	assert.equal(w.data[key].totalCp, 200);
+	assert.equal(w.data[key].villages[0].townHall, 12);
+	assert.equal(w.data[key].villages[0].largeCel, true);
+});
+test("login HTML is reported as refresh failure without overwriting data", async () => {
+	const w = await worker(
+		{ tsp_servers: [url], [key]: { totalCp: 123, lastUpdate: 100 } },
+		{
+			fetch: async () => ({
+				ok: true,
+				url: url + "/login.php",
+				text: async () => "<html>Login</html>",
+			}),
+		},
+	);
+	const result = await w.send({ action: "FORCE_FETCH", url });
+	assert.equal(result.success, false);
+	assert.equal(w.data[key].totalCp, 123);
+	assert.equal(w.data[key].lastUpdate, 100);
+});
+test("planned celebrations never trigger a ready alarm", async () => {
+	const w = await worker({
+		tsp_servers: [url],
+		tsp_last_viewed: url,
+		[targetKey]: 2000,
+		[key]: {
+			totalCp: 1900,
+			lastUpdate: Date.now(),
+			actualDailyCp: 0,
+			villages: [
+				{ smallCel: true, townHall: 1, cpProduction: 200, timerSeconds: 1 },
+			],
+		},
+	});
+	assert.equal(w.notifications.size, 0);
+});

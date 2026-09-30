@@ -1,0 +1,244 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM } = require("jsdom");
+const root = path.resolve(__dirname, "../extensions/NextSettlementCalc");
+const url = "https://ts12.x1.international.travian.com";
+const other = "https://ts1.x3.europe.travian.com";
+const key = (server) => `tsp_data_${server}`;
+const at = 1800000000000;
+async function popup(initial = {}) {
+	const dom = new JSDOM(
+		fs.readFileSync(path.join(root, "popup.html"), "utf8"),
+		{ url: "https://preview.test", runScripts: "outside-only" },
+	);
+	const w = dom.window,
+		errors = [],
+		listeners = [],
+		ticks = [];
+	let now = at,
+		delayedServer = null,
+		delayed = [];
+	const data = {
+		tsp_servers: [url],
+		[key(url)]: {
+			totalCp: 1000,
+			lastUpdate: at - 3600000,
+			actualDailyCp: 159,
+			speed: 1,
+			villages: [
+				{
+					id: "1",
+					name: "v1",
+					townHall: 10,
+					cpProduction: 159,
+					smallCel: true,
+					timerSeconds: 7200,
+					cooldownEndsAt: at + 3600000,
+				},
+			],
+		},
+		...structuredClone(initial),
+	};
+	const flush = async () => {
+		for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+	};
+	w.addEventListener("error", (event) => errors.push(event.error));
+	w.CSS = { supports: () => true };
+	w.Date.now = () => now;
+	w.setInterval = (fn) => {
+		ticks.push(fn);
+		return ticks.length;
+	};
+	w.clearInterval = () => {};
+	w.navigator.clipboard = { writeText: async () => {} };
+	const storage = {
+		async get(keys) {
+			const result = structuredClone(
+				Object.fromEntries(
+					(Array.isArray(keys) ? keys : [keys])
+						.filter((k) => k in data)
+						.map((k) => [k, data[k]]),
+				),
+			);
+			if (
+				delayedServer &&
+				Array.isArray(keys) &&
+				keys.includes(key(delayedServer))
+			)
+				return new Promise((resolve) => delayed.push(() => resolve(result)));
+			return result;
+		},
+		async set(items) {
+			const changes = {};
+			for (const [k, value] of Object.entries(items)) {
+				changes[k] = { newValue: structuredClone(value), oldValue: data[k] };
+				data[k] = structuredClone(value);
+			}
+			listeners.forEach((fn) => fn(changes, "local"));
+		},
+	};
+	w.chrome = {
+		storage: {
+			local: storage,
+			onChanged: { addListener: (fn) => listeners.push(fn) },
+		},
+		tabs: { query: async () => [{ url: url + "/dorf1.php" }] },
+		runtime: {
+			async sendMessage(msg) {
+				if (msg.action === "SELECT_SERVER")
+					await storage.set({ tsp_last_viewed: msg.url });
+				if (msg.action === "SET_TARGET")
+					await storage.set({ [`tsp_target_cp_${msg.url}`]: msg.target });
+				if (msg.action === "SET_MUTED")
+					await storage.set({ tsp_is_muted: msg.muted });
+				if (msg.action === "UPDATE_VILLAGE")
+					await storage.set({
+						[key(msg.url)]: w.TSP.updateVillage(
+							data[key(msg.url)],
+							msg.id,
+							msg.updates,
+						),
+					});
+				return { success: true };
+			},
+		},
+	};
+	for (const file of ["shared.js", "data.js", "popup.js"])
+		w.eval(fs.readFileSync(path.join(root, file), "utf8"));
+	await flush();
+	return {
+		w,
+		data,
+		errors,
+		flush,
+		close: () => w.close(),
+		tick: (ms) => {
+			now += ms;
+			ticks.forEach((fn) => fn());
+		},
+		delay: (server) => {
+			delayedServer = server;
+		},
+		release: () => {
+			delayedServer = null;
+			delayed.splice(0).forEach((fn) => fn());
+		},
+	};
+}
+test("popup persists the automatically chosen server", async (t) => {
+	const p = await popup();
+	t.after(p.close);
+	assert.equal(p.data.tsp_last_viewed, url);
+	assert.equal(p.errors.length, 0);
+});
+test("village names render literally rather than as markup", async (t) => {
+	const p = await popup({
+		[key(url)]: {
+			totalCp: 100,
+			lastUpdate: at,
+			actualDailyCp: 20,
+			villages: [
+				{
+					id: "1",
+					name: '<b id="injected">West</b>',
+					cpProduction: 20,
+					townHall: 1,
+				},
+			],
+		},
+	});
+	t.after(p.close);
+	assert.equal(p.w.document.querySelector("#injected"), null);
+	assert.ok(
+		p.w.document
+			.querySelector(".v-name")
+			.textContent.includes('<b id="injected">West</b>'),
+	);
+});
+test("a reached saved target remains selected", async (t) => {
+	const p = await popup({
+		[`tsp_target_cp_${url}`]: 2000,
+		[key(url)]: {
+			totalCp: 2100,
+			lastUpdate: at,
+			actualDailyCp: 0,
+			villages: [],
+		},
+	});
+	t.after(p.close);
+	assert.equal(p.w.document.querySelector("#targetSlot").value, "2000");
+	assert.equal(p.data[`tsp_target_cp_${url}`], 2000);
+});
+test("editing village settings clamps input without changing snapshot times", async (t) => {
+	const p = await popup();
+	t.after(p.close);
+	const input = p.w.document.querySelector(".th-input");
+	input.value = "-5";
+	input.dispatchEvent(new p.w.Event("change", { bubbles: true }));
+	await p.flush();
+	assert.equal(p.data[key(url)].lastUpdate, at - 3600000);
+	assert.equal(p.data[key(url)].villages[0].townHall, 1);
+	assert.equal(p.data[key(url)].villages[0].cooldownEndsAt, at + 3600000);
+});
+test("cooldown badges update with the live countdown", async (t) => {
+	const p = await popup();
+	t.after(p.close);
+	const before = p.w.document.querySelector(".timer-tag").textContent;
+	p.tick(120000);
+	assert.notEqual(p.w.document.querySelector(".timer-tag").textContent, before);
+});
+test("late storage reads cannot replace the newly selected server", async (t) => {
+	const p = await popup({
+		tsp_servers: [url, other],
+		[key(other)]: {
+			totalCp: 222,
+			lastUpdate: at,
+			actualDailyCp: 0,
+			speed: 3,
+			villages: [],
+		},
+	});
+	t.after(p.close);
+	const select = p.w.document.querySelector("#serverSelect");
+	select.value = other;
+	select.dispatchEvent(new p.w.Event("change"));
+	await p.flush();
+	p.delay(url);
+	select.value = url;
+	select.dispatchEvent(new p.w.Event("change"));
+	await p.flush();
+	select.value = other;
+	select.dispatchEvent(new p.w.Event("change"));
+	await p.flush();
+	p.release();
+	await p.flush();
+	assert.equal(p.w.document.querySelector("#cpDisplay").textContent, "222");
+});
+test("focused celebration controls visibly stay mutually exclusive", async (t) => {
+	const p = await popup();
+	t.after(p.close);
+	const large = p.w.document.querySelector(".lc-check");
+	large.focus();
+	large.click();
+	await p.flush();
+	assert.equal(p.w.document.querySelector(".lc-check").checked, true);
+	assert.equal(p.w.document.querySelector(".sc-check").checked, false);
+});
+test("raising a focused TH control to 10 immediately enables large parties", async (t) => {
+	const p = await popup({
+		[key(url)]: {
+			totalCp: 100,
+			lastUpdate: at,
+			actualDailyCp: 100,
+			villages: [{ id: "1", name: "v", townHall: 9, cpProduction: 100 }],
+		},
+	});
+	t.after(p.close);
+	const plus = p.w.document.querySelector(".th-inc");
+	plus.focus();
+	plus.click();
+	await p.flush();
+	assert.equal(p.w.document.querySelector(".lc-check").disabled, false);
+});

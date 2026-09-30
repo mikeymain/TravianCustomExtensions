@@ -295,6 +295,8 @@ input[name^="desired"][readonly] {
   gap: 6px;
   align-items: center;
 }
+. _r-raid-setting { display:block; margin:7px 0; font-size:11px; color:#5a4d32; }
+. _r-raid-estimate { margin-top:7px; padding:5px 7px; border-radius:3px; background:#f3ead3; color:#665125; font-size:11px; }
 
 /* ---- Cost display ---- */
 ._r-cost-header {

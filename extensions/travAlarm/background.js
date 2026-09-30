@@ -3,12 +3,16 @@
  * Version: 6.0 (MV3 Service Worker — audio via Offscreen API)
  *
  * Audio playback is handled by offscreen.js via the Chrome Offscreen API.
- * The offscreen document receives PLAY_SOUND / STOP_SOUND / SET_VOLUME messages.
+ * The offscreen document receives SYNC_SOUND / STOP_SOUND / SET_VOLUME messages.
  */
 
 /* global chrome */
 
+importScripts("attack-state.js");
+
 let alarms = [];
+let dismissedAttacks = [];
+let soundQueue = Promise.resolve();
 const DEFAULT_SOUND_CATEGORIES = {
   attack: true,
   hero: true,
@@ -23,31 +27,12 @@ const DEFAULT_SOUND_CATEGORIES = {
 };
 let soundCategories = { ...DEFAULT_SOUND_CATEGORIES };
 let volume = 80;
-const ignoredAttacks = new Set();
 let _stateLoaded = false;
-
-/**
- * Extracts a stable village key from a siren alarm name.
- * Variants we need to map to the same key:
- *   `🚨 Attack on v1 (Scanning...) [tag]`
- *   `🚨 Attack on v1 @ 01:18:21 [tag]`
- * Both should yield `SIREN_v1` so dismissing the village-level scanning
- * siren doesn't accidentally block future per-wave sirens, AND per-wave
- * dismissals don't pollute the set with hundreds of impact-keyed entries.
- */
-function getSirenKey(alarmName) {
-  const match = alarmName.match(
-    /Attack on (.+?)(?:\s+@\s+\d|\s*\(|\s*\[)/,
-  );
-  return match ? `SIREN_${match[1].trim()}` : alarmName;
-}
-
-let soundBroadcastState = "stopped"; // "stopped" | "normal" | "attack"
 
 const STORAGE_KEYS = {
   ALARMS: "_w4a",
   SOUND_CATEGORIES: "_w4sc_snd",
-  IGNORED_ATTACKS: "_w4ia",
+  DISMISSED_ATTACKS: "_w4ad",
   VOLUME: "_w4vol",
 };
 const ALARM_TICK = "_w4tick";
@@ -99,25 +84,27 @@ const PRECISION_TICK = "_w4pt";
 let _precisionTimeout = null;
 
 function schedulePreciseTick() {
-  // Find the earliest unsilenced, un-notified alarm in the future
   const now = Date.now();
   let earliest = Infinity;
   for (const a of alarms) {
-    if (a.silenced || a.notified) continue;
-    if (a.scheduledTime > now && a.scheduledTime < earliest) {
-      earliest = a.scheduledTime;
+    if (!a.silenced && !a.notified && a.scheduledTime > now) {
+      earliest = Math.min(earliest, a.scheduledTime);
+    }
+    if (a.customType === "attack" && a.impactAt > now) {
+      earliest = Math.min(earliest, a.impactAt);
     }
   }
-  if (earliest === Infinity) return;
+  clearTimeout(_precisionTimeout);
+  _precisionTimeout = null;
+  if (earliest === Infinity) {
+    chrome.alarms.clear(PRECISION_TICK);
+    return;
+  }
 
   const delayMs = earliest - now;
 
-  // For short delays (< 62s), use setTimeout as a reliable backup.
-  // Service workers stay alive while there are pending events/promises,
-  // and setTimeout within active execution keeps the SW alive for short
-  // durations. chrome.alarms has a ~30s minimum in MV3 and may be
-  // clamped, so setTimeout is more precise for short waits.
-  clearTimeout(_precisionTimeout);
+  // Best-effort foreground precision. Only chrome.alarms is durable across
+  // worker suspension; timers do not keep a service worker alive.
   if (delayMs < 62000) {
     _precisionTimeout = setTimeout(
       () => {
@@ -167,18 +154,43 @@ function classifyAlarmCategory(a) {
   return "building";
 }
 
-async function startAlarmSound(type) {
-  soundBroadcastState = type;
-  await ensureOffscreen();
-  chrome.runtime.sendMessage({ type: "SET_VOLUME", volume });
-  chrome.runtime.sendMessage({ type: "PLAY_SOUND", soundType: type });
+function syncAlarmSound(attackEvents, normal) {
+  const message = {
+    type: "SYNC_SOUND", normal, volume, attackEvents,
+    activeAttackIds: soundCategories.attack === false ? [] : alarms
+      .filter(a => a.customType === "attack" && !a.silenced && !a.noSound && a.impactAt > Date.now())
+      .map(a => a.id),
+  };
+  // Persist consumed events BEFORE playback; serialize updates so a slow
+  // offscreen creation cannot let PLAY overtake a subsequent dismissal.
+  const saved = saveState();
+  soundQueue = soundQueue.catch(() => {}).then(async () => {
+    await saved;
+    // Don't create a fresh audio document for an idle tick. Still update an
+    // existing one so dismissal, expiry and muting stop playback immediately.
+    if (normal || attackEvents.length) await ensureOffscreen();
+    // State may have changed while the document was opening. Never deliver a
+    // queued cue for an attack that has since been dismissed, muted or landed.
+    const eligible = new Set(soundCategories.attack === false ? [] : alarms
+      .filter(a => a.customType === "attack" && !a.silenced && !a.noSound && a.impactAt > Date.now())
+      .map(a => a.id));
+    message.activeAttackIds = message.activeAttackIds.filter(id => eligible.has(id));
+    message.attackEvents = message.attackEvents.filter(event => eligible.has(event.id));
+    message.normal &&= alarms.some(a => a.customType !== "attack" && !a.silenced &&
+      !a.noSound && a.scheduledTime <= Date.now() && soundCategories[classifyAlarmCategory(a)] !== false);
+    message.volume = volume;
+    try {
+      await chrome.runtime.sendMessage(message);
+    } catch (error) {
+      if (normal || attackEvents.length) throw error;
+    }
+  }).catch(error => console.warn("TravAlarm audio update failed", error));
 }
 
-async function stopAlarmSound() {
-  if (soundBroadcastState === "stopped") return;
-  soundBroadcastState = "stopped";
-  await ensureOffscreen();
-  chrome.runtime.sendMessage({ type: "STOP_SOUND" });
+function stopAlarmSound() {
+  syncAlarmSound([], false);
+  soundQueue = soundQueue.then(() => chrome.runtime.sendMessage({ type: "STOP_SOUND" }))
+    .catch(error => console.warn("TravAlarm audio stop failed", error));
 }
 
 // ==========================================
@@ -198,7 +210,7 @@ chrome.storage.local
   .get([
     STORAGE_KEYS.ALARMS,
     STORAGE_KEYS.SOUND_CATEGORIES,
-    STORAGE_KEYS.IGNORED_ATTACKS,
+    STORAGE_KEYS.DISMISSED_ATTACKS,
     STORAGE_KEYS.VOLUME,
   ])
   .then((res) => {
@@ -218,7 +230,18 @@ chrome.storage.local
       }
     });
 
-    alarms = Array.from(uniqueMap.values());
+    alarms = Array.from(uniqueMap.values()).map(a =>
+      a.customType === "attack" ? AttackState.normalize(a, Date.now()) : a);
+    // Collapse legacy duplicates without replaying an already consumed phase.
+    alarms = alarms.reduce((list, a) => {
+      const old = a.customType === "attack" && list.find(x =>
+        x.customType === "attack" && AttackState.same(x, a));
+      if (old) {
+        old.notified ||= a.notified;
+        old.silenced ||= a.silenced;
+      } else list.push(a);
+      return list;
+    }, []);
     if (res[STORAGE_KEYS.SOUND_CATEGORIES]) {
       soundCategories = {
         ...DEFAULT_SOUND_CATEGORIES,
@@ -227,15 +250,8 @@ chrome.storage.local
     }
     if (res[STORAGE_KEYS.VOLUME] != null) volume = res[STORAGE_KEYS.VOLUME];
 
-    // Restore ignored attacks so dismissed sirens aren't recreated after SW restart.
-    // Migration: an older format keyed per-wave (`SIREN_v1 @ 01:18:21`) — drop
-    // those so they don't permanently block future per-wave sirens for that
-    // wave's impact time. New code uses village-only keys (`SIREN_v1`).
-    if (res[STORAGE_KEYS.IGNORED_ATTACKS]) {
-      res[STORAGE_KEYS.IGNORED_ATTACKS].forEach((key) => {
-        if (!key.includes(" @ ")) ignoredAttacks.add(key);
-      });
-    }
+    dismissedAttacks = AttackState.prune(
+      res[STORAGE_KEYS.DISMISSED_ATTACKS] || [], Date.now());
 
     // Signal that state is ready — deferred GET_ACTIVE_ALARMS can now respond
     _stateLoaded = true;
@@ -250,10 +266,10 @@ function saveState() {
   // A cold SW wake receives messages before the storage .then() resolves —
   // calling saveState() then would persist empty defaults, wiping all alarms.
   if (!_stateLoaded) return;
-  chrome.storage.local.set({
+  return chrome.storage.local.set({
     [STORAGE_KEYS.ALARMS]: alarms,
     [STORAGE_KEYS.SOUND_CATEGORIES]: soundCategories,
-    [STORAGE_KEYS.IGNORED_ATTACKS]: Array.from(ignoredAttacks),
+    [STORAGE_KEYS.DISMISSED_ATTACKS]: dismissedAttacks,
     [STORAGE_KEYS.VOLUME]: volume,
   });
 }
@@ -263,174 +279,28 @@ function saveState() {
 // ==========================================
 
 function runAlarmTick() {
+  if (!_stateLoaded) return;
   const now = Date.now();
-  let shouldSave = false;
-  let triggerSound = false;
-  let soundType = "normal";
-
-  const specialRegex = /[⭐⚔️⚠️🌾🎉🪵🧱🔩📦🎓]/;
-
-  // Auto-delete expired ⚠️ attack tracker alarms (attack already landed)
-  const expiredTrackers = [];
-  alarms.forEach((a) => {
-    if (
-      a.customType === "attack" &&
-      a.name.includes("⚠️") &&
-      now >= a.scheduledTime
-    ) {
-      expiredTrackers.push(a.id);
-    }
+  const attackEvents = [];
+  let normal = false;
+  dismissedAttacks = AttackState.prune(dismissedAttacks, now);
+  alarms = alarms.filter(a => {
+    if (a.customType !== "attack" || a.impactAt > now) return true;
+    AttackState.dismiss(dismissedAttacks, a);
+    return false;
   });
-  if (expiredTrackers.length > 0) {
-    alarms = alarms.filter((a) => !expiredTrackers.includes(a.id));
-    shouldSave = true;
-
-    // If no more active ⚠️ trackers remain, also clean up 🚨 sirens (attack has landed)
-    const hasActiveTrackers = alarms.some(
-      (a) => a.customType === "attack" && a.name.includes("⚠️"),
-    );
-    if (!hasActiveTrackers) {
-      alarms = alarms.filter(
-        (a) => !(a.customType === "attack" && a.name.includes("🚨")),
-      );
-      ignoredAttacks.clear(); // No active attacks → safe to reset
-    }
-  }
-
-  // Clean up orphaned 🚨 sirens: sirens that have been notified for over 60s
-  // with no corresponding ⚠️ tracker. This catches the case where the rally
-  // point fetch failed and no tracker was ever created — without this, the
-  // siren would persist in storage and re-trigger the attack sound indefinitely.
-  const hasAnyTrackers = alarms.some(
-    (a) => a.customType === "attack" && a.name.includes("⚠️"),
-  );
-  if (!hasAnyTrackers) {
-    const ORPHAN_THRESHOLD_MS = 60000; // 60s grace period for fetch to complete
-    const orphanedSirens = alarms.filter(
-      (a) =>
-        a.customType === "attack" &&
-        a.name.includes("🚨") &&
-        a.notified &&
-        now - a.scheduledTime > ORPHAN_THRESHOLD_MS,
-    );
-    if (orphanedSirens.length > 0) {
-      const orphanIds = new Set(orphanedSirens.map((a) => a.id));
-      alarms = alarms.filter((a) => !orphanIds.has(a.id));
-      ignoredAttacks.clear();
-      shouldSave = true;
-    }
-  }
-
-  const landingAlarmsToAdd = [];
-  const sirenIdsToRemove = new Set();
-  alarms.forEach((a) => {
-    if (now >= a.scheduledTime && !a.silenced) {
-      const justFired = !a.notified;
-      shouldSave = true;
-      a.notified = true;
-
-      let thisAlarmIsAttack = a.customType === "attack";
-      let isAudible = false;
-
-      if (!a.noSound) {
-        const category = classifyAlarmCategory(a);
-        if (soundCategories[category] !== false) isAudible = true;
+  for (const a of alarms) {
+    if (a.silenced || a.scheduledTime > now) continue;
+    const audible = !a.noSound && soundCategories[classifyAlarmCategory(a)] !== false;
+    if (a.customType === "attack") {
+      if (!a.notified && audible) {
+        attackEvents.push({ id: a.id, expiresAt: a.impactAt, phase: a.attackPhase });
       }
-
-      if (isAudible) {
-        triggerSound = true;
-        if (thisAlarmIsAttack) soundType = "attack";
-      }
-
-      // Attack-Imminent cascade: when the ⚠️ tracker first fires, queue a
-      // follow-up `💥 Attack Landing` alarm scheduled for the actual impact
-      // time (20s out), and drop the detection siren for this wave — it's
-      // served its purpose.
-      if (
-        justFired &&
-        thisAlarmIsAttack &&
-        a.name.startsWith("⚠️ Attack Imminent:")
-      ) {
-        const im = a.name.match(/ @ (\d{2}):(\d{2}):(\d{2})/);
-        const tagMatch = a.name.match(/\[[^\]]+\]\s*$/);
-        const hm = a.name.match(/^⚠️ Attack Imminent: (.+?) @ /);
-        if (im && hm) {
-          const impactDate = new Date(now);
-          impactDate.setHours(
-            parseInt(im[1], 10),
-            parseInt(im[2], 10),
-            parseInt(im[3], 10),
-            0,
-          );
-          if (impactDate.getTime() < now - 3600 * 1000) {
-            impactDate.setDate(impactDate.getDate() + 1);
-          }
-          const impactMs = impactDate.getTime();
-          const tag = tagMatch ? tagMatch[0] : "";
-          const headline = hm[1];
-          const impactStr = `${im[1]}:${im[2]}:${im[3]}`;
-
-          if (impactMs > now + 500) {
-            const landingName = `💥 Attack Landing: ${headline} @ ${impactStr} ${tag}`.trim();
-            const exists = alarms.some((x) => x.name === landingName);
-            if (!exists) {
-              landingAlarmsToAdd.push({
-                id: generateId(),
-                name: landingName,
-                scheduledTime: impactMs,
-                customType: "attack",
-                notified: false,
-                silenced: false,
-                createdAt: now,
-                // Landing is visual-only — siren already played at detection
-                // (🚨) and at the 20s warning (⚠️). Screaming after impact
-                // has landed adds no value.
-                noSound: true,
-              });
-            }
-          }
-
-          // Clear the detection siren for this same wave (matched by impact
-          // time string + serverTag).
-          const sirenMarker = ` @ ${impactStr} `;
-          alarms.forEach((x) => {
-            if (
-              x.customType === "attack" &&
-              x.name.startsWith("🚨 ") &&
-              x.name.includes(sirenMarker) &&
-              (!tag || x.name.endsWith(tag))
-            ) {
-              sirenIdsToRemove.add(x.id);
-            }
-          });
-        }
-      }
-    }
-  });
-
-  if (landingAlarmsToAdd.length > 0 || sirenIdsToRemove.size > 0) {
-    if (sirenIdsToRemove.size > 0) {
-      alarms = alarms.filter((a) => !sirenIdsToRemove.has(a.id));
-    }
-    if (landingAlarmsToAdd.length > 0) {
-      alarms.push(...landingAlarmsToAdd);
-    }
-    shouldSave = true;
+    } else if (audible) normal = true;
+    // A consumed attack is never replayed by a tick, refresh or recheck.
+    a.notified = true;
   }
-
-  if (shouldSave) saveState();
-
-  if (triggerSound) {
-    // Don't downgrade attack sound to normal if attack is already playing
-    if (!(soundBroadcastState === "attack" && soundType === "normal")) {
-      startAlarmSound(soundType);
-    }
-  } else {
-    stopAlarmSound();
-  }
-
-  // Schedule a precise wake-up for the next upcoming alarm so we don't
-  // wait up to 60s for the periodic tick to detect it.
+  syncAlarmSound(attackEvents, normal);
   schedulePreciseTick();
 }
 
@@ -476,133 +346,20 @@ function filterStaleAlarms(
 // ==========================================
 // MESSAGE LISTENER
 // ==========================================
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+function handleMessage(msg, sender, sendResponse) {
   switch (msg.type) {
     case "REFRESH_ALARMS":
-      // INVARIANT: Gate on stateReady to prevent SW cold-wake duplication.
-      // Without this wrapper, messages arriving before storage-load completes push
-      // into an empty in-memory `alarms` array with a fresh generateId(). When storage
-      // load finishes, the merge at line ~178 keys on `id || name` — both the saved
-      // alarm (old id) and the just-pushed one (new id) survive, producing name-level
-      // duplicates that CLEAR_STALE_* cannot remove. See learnings 2026-04-22 (hero)
-      // and 2026-04-17 (non-hero). Mirror of GET_ACTIVE_ALARMS pattern below.
-      stateReady.then(() => {
-        msg.buildings.forEach((newB) => {
-          const delay = parseInt(newB.delay, 10);
-          if (isNaN(delay) || delay < 0) return;
+      // The outer listener gates ALL messages on storage load, in arrival order.
+      msg.buildings.forEach((newB) => {
+        const delay = parseInt(newB.delay, 10);
+        if (isNaN(delay) || delay < 0) return;
 
-          const now = Date.now();
-          const newScheduledTime = now + delay;
+        const now = Date.now();
+        const newScheduledTime = now + delay;
 
-          if (newB.customType === "attack") {
-          if (ignoredAttacks.has(getSirenKey(newB.name))) return;
-          // Tracker names embed a `(detected HH:MM)` timestamp captured at
-          // first sighting. Exact-name match would treat every page refresh
-          // as a fresh attack. Match trackers by their stable prefix
-          // (`⚠️ <headline>`) instead; sirens (🚨) and other attack alarms
-          // continue to use exact-name match.
-          const isTracker = newB.name.startsWith("⚠️ ");
-          const isSiren = newB.name.startsWith("🚨 ");
-          // Tracker names embed `@ HH:MM:SS` (absolute impact time). Parse
-          // that to dedup across refreshes — `scheduledTime` drifts when the
-          // 20s dodge-lead clamps near impact, but impact time is stable.
-          const parseImpactMs = (name) => {
-            const m = name && name.match(/ @ (\d{2}):(\d{2}):(\d{2})/);
-            if (!m) return null;
-            const now = new Date();
-            const t = new Date(now);
-            t.setHours(parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), 0);
-            if (t.getTime() < now.getTime() - 3600 * 1000) {
-              t.setDate(t.getDate() + 1);
-            }
-            return t.getTime();
-          };
-          let headlineOnly = null;
-          if (isTracker) {
-            const m = newB.name.match(/^(⚠️ .+?)(?:\s\(wave\s×\d+\))?\s@\s/);
-            headlineOnly = m ? `${m[1]} ` : null;
-          }
-          // Sirens, like trackers, embed `@ HH:MM:SS`. Two fetches a moment
-          // apart can round the same wave's impact to adjacent seconds (e.g.
-          // 15:03:20 vs 15:03:21), so match sirens by their `🚨 Attack on
-          // <village> @` prefix + impact tolerance instead of exact name —
-          // otherwise that 1s drift spawns a duplicate siren.
-          let sirenPrefix = null;
-          if (isSiren) {
-            const m = newB.name.match(/^(🚨 Attack on .+?) @ /);
-            sirenPrefix = m ? `${m[1]} @ ` : null;
-          }
-          const newImpactMs =
-            isTracker || isSiren ? parseImpactMs(newB.name) : null;
-          // Tight 2s tolerance — keeps 1-3s-apart attacks as distinct
-          // alarms while still merging re-detections of the same attack
-          // across refreshes (which drift <1s between fetches).
-          const ATTACK_DEDUP_TOLERANCE_MS = 2000;
-          const existingAttack = alarms.find((a) => {
-            if (a.customType !== "attack") return a.name === newB.name;
-            if (isSiren) {
-              if (!sirenPrefix || !a.name.startsWith(sirenPrefix)) return false;
-              const existingImpact = parseImpactMs(a.name);
-              if (existingImpact != null && newImpactMs != null) {
-                return (
-                  Math.abs(existingImpact - newImpactMs) <
-                  ATTACK_DEDUP_TOLERANCE_MS
-                );
-              }
-              return a.name === newB.name;
-            }
-            if (!isTracker) return a.name === newB.name;
-            if (!headlineOnly || !a.name.startsWith(headlineOnly)) return false;
-            const existingImpact = parseImpactMs(a.name);
-            if (existingImpact != null && newImpactMs != null) {
-              return (
-                Math.abs(existingImpact - newImpactMs) <
-                ATTACK_DEDUP_TOLERANCE_MS
-              );
-            }
-            return (
-              Math.abs((a.scheduledTime || 0) - newScheduledTime) <
-              ATTACK_DEDUP_TOLERANCE_MS
-            );
-          });
-          if (existingAttack) {
-            // UI cards are keyed by name; we normally skip name updates so
-            // transit/detected drift doesn't change the uid every refresh and
-            // wipe the user's scroll position. EXCEPTION: wave-count changes
-            // (a second attack just joined the wave) ARE worth showing —
-            // patch only the `(wave ×N)` segment in place, leaving the rest
-            // of the name (and the uid that depends on it) untouched if N
-            // matches.
-            if (isTracker) {
-              const oldM = existingAttack.name.match(/\(wave\s×(\d+)\)/);
-              const newM = newB.name.match(/\(wave\s×(\d+)\)/);
-              const oldN = oldM ? parseInt(oldM[1], 10) : 1;
-              const newN = newM ? parseInt(newM[1], 10) : 1;
-              if (newN !== oldN) {
-                existingAttack.name = newB.name;
-              }
-            }
-            const movedEarlier =
-              newScheduledTime < existingAttack.scheduledTime - 2000;
-            if (isSiren) {
-              // Sirens fire exactly once per wave. Leave them alone on
-              // refresh — same `scheduledTime`, same `notified` state.
-              return;
-            }
-            if (existingAttack.notified) {
-              // Tracker already fired. Drift forward (from leadDelay clamping
-              // in the 20s window) shouldn't re-alarm. Only re-arm if the new
-              // schedule is GENUINELY earlier — a real new threat.
-              if (movedEarlier && !existingAttack.silenced) {
-                existingAttack.scheduledTime = newScheduledTime;
-                existingAttack.notified = false;
-              }
-              return;
-            }
-            // Not yet fired — keep schedule accurate.
-            existingAttack.scheduledTime = newScheduledTime;
-            return;
-          }
+        if (newB.customType === "attack") {
+          AttackState.upsert(alarms, dismissedAttacks, newB, now, generateId);
+          return;
         }
 
         // For refreshable types, update an existing alarm in-place rather than creating a duplicate.
@@ -712,15 +469,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             noSound: newB.noSound || false,
           });
         }
-        });
-        // Run a tick immediately after new alarms are added
-        runAlarmTick();
-        saveState();
       });
+      // Run a tick immediately after new alarms are added
+      runAlarmTick();
+      sendResponse({ ok: true });
       return true;
 
     case "GET_ACTIVE_ALARMS":
-      stateReady.then(() => sendResponse({ alarms, soundCategories, volume }));
+      sendResponse({ alarms, soundCategories, volume });
       return true;
 
     case "STOP_SOUND_ONLY":
@@ -730,29 +486,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     case "DELETE_ALARM": {
       const target = alarms.find((a) => a.id === msg.id || a.name === msg.name);
 
-      if (target && target.customType === "attack" && !msg.autoClear) {
-        if (target.name.includes("🚨")) {
-          ignoredAttacks.add(getSirenKey(target.name));
-        }
+      // Older tabs send this when their stale sidebar has no attack marker.
+      // Only the impact deadline or an explicit dismissal may expire a card.
+      if (target?.customType === "attack" && msg.autoClear) break;
+
+      if (target && target.customType === "attack") {
+        AttackState.dismiss(dismissedAttacks, target);
       }
 
       if (msg.id) alarms = alarms.filter((a) => a.id !== msg.id);
       else if (msg.name) alarms = alarms.filter((a) => a.name !== msg.name);
 
-      saveState();
+      runAlarmTick();
       break;
     }
 
     case "ATTACK_CLEARED":
-      if (msg.name) {
-        ignoredAttacks.delete(getSirenKey(msg.name));
-        saveState();
-      }
+      // A sidebar clear must not erase dismissal history for stale tabs.
       break;
 
     case "EDIT_ALARM": {
       const alarmToEdit = alarms.find((a) => a.id === msg.id);
-      if (alarmToEdit) {
+      if (alarmToEdit && alarmToEdit.customType !== "attack") {
         if (msg.newName) alarmToEdit.name = msg.newName;
         if (msg.newDelay) {
           alarmToEdit.scheduledTime = Date.now() + msg.newDelay;
@@ -760,8 +515,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           alarmToEdit.notified = false;
           alarmToEdit.silenced = false;
         }
-        saveState();
-        schedulePreciseTick();
+        runAlarmTick();
       }
       break;
     }
@@ -791,24 +545,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           return true;
         return false;
       });
-      saveState();
+      runAlarmTick();
       break;
     }
 
     case "CLEAR_STALE_RESOURCES":
       filterStaleAlarms("resource", msg.activeNames, msg.serverTag);
-      saveState();
+      runAlarmTick();
       break;
 
     case "CLEAR_STALE_STORAGE":
       filterStaleAlarms("storage", msg.activeNames, msg.serverTag, false, true);
-      saveState();
+      runAlarmTick();
       break;
 
     case "CLEAR_STALE_CELEBRATIONS":
       // keepExpired=true: alarms that already fired stay until user dismisses them
       filterStaleAlarms("culture", msg.activeNames, msg.serverTag, true);
-      saveState();
+      runAlarmTick();
       break;
 
     case "CLEAR_STALE_HERO":
@@ -816,14 +570,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // Drop expired hero alarms not in activeNames so stale "Going to Oasis"
       // or "Returning" entries from prior trips don't persist across cycles.
       filterStaleAlarms("hero", msg.activeNames, msg.serverTag, false);
-      saveState();
+      runAlarmTick();
       break;
 
     case "SILENCE_ALARM": {
       const silenceTarget = alarms.find((a) => a.id === msg.id);
       if (silenceTarget) {
         silenceTarget.silenced = true;
-        saveState();
+        runAlarmTick();
       }
       break;
     }
@@ -840,8 +594,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         Object.prototype.hasOwnProperty.call(DEFAULT_SOUND_CATEGORIES, msg.category)
       ) {
         soundCategories[msg.category] = !!msg.enabled;
-        stopAlarmSound();
-        saveState();
+        runAlarmTick();
       }
       sendResponse({ soundCategories });
       return true;
@@ -859,4 +612,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       });
       break;
   }
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  // Offscreen audio messages are handled only by the offscreen document.
+  if (["SYNC_SOUND", "PLAY_SOUND", "STOP_SOUND"].includes(msg.type)) return false;
+  if (msg.type === "SET_VOLUME" && !sender.tab) return false;
+  stateReady.then(() => {
+    const pending = handleMessage(msg, sender, sendResponse);
+    if (pending !== true) sendResponse({ ok: true });
+  }).catch(error => sendResponse({ ok: false, error: String(error) }));
+  return true;
 });

@@ -30,6 +30,8 @@ NPC.STORAGE_KEYS = {
 	PENDING_TROOP: "_t4pt",
 	AUTO_PULL: "_t4ap",
 	INDICATOR_POS: "_t4ip",
+	RAID_ESTIMATE_ENABLED: "_t4re",
+	RAID_INCOME: "_rt_ri",
 };
 
 NPC.RESOURCE_NAMES = ["Lumber", "Clay", "Iron", "Crop"];

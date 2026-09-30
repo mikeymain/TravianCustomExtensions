@@ -26,12 +26,17 @@ function saveScanData() {
 
 function loadScanData() {
   _scanLoaded = false;
-  browser.storage.local.get(SCAN_DATA_KEY).then((data) => {
+  return browser.storage.local.get(SCAN_DATA_KEY).then((data) => {
     if (data && data[SCAN_DATA_KEY]) {
       // Merge into resultsMap — do not replace. Live tile data may have already
       // arrived; replacing would discard it.
-      for (const [k, v] of data[SCAN_DATA_KEY]) {
-        if (!resultsMap.has(k)) resultsMap.set(k, v);
+      for (const entry of Array.isArray(data[SCAN_DATA_KEY]) ? data[SCAN_DATA_KEY] : []) {
+        if (!Array.isArray(entry)) continue;
+        const [k, v] = entry;
+        if (!v || !Number.isSafeInteger(v.x) || !Number.isSafeInteger(v.y) ||
+            k !== `${v.x}|${v.y}` || !Array.isArray(v.animals) || !v.animals.length ||
+            !v.animals.every(a => a && Number.isInteger(a.id) && ANIMAL_STATS[a.id] && Number.isSafeInteger(a.count) && a.count > 0)) continue;
+        if (!resultsMap.has(k) && !resolvedOases.has(k)) resultsMap.set(k, v);
       }
       if (resultsMap.size > 0) {
         log(`Restored ${resultsMap.size} results.`);
@@ -39,20 +44,23 @@ function loadScanData() {
       }
     }
     _scanLoaded = true;
+    saveScanData();
   });
 }
 
 function loadDatabase() {
   _dbLoaded = false;
-  browser.storage.local.get(STORAGE_KEY).then((data) => {
+  return browser.storage.local.get(STORAGE_KEY).then((data) => {
     if (data && data[STORAGE_KEY]) {
-      const before = knownOases.size;
       // Merge — do not replace. Live tile batches may have already populated
       // knownOases before this resolves; replacing would wipe them.
-      for (const k of data[STORAGE_KEY]) knownOases.add(k);
+      for (const k of Array.isArray(data[STORAGE_KEY]) ? data[STORAGE_KEY] : []) {
+        if (typeof k === "string" && /^-?\d+\|-?\d+$/.test(k)) knownOases.add(k);
+      }
       updateDBCount();
     }
     _dbLoaded = true;
+    saveDatabase();
   });
 }
 
@@ -402,7 +410,7 @@ function saveSmithyForCurrentVillage() {
 }
 
 function loadSettings() {
-  browser.storage.local.get(SETTINGS_KEY).then((data) => {
+  return browser.storage.local.get(SETTINGS_KEY).then((data) => {
     if (!data || !data[SETTINGS_KEY]) return;
     const settings = data[SETTINGS_KEY];
 

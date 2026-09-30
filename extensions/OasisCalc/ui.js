@@ -6,7 +6,7 @@ function getVillages() {
   const villages = [];
   try {
     const listItems = document.querySelectorAll(
-      "#sidebarBoxVillagelist .listEntry, .villageList .listEntry",
+      "#sidebarBoxVillagelist .listEntry, #sidebarBoxVillageList .listEntry, .villageList .listEntry",
     );
     listItems.forEach((item) => {
       const nameEl = item.querySelector(".name") || item;
@@ -840,11 +840,20 @@ function createUI() {
 
   document.getElementById("_vpsync-hero").onclick = () => syncHeroStats(true);
 
-  loadSettings();
-  loadDatabase();
-  loadScanData();
-  updateCoverageDisplay();
-  updateModeButtons();
-  updateHeroSummary();
-  syncHeroStats();
+  // Restore mode/DB first: incoming Discovery data must not bypass saved Update mode.
+  Promise.allSettled([loadSettings(), loadDatabase(), loadScanData()]).then((loads) => {
+    if (loads.some(load => load.status === "rejected")) {
+      console.warn("OasisCalc: some saved data could not be loaded; storage writes remain guarded.");
+    }
+    flushPendingTiles();
+    updateCoverageDisplay();
+    updateModeButtons();
+    renderResults();
+    syncHeroStats();
+  });
+  // Only refresh display text; this timer makes no game requests or actions.
+  const ageTimer = setInterval(() => {
+    if (!div.isConnected) { clearInterval(ageTimer); return; }
+    if (!document.hidden) refreshObservationAges();
+  }, 60000);
 }

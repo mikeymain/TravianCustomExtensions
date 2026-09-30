@@ -1042,22 +1042,13 @@ function setupAlarmListeners(node, a, uniqueId) {
 }
 
 /**
- * Deletes a batch of alarms, suppressing their sirens so the scanners don't
- * immediately recreate them.
+ * Deletes a batch of alarms. The background persists attack dismissals.
  * @param {Object[]} alarms
  */
 async function deleteAlarms(alarms) {
   if (alarms.length === 0) return;
 
   alarms.forEach((a) => {
-    if (a.customType === "attack" && a.name.startsWith("🚨")) {
-      const villageMatch = a.name.match(/Attack on (.+?) \(/);
-      if (villageMatch) {
-        const sirenKey = `SIREN_${villageMatch[1]}`;
-        acknowledgedSirens.add(sirenKey);
-        suppressedAttacks.add(sirenKey);
-      }
-    }
     silencedAlarms.delete(a.id || a.name);
   });
 

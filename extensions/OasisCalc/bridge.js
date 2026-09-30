@@ -5,23 +5,33 @@
  * in MAIN world (page-bridge.js) and feeds it into analyzeTiles().
  */
 
-// Per-session channel name — same derivation as page-bridge.js (MAIN world).
-const _EVT_TD = (() => {
-  const h = location.hostname.replace(/\./g, "").slice(0, 4);
-  const c = document.cookie.length & 0xff;
-  const t = Math.floor(Date.now() / 3600000) & 0xffff;
-  const n = (c * 31 + t) & 0xfffff;
-  return h + n.toString(36);
-})();
+// Both execution worlds must use the same channel even if cookies/time change.
+const _EVT_TD = "oasiscalc:map-data:v1";
+let _tilePipelineReady = false;
+let _pendingTileBatches = [];
+
+function receiveTileData(data) {
+  if (!_tilePipelineReady) {
+    _pendingTileBatches.push(data);
+    return;
+  }
+  const tiles = extractTileArray(data);
+  if (!tiles.length) return;
+  analyzeTiles(tiles);
+  updateCoverageDisplay();
+}
+
+function flushPendingTiles() {
+  _tilePipelineReady = true;
+  const pending = _pendingTileBatches;
+  _pendingTileBatches = [];
+  pending.forEach(receiveTileData);
+}
 
 // Receive tile data forwarded from Travian.api wrapper in page-bridge.js
 document.addEventListener(_EVT_TD, (e) => {
   if (!e.detail) return;
   try {
-    const data = JSON.parse(e.detail);
-    const tiles = extractTileArray(data);
-    if (!tiles || tiles.length === 0) return;
-    analyzeTiles(tiles);
-    updateCoverageDisplay();
+    receiveTileData(JSON.parse(e.detail));
   } catch (_) {}
 });

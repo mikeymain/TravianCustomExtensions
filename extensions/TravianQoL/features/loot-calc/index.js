@@ -17,6 +17,7 @@
 	let active = false;
 	let observers = [];
 	let messageHandler = null;
+	let storageHandler = null;
 	let styleEl = null;
 
 	// ===== TROOP DATA =====
@@ -148,6 +149,18 @@
 		offsetY: () => `tlw_offset_y_${serverID}`,
 		lastUnits: () => `tlw_last_units_${serverID}`,
 	};
+	// Global fallbacks, edited from the QoL popup's "Default (all servers)"
+	// entry. Any server without its own value uses these, so a brand-new
+	// server already has a default unit without opening the calculator once.
+	// The unit is keyed by tribe because the right unit depends on which
+	// tribe you ended up playing there.
+	const GlobalKeys = {
+		autoUnit: (tribe) => `tlw_auto_unit_global_${tribe}`,
+		autoEnabled: 'tlw_auto_enabled_global',
+		debug: 'tlw_debug_global',
+		offsetX: 'tlw_offset_x_global',
+		offsetY: 'tlw_offset_y_global',
+	};
 
 	// ===== STATE =====
 	const DEBOUNCE_DELAY_MS = 100;
@@ -157,6 +170,10 @@
 	const DEFAULT_OFFSET_Y = 0;
 	let autoUnitName = null;
 	let autoUnitCap = 0;
+	// True when autoUnitName came from the global default rather than a
+	// per-server choice. The overlay uses it to keep showing "(use default)",
+	// so opening the gear doesn't silently pin an override onto this server.
+	let autoUnitFromGlobal = false;
 	let isAutoEnabled = true;
 	let isDebugEnabled = false;
 	let currentTribe = 'Teutons';
@@ -166,17 +183,28 @@
 
 	async function loadSettings() {
 		const keys = Object.values(StorageKeys).map((fn) => fn());
-		const res = await chrome.storage.local.get(keys);
-		isDebugEnabled = res[StorageKeys.debug()] ?? false;
-		isAutoEnabled = res[StorageKeys.autoEnabled()] ?? true;
-		offsetX = res[StorageKeys.offsetX()] ?? DEFAULT_OFFSET_X;
-		offsetY = res[StorageKeys.offsetY()] ?? DEFAULT_OFFSET_Y;
+		const globalUnitKeys = Object.keys(TROOP_DATA_REBALANCED).map((t) => GlobalKeys.autoUnit(t));
+		const res = await chrome.storage.local.get([
+			...keys,
+			GlobalKeys.autoEnabled,
+			GlobalKeys.debug,
+			GlobalKeys.offsetX,
+			GlobalKeys.offsetY,
+			...globalUnitKeys,
+		]);
+		isDebugEnabled = res[StorageKeys.debug()] ?? res[GlobalKeys.debug] ?? false;
+		isAutoEnabled = res[StorageKeys.autoEnabled()] ?? res[GlobalKeys.autoEnabled] ?? true;
+		offsetX = res[StorageKeys.offsetX()] ?? res[GlobalKeys.offsetX] ?? DEFAULT_OFFSET_X;
+		offsetY = res[StorageKeys.offsetY()] ?? res[GlobalKeys.offsetY] ?? DEFAULT_OFFSET_Y;
 		applyDetectedServerType();
 		const savedTribe = res[StorageKeys.tribe()];
 		// Honor an explicit user choice; otherwise try to auto-detect from
 		// the page and persist so the dropdown is pre-filled next time.
 		// Final fallback (e.g. page has no troop graphics) is just the first
-		// tribe in the active set, same as before.
+		// tribe in the active set, same as before — flagged via tribeResolved,
+		// because the global default unit is keyed by tribe and guessing would
+		// badge a Teuton server with Roman numbers.
+		let tribeResolved = true;
 		if (savedTribe && activeTroopData[savedTribe]) {
 			currentTribe = savedTribe;
 		} else {
@@ -188,12 +216,24 @@
 				log('Tribe auto-detected:', currentTribe);
 			} else {
 				currentTribe = Object.keys(activeTroopData)[0];
+				tribeResolved = false;
 			}
 		}
-		const savedUnit = res[StorageKeys.autoUnit()];
+		// `||` not `??`: the popup writes '' for "(none)", which should fall
+		// through to the global default rather than count as a choice.
+		const globalUnit = tribeResolved ? res[GlobalKeys.autoUnit(currentTribe)] : null;
+		const perServerUnit = res[StorageKeys.autoUnit()];
+		const savedUnit = perServerUnit || globalUnit;
+		autoUnitFromGlobal = !perServerUnit && !!globalUnit;
 		if (savedUnit && UNIT_CAP_MAP.has(savedUnit)) {
 			autoUnitName = savedUnit;
 			autoUnitCap = UNIT_CAP_MAP.get(savedUnit);
+		} else {
+			// Clear, so a reload after the unit is unset drops the badges
+			// instead of leaving stale ones behind.
+			autoUnitName = null;
+			autoUnitCap = 0;
+			autoUnitFromGlobal = false;
 		}
 	}
 
@@ -500,13 +540,27 @@
 	}
 	function populateAutoUnit(selectEl, tribe) {
 		selectEl.innerHTML = '';
+		// Leading "unset" entry: without it, a saved unit from another tribe
+		// matches nothing, the browser selects the first unit instead, and the
+		// next settings change silently overwrites the saved default.
+		const useDefault = document.createElement('option');
+		useDefault.value = '';
+		useDefault.innerText = autoUnitFromGlobal ? `(use default: ${autoUnitName})` : '(use default)';
+		selectEl.appendChild(useDefault);
+		let matched = false;
 		activeTroopData[tribe].forEach((u) => {
 			const opt = document.createElement('option');
 			opt.value = u.name;
 			opt.innerText = `${u.name} (${u.cap})`;
-			if (u.name === autoUnitName) opt.selected = true;
+			// When the unit is only inherited, leave "(use default)" selected so
+			// saving here doesn't convert it into a per-server override.
+			if (!autoUnitFromGlobal && u.name === autoUnitName) {
+				opt.selected = true;
+				matched = true;
+			}
 			selectEl.appendChild(opt);
 		});
+		if (!matched) useDefault.selected = true;
 	}
 	function shouldCheckByDefault(unitName, lastUnits, tribe) {
 		if (lastUnits.includes(unitName)) return true;
@@ -610,7 +664,9 @@
 			else chrome.storage.local.set(saveObj);
 			isAutoEnabled = enabled;
 			isDebugEnabled = debugOn;
-			autoUnitName = unitName;
+			// '' means "use the global default"; the storage listener reloads
+			// settings and resolves it, so leave the live value alone here.
+			if (unitName) autoUnitName = unitName;
 			if (offsetX !== newOffsetX || offsetY !== newOffsetY) {
 				offsetX = newOffsetX;
 				offsetY = newOffsetY;
@@ -700,6 +756,21 @@
 				if (msg && msg.type === 'OPEN_CALCULATOR') createOverlay(msg.selection);
 			};
 			chrome.runtime.onMessage.addListener(messageHandler);
+
+			// Pick up edits made in the QoL popup without a page reload.
+			storageHandler = (changes, area) => {
+				if (!active || area !== 'local') return;
+				const relevant = Object.keys(changes).some(
+					(k) => k.startsWith('tlw_') && !k.startsWith('tlw_last_units_'),
+				);
+				if (!relevant) return;
+				loadSettings().then(() => {
+					updateBadgesPosition();
+					refreshAllBadges();
+					scanReportPage();
+				});
+			};
+			chrome.storage.onChanged.addListener(storageHandler);
 		},
 		destroy() {
 			active = false;
@@ -708,6 +779,10 @@
 			if (messageHandler) {
 				chrome.runtime.onMessage.removeListener(messageHandler);
 				messageHandler = null;
+			}
+			if (storageHandler) {
+				chrome.storage.onChanged.removeListener(storageHandler);
+				storageHandler = null;
 			}
 			const overlay = document.getElementById('tlw-overlay');
 			if (overlay) overlay.remove();

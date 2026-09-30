@@ -1,8 +1,8 @@
 {
 	"manifest_version": 3,
 	"name": "Travian CP Predictor",
-	"version": "2.1",
-	"description": "Predicts settlement time using a Kalman filter over scraped culture-point data, with accurate celebration simulation.",
+	"version": "2.2",
+	"description": "Forecasts settlement culture-point targets from observed production and planned celebrations.",
 	"author": "miguelrocha1511@gmail.com",
 	"permissions": ["storage", "notifications", "alarms"],
 	"host_permissions": [
@@ -54,7 +54,7 @@
 				"*://*.travian.net/*",
 				"*://*.travian.co.uk/*"
 			],
-			"js": ["shared.js", "content.js"],
+			"js": ["shared.js", "data.js", "content.js"],
 			"run_at": "document_idle"
 		}
 	],

@@ -15,15 +15,10 @@ let silencedAlarms = new Set();
 let localTracked = new Set();
 let currentAlarms = [];
 
-// "suppressedAttacks" tracks deleted Sirens (🚨)
-let suppressedAttacks = new Set();
-
 const uiRefs = new Map();
 const firstSeenTimes = new Map(); // uid → Date.now() when first encountered (for progress bars)
 const collapsedSections = new Set(); // section type keys that are manually collapsed
 const expandedSections = new Set(); // section type keys that are manually expanded
-// Track unique sirens to prevent loops
-let acknowledgedSirens = new Set();
 
 let isScanning = false;
 let lastRallyFetchTime = 0;

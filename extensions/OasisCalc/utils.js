@@ -13,23 +13,32 @@ const escapeHTML = (str) => {
   );
 };
 
+// Parse a JSON object embedded in a script without executing any page code.
+function readEmbeddedObject(text, start) {
+  let depth = 0, quoted = false, escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === "{") depth++;
+    else if (char === "}" && --depth === 0) {
+      try { return JSON.parse(text.slice(start, i + 1)); } catch (_) { return null; }
+    }
+  }
+  return null;
+}
+
 function detectTribe() {
-  // Safely target the "village" JSON object in the page scripts.
-  // This prevents the script from accidentally grabbing the "player" tribeId.
+  // Read the village's own field, irrespective of property order or object size.
   for (const script of document.querySelectorAll("script:not([src])")) {
     const text = script.textContent;
-
-    // Find where the village object starts
-    const villageObjIndex = text.indexOf('"village"');
-    if (villageObjIndex !== -1) {
-      // Extract a small slice of text right after "village" is declared
-      // (100 chars is usually plenty to catch the village's tribeId)
-      const slice = text.substring(villageObjIndex, villageObjIndex + 100);
-      const tribeMatch = slice.match(/["']?tribeId["']?\s*[:=]\s*([1-8])/);
-
-      if (tribeMatch) {
-        return Number(tribeMatch[1]);
-      }
+    for (const match of text.matchAll(/"village"\s*:\s*\{/g)) {
+      const village = readEmbeddedObject(text, match.index + match[0].lastIndexOf("{"));
+      const tribe = Number(village?.tribeId);
+      if ([1, 2, 3, 6, 7, 8].includes(tribe)) return tribe;
     }
   }
   return null;

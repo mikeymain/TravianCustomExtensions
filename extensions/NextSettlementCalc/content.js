@@ -1,198 +1,106 @@
-/**
- * content.js — Travian Settlement Planner: Content Script
- *
- * Injected into Travian pages. Responsibilities:
- *   1. Scan the current page for CP data (total, daily, village list)
- *   2. Extract progression graph data for trend analysis
- *   3. Register this server in the tracked servers list
- *   4. Play/stop alarm audio when instructed by background.js
- *
- * All constants and utilities come from shared.js (loaded first via manifest).
- */
-
+/** Read the page the player opened; relay measurements and alarm audio. */
 "use strict";
+(() => {
+	const { api, parsePage, serverOrigin } = TSP;
+	const origin = serverOrigin(window.location.href);
+	if (!origin) return;
+	let observedAt = Math.min(Date.now(), performance.timeOrigin || Date.now());
+	let measurementSignature = null;
+	let alarmAudio = null,
+		alarmRequested = false;
 
-const {
-	api,
-	parseGameNumber,
-	extractProgression,
-	computeRateSlope,
-	storageKey,
-} = TSP;
-
-// =========================================================================
-//  ALARM AUDIO
-// =========================================================================
-
-let alarmAudio = null;
-
-api.runtime.onMessage.addListener((request, _sender, sendResponse) => {
-	if (request.action === "RESCAN") {
-		// Background asks us to re-scan this page (we have full cookie access)
-		const origin = new URL(window.location.href).origin;
-		scanPage()
-			.then(() => sendResponse({ success: true, origin }))
-			.catch(() => sendResponse({ success: false, origin }));
-		return true; // Keep channel open for async response
+	async function scanPage() {
+		const scan = parsePage(
+			document.documentElement.outerHTML,
+			origin,
+			Date.now(),
+		);
+		if (!scan.hasData) return { success: false, origin, freshCp: false };
+		const signature = JSON.stringify([
+			scan.totalCp,
+			scan.actualDailyCp,
+			scan.passiveAccel,
+		]);
+		if (measurementSignature !== null && measurementSignature !== signature)
+			observedAt = Date.now();
+		measurementSignature = signature;
+		// Embedded JSON remains frozen until navigation/AJAX replaces it. Reading
+		// it again is not a fresh measurement; the live timer has its own clock.
+		scan.observedAt = observedAt;
+		const response = await api.runtime.sendMessage({
+			action: "SAVE_SCAN",
+			url: origin,
+			scan,
+		});
+		return {
+			success: !!response?.success,
+			origin,
+			freshCp:
+				Number.isFinite(scan.totalCp) && Date.now() - observedAt < 300000,
+		};
 	}
-
-	if (request.action === "PLAY_ALARM") {
+	function playAudio() {
+		if (!alarmRequested) return;
 		if (!alarmAudio) {
 			alarmAudio = new Audio(api.runtime.getURL("alarm.mp3"));
 			alarmAudio.loop = true;
 		}
-		// .play() rejects under Chrome's autoplay policy until the page has
-		// had a user gesture. Swallow the rejection silently — the player
-		// will hear the alarm the next time they interact with the tab.
 		alarmAudio.play().catch(() => {});
-	} else if (request.action === "STOP_ALARM") {
+	}
+	function stopAudio() {
+		alarmRequested = false;
 		if (alarmAudio) {
 			alarmAudio.pause();
 			alarmAudio.currentTime = 0;
 		}
 	}
-});
-
-// =========================================================================
-//  PAGE SCANNING
-// =========================================================================
-
-/** CSS selectors where Travian displays the current total CP */
-const CP_SELECTORS = [
-	".cpProduction span",
-	"#stockBar .culturePoints .value",
-	".expansion-tab .cp-value",
-];
-
-/**
- * Scan the current Travian page for CP data and save to extension storage.
- *
- * Extracts:
- *   - Total CP (from DOM elements or embedded JSON)
- *   - Daily CP production (from embedded JSON)
- *   - Village list with CP production per village
- *   - Progression graph data → trend analysis (growth, jerk, snap)
- *   - Server speed (from URL pattern like `.x3.`)
- */
-async function scanPage() {
-	const origin = new URL(window.location.href).origin;
-
-	// Detect server speed from hostname (e.g., ts5.x3.travian.com)
-	const speedMatch = window.location.host.match(/\.x(\d+)\./);
-	const speed = speedMatch ? parseInt(speedMatch[1], 10) : 1;
-
-	// --- Register this server ---
-	const { tsp_servers: servers = [] } =
-		await api.storage.local.get("tsp_servers");
-	if (!servers.includes(origin)) {
-		await api.storage.local.set({ tsp_servers: [...servers, origin] });
-	}
-
-	// --- Load existing data ---
-	const key = storageKey(origin);
-	const storage = await api.storage.local.get(key);
-	const data = storage[key] || {};
-
-	// --- Extract data from page HTML ---
-	const html = document.documentElement.outerHTML;
-
-	let actualDailyCp = 0;
-	const dailyMatch = html.match(/"perDay":\s*\{[^}]*?"cpProduction":\s*(\d+)/);
-	if (dailyMatch) actualDailyCp = parseInt(dailyMatch[1], 10);
-
-	const cpCandidates = [];
-	const totalMatch = html.match(/"soFar":\s*\{[^}]*?"cpProduction":\s*(\d+)/);
-	if (totalMatch) cpCandidates.push(parseInt(totalMatch[1], 10));
-
-	// Read CP from DOM elements
-	for (const sel of CP_SELECTORS) {
-		const el = document.querySelector(sel);
-		if (el) cpCandidates.push(parseGameNumber(el.innerText));
-	}
-
-	// Best CP = highest valid candidate
-	const validCp = cpCandidates.filter((n) => !isNaN(n) && n > 0);
-	const currentTotal = validCp.length > 0 ? Math.max(...validCp) : 0;
-
-	// --- Parse village table ---
-	const tableRows = document.querySelectorAll(
-		"table#culture_points tr.hover, table#culture_points tr.hl",
-	);
-
-	let mergedVillages = data.villages || [];
-	if (tableRows.length > 0) {
-		const scanned = [];
-		tableRows.forEach((row) => {
-			const name = row.querySelector("td.vil")?.innerText.trim();
-			const cpProd = parseGameNumber(row.querySelector("td.cps")?.innerText);
-			const hasTimer = !!row.querySelector("td.cel .timer");
-			if (name) scanned.push({ name, cpProduction: cpProd, hasTimer });
-		});
-
-		if (scanned.length > 0) {
-			mergedVillages = scanned.map((newV) => {
-				const existing = (data.villages || []).find(
-					(v) => v.name === newV.name,
-				);
-				return {
-					name: newV.name,
-					cpProduction: newV.cpProduction,
-					townHall: existing?.townHall ?? 1,
-					smallCel:
-						existing?.smallCel ?? (newV.hasTimer && !existing?.largeCel),
-					largeCel: existing?.largeCel ?? false,
-					timerSeconds: 0,
-				};
+	api.runtime.onMessage.addListener((request, _sender, respond) => {
+		if (request?.action === "RESCAN") {
+			scanPage().then(respond, () =>
+				respond({ success: false, origin, freshCp: false }),
+			);
+			return true;
+		}
+		if (request?.action === "PLAY_ALARM") {
+			alarmRequested = true;
+			playAudio();
+		}
+		if (request?.action === "STOP_ALARM") stopAudio();
+	});
+	// Retry a blocked audio play after a real user gesture, only while requested.
+	document.addEventListener("pointerdown", playAudio, { passive: true });
+	document.addEventListener("keydown", playAudio);
+	async function initialize() {
+		try {
+			await scanPage();
+			const state = await api.runtime.sendMessage({
+				action: "SYNC_ALARM",
+				url: origin,
 			});
+			if (state?.play) {
+				alarmRequested = true;
+				playAudio();
+			}
+		} catch {
+			/* The extension may have been reloaded while this tab was open. */
 		}
 	}
-
-	// --- Save merged data ---
-	const updates = { villages: mergedVillages, speed };
-	if (currentTotal > 0) {
-		updates.totalCp = currentTotal;
-		updates.lastUpdate = Date.now();
-	}
-	if (actualDailyCp > 0) updates.actualDailyCp = actualDailyCp;
-
-	// --- Rate-trend estimate from the production-history graph ---
-	// `progression.perDay` is the historical passive daily-rate series; its
-	// slope tells us how fast production is still climbing as buildings finish.
-	const progression = extractProgression(html);
-	if (progression) updates.passiveAccel = computeRateSlope(progression);
-
-	await api.storage.local.set({ [key]: { ...data, ...updates } });
-}
-
-// =========================================================================
-//  INITIALIZATION
-// =========================================================================
-
-// Scan on load
-if (document.readyState === "loading") {
-	document.addEventListener("DOMContentLoaded", scanPage);
-} else {
-	scanPage();
-}
-
-// Re-scan when the user clicks one of the graph tabs. Travian loads the new
-// data for that tab via AJAX, so we wait ~700ms for the DOM to settle before
-// rescanning. A fixed delay is sufficient — the click is user-initiated and
-// not on a polling loop, so it never gets repetitive enough to need throttling.
-document.addEventListener("click", (e) => {
-	if (
-		e.target.closest(".legendTabs .tab") ||
-		e.target.closest(".dataSwitchButtons .iconButton")
-	) {
-		setTimeout(scanPage, 700);
-	}
-});
-
-// Stop any alarm audio when the player navigates away.
-window.addEventListener("pagehide", () => {
-	if (alarmAudio) {
-		alarmAudio.pause();
-		alarmAudio.src = "";
-		alarmAudio = null;
-	}
-});
+	if (document.readyState === "loading")
+		document.addEventListener("DOMContentLoaded", initialize, { once: true });
+	else initialize();
+	let rescanTimer;
+	document.addEventListener("click", (event) => {
+		if (
+			event.target?.closest?.(
+				".legendTabs .tab, .dataSwitchButtons .iconButton",
+			)
+		) {
+			clearTimeout(rescanTimer);
+			rescanTimer = setTimeout(() => scanPage().catch(() => {}), 700);
+		}
+	});
+	window.addEventListener("pagehide", () => {
+		clearTimeout(rescanTimer);
+		stopAudio();
+	});
+})();

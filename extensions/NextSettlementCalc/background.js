@@ -1,406 +1,348 @@
-// Load shared utilities (replaces the multi-script manifest pattern)
-importScripts("shared.js");
-
-/**
- * background.js — Travian Settlement Planner: Background Service
- *
- * Responsibilities:
- *   1. Periodic alarm checking (every 1 min via Alarms API)
- *   2. Auto-fetching CP data from all tracked servers (every 5 min)
- *   3. Desktop notifications + audio alarm via content script relay
- *   4. Responding to messages from content.js and popup.js
- *
- * All constants and utilities come from shared.js (loaded first via manifest).
- */
-
 "use strict";
-
+importScripts("shared.js", "data.js");
 const {
 	api,
-	CP_REQUIREMENTS,
-	parseGameNumber,
-	extractProgression,
-	computeRateSlope,
-	predictSettlement,
-	SECS_PER_DAY,
+	serverOrigin,
+	parsePage,
+	mergeScan,
+	updateVillage,
 	storageKey,
 	targetCpKey,
+	CP_REQUIREMENTS,
+	normalizeSpeed,
+	predictSettlement,
+	SECS_PER_DAY,
+	nonNegative,
 } = TSP;
 
-// =========================================================================
-//  ALARM STATE
-// =========================================================================
-
-let alarmActive = false;
-let isSnoozed = false;
-
-// =========================================================================
-//  MESSAGE HANDLING
-// =========================================================================
-
-api.runtime.onMessage.addListener((request, _sender, sendResponse) => {
-	if (request.action === "SCAN_SERVER" && request.url) {
-		scanServerPreferTabs(request.url)
-			.then((success) => sendResponse({ success, source: "scan" }))
-			.catch(() => sendResponse({ success: false, source: "scan" }));
-		return true; // Keep message channel open for async response
-	}
-
-	// Force a direct background fetch (no tab preference).
-	// Used by the popup to ensure data is fetched even without open tabs.
-	if (request.action === "FORCE_FETCH" && request.url) {
-		fetchServerData(request.url)
-			.then((success) => sendResponse({ success, source: "fetch" }))
-			.catch(() => sendResponse({ success: false, source: "fetch" }));
-		return true;
-	}
-
-	if (request.action === "UPDATE_TARGET") {
-		isSnoozed = false;
-		checkAlarmCondition();
-	}
-});
-
-/**
- * Scan a specific server, preferring open content-script tabs over background fetch.
- * Always falls back to background fetch if no tab succeeds.
- */
-async function scanServerPreferTabs(serverUrl) {
-	const { origin, hostname } = new URL(serverUrl);
-
-	// Try to find an open tab for this server and ask it to rescan
-	const tabs = await api.tabs.query({});
-	for (const tab of tabs) {
-		if (tab.url && tab.url.includes(hostname)) {
-			try {
-				const resp = await api.tabs.sendMessage(tab.id, { action: "RESCAN" });
-				if (resp?.success) return true;
-			} catch {
-				/* content script not ready */
-			}
-		}
-	}
-
-	// No open tab succeeded — always do a background fetch
-	return fetchServerData(serverUrl);
+// All read/modify/write operations run here, in order, across every context.
+let writes = Promise.resolve();
+function serialize(operation) {
+	const result = writes.then(operation);
+	writes = result.catch((error) => console.warn("CP Planner:", error.message));
+	return result;
 }
+const pendingFetches = new Map();
+const NOTIFICATION_ID = "tsp-alarm-notif";
+const ALARM_KEY = "tsp_alarm_state";
 
-// =========================================================================
-//  ALARM MANAGEMENT
-// =========================================================================
-
-/**
- * Broadcast a message to all open Travian tabs.
- * Used to trigger/stop alarm audio in content scripts.
- */
-function broadcastToTravianTabs(action) {
-	api.tabs.query({}, (tabs) => {
-		for (const tab of tabs) {
-			if (tab.url && tab.url.includes("travian.")) {
-				api.tabs.sendMessage(tab.id, { action }).catch(() => {});
-			}
-		}
+async function saveScan(origin, scan) {
+	if (!scan?.hasData) return false;
+	await serialize(async () => {
+		const key = storageKey(origin);
+		const stored = await api.storage.local.get([
+			key,
+			"tsp_servers",
+			"tsp_last_viewed",
+		]);
+		const servers = [
+			...new Set([...(stored.tsp_servers || []).filter(serverOrigin), origin]),
+		];
+		await api.storage.local.set({
+			[key]: mergeScan(stored[key], scan),
+			tsp_servers: servers,
+			...(!servers.includes(stored.tsp_last_viewed)
+				? { tsp_last_viewed: origin }
+				: {}),
+		});
 	});
+	return true;
 }
 
-function startAlarm() {
-	if (alarmActive) return;
-	alarmActive = true;
-
-	api.notifications.create("tsp-alarm-notif", {
+async function gameTabs(origin) {
+	return (await api.tabs.query({})).filter(
+		(tab) => tab.id != null && serverOrigin(tab.url) === origin,
+	);
+}
+async function stopAudio(origin) {
+	if (!origin) return;
+	await Promise.allSettled(
+		(await gameTabs(origin)).map((tab) =>
+			api.tabs.sendMessage(tab.id, { action: "STOP_ALARM" }),
+		),
+	);
+}
+async function clearActive(state) {
+	if (!state.active) return;
+	await stopAudio(state.active.origin);
+	await api.notifications.clear(NOTIFICATION_ID);
+	state.active = null;
+	await api.storage.local.set({ [ALARM_KEY]: state });
+}
+async function checkAlarmCondition() {
+	const meta = await api.storage.local.get([
+		"tsp_servers",
+		"tsp_last_viewed",
+		"tsp_is_muted",
+		ALARM_KEY,
+	]);
+	const servers = (meta.tsp_servers || []).filter(serverOrigin);
+	const origin = servers.includes(meta.tsp_last_viewed)
+		? meta.tsp_last_viewed
+		: servers[0];
+	if (origin && origin !== meta.tsp_last_viewed)
+		await api.storage.local.set({ tsp_last_viewed: origin });
+	const state = meta[ALARM_KEY] || { active: null, dismissed: {} };
+	state.dismissed ||= {};
+	let target = 0,
+		ready = false;
+	if (origin && !meta.tsp_is_muted) {
+		const stored = await api.storage.local.get([
+			storageKey(origin),
+			targetCpKey(origin),
+		]);
+		const data = stored[storageKey(origin)];
+		if (data?.lastUpdate) {
+			target = stored[targetCpKey(origin)];
+			if (!target) {
+				const thresholds = CP_REQUIREMENTS[normalizeSpeed(data.speed)];
+				target =
+					thresholds.find((cp) => cp > nonNegative(data.totalCp)) ||
+					thresholds.at(-1);
+				await api.storage.local.set({ [targetCpKey(origin)]: target });
+			}
+			// Hypothetical celebrations never count as current CP for alarms.
+			const result = predictSettlement({
+				totalCp: data.totalCp,
+				passiveRate:
+					nonNegative(
+						data.actualDailyCp ??
+							(data.villages || []).reduce(
+								(sum, v) => sum + nonNegative(v?.cpProduction),
+								0,
+							),
+					) / SECS_PER_DAY,
+				passiveAccel: data.passiveAccel,
+				dt: (Date.now() - data.lastUpdate) / 1000,
+				target,
+			});
+			ready = result.currentCp >= target && state.dismissed[origin] !== target;
+		}
+	}
+	if (
+		state.active &&
+		(!ready || state.active.origin !== origin || state.active.target !== target)
+	)
+		await clearActive(state);
+	if (!ready || state.active) return;
+	const tabs = await gameTabs(origin);
+	const audioTab = tabs.find((tab) => tab.active) || tabs[0];
+	await api.notifications.create(NOTIFICATION_ID, {
 		type: "basic",
 		iconUrl: "icon128.png",
-		title: "Settlement Ready!",
-		message: "You have enough CP! Click here to Snooze.",
+		title: "Settlement CP target reached",
+		message: "Your estimated CP has reached the target. Click to dismiss.",
 		priority: 2,
 	});
-
-	broadcastToTravianTabs("PLAY_ALARM");
+	state.active = { origin, target, audioTabId: audioTab?.id ?? null };
+	await api.storage.local.set({ [ALARM_KEY]: state });
+	if (audioTab)
+		await api.tabs
+			.sendMessage(audioTab.id, { action: "PLAY_ALARM" })
+			.catch(() => {});
+}
+async function dismissAlarm() {
+	const stored = await api.storage.local.get(ALARM_KEY);
+	const state = stored[ALARM_KEY];
+	if (!state?.active) return;
+	state.dismissed ||= {};
+	state.dismissed[state.active.origin] = state.active.target;
+	await clearActive(state);
 }
 
-function stopAlarm() {
-	alarmActive = false;
-	isSnoozed = true;
-	api.notifications.clear("tsp-alarm-notif");
-	broadcastToTravianTabs("STOP_ALARM");
+// Fetch only on the scheduled refresh or an explicit popup request. A worker
+// wake must not reset the five-minute schedule or initiate another scan.
+async function ensureAlarms() {
+	for (const [name, periodInMinutes] of [
+		["checkCP", 1],
+		["autoFetchCP", 5],
+	]) {
+		if (!(await api.alarms.get(name)))
+			await api.alarms.create(name, { periodInMinutes });
+	}
 }
-
-api.notifications.onButtonClicked.addListener((id) => {
-	if (id === "tsp-alarm-notif") stopAlarm();
-});
-api.notifications.onClosed.addListener((id) => {
-	if (id === "tsp-alarm-notif") stopAlarm();
-});
-
-// =========================================================================
-//  PERIODIC TASKS (Alarms API — survives background script suspension)
-// =========================================================================
-
-api.alarms.create("checkCP", { periodInMinutes: 1 });
-api.alarms.create("autoFetchCP", { periodInMinutes: 5 });
-
-api.alarms.onAlarm.addListener((alarm) => {
-	if (alarm.name === "checkCP") checkAlarmCondition();
-	if (alarm.name === "autoFetchCP") autoFetchAllServers();
-});
-
-// Run once immediately on script wake
-checkAlarmCondition();
-autoFetchAllServers();
-
-// =========================================================================
-//  AUTO-FETCH: Scan all tracked servers in the background
-// =========================================================================
-
-/**
- * Ask all open Travian tabs to re-scan via their content scripts (which have
- * full cookie / session access). For any tracked server that has NO open tab,
- * fall back to the background-fetch approach.
- */
-async function autoFetchAllServers() {
-	const { tsp_servers: servers = [] } =
-		await api.storage.local.get("tsp_servers");
-	if (servers.length === 0) return;
-
-	// 1. Find all open Travian tabs
-	const tabs = await api.tabs.query({});
-	const travianTabs = tabs.filter((t) => t.url && t.url.includes("travian."));
-
-	// 2. Ask each Travian tab to re-scan — track which server origins responded
-	const scannedOrigins = new Set();
-
-	const rescanPromises = travianTabs.map((tab) => {
-		return api.tabs
-			.sendMessage(tab.id, { action: "RESCAN" })
-			.then((resp) => {
-				if (resp?.success && resp.origin) scannedOrigins.add(resp.origin);
-			})
-			.catch(() => {}); // Tab may not have content script ready
+async function fetchPage(origin, pathname) {
+	const observedAt = Date.now();
+	const response = await fetch(origin + pathname, {
+		credentials: "include",
+		signal: AbortSignal.timeout(15000),
 	});
-
-	await Promise.allSettled(rescanPromises);
-
-	// 3. Fall back to background fetch for servers with no open tab
-	for (const url of servers) {
-		if (!scannedOrigins.has(url)) {
-			await fetchServerData(url);
-		}
-	}
+	if (!response.ok || (response.url && serverOrigin(response.url) !== origin))
+		return null;
+	const scan = parsePage(await response.text(), origin, observedAt);
+	return scan.hasData ? scan : null;
 }
-
-// =========================================================================
-//  ALARM CONDITION CHECK
-// =========================================================================
-
-/**
- * Extrapolate current CP via the shared deterministic predictor and check
- * whether the target has been reached.
- */
-async function checkAlarmCondition() {
-	const meta = await api.storage.local.get(["tsp_last_viewed", "tsp_is_muted"]);
-
-	if (meta.tsp_is_muted || !meta.tsp_last_viewed) return;
-
-	const serverUrl = meta.tsp_last_viewed;
-	const key = storageKey(serverUrl);
-	const tKey = targetCpKey(serverUrl);
-	const result = await api.storage.local.get([key, tKey]);
-	const data = result[key];
-	if (!data) return;
-
-	const speed = data.speed || 1;
-
-	// --- Determine target ---
-	let target = result[tKey];
-	if (!target) {
-		const thresholds = CP_REQUIREMENTS[speed] || CP_REQUIREMENTS[1];
-		target = thresholds.find((th) => th > (data.totalCp || 0)) || 0;
-	}
-	if (target <= 0) return;
-
-	// --- Predict current CP at "now" ---
-	const now = Date.now();
-	const dt = (now - (data.lastUpdate || now)) / 1000;
-	let dailyCp = data.actualDailyCp || 0;
-	if (!dailyCp) {
-		dailyCp = (data.villages || []).reduce((s, v) => s + v.cpProduction, 0);
-	}
-
-	const { currentCp } = predictSettlement({
-		totalCp: data.totalCp || 0,
-		passiveRate: dailyCp / SECS_PER_DAY,
-		passiveAccel: data.passiveAccel || 0,
-		villages: data.villages || [],
-		speed,
-		target,
-		dt,
-	});
-
-	// --- Trigger or clear alarm ---
-	if (currentCp >= target) {
-		if (!isSnoozed && !alarmActive) startAlarm();
-	} else {
-		isSnoozed = false;
-		if (alarmActive) stopAlarm();
-	}
-}
-
-// =========================================================================
-//  SERVER DATA FETCHING
-// =========================================================================
-
-/**
- * Fetch CP data from a Travian server by scraping two pages:
- *   1. /village/statistics/culturepoints — village list + timers
- *   2. /statistics — daily production, total CP, progression graph data
- *
- * Merges new data with existing stored data to preserve user settings
- * (town hall levels, celebration toggles). Updates Kalman filter state.
- *
- * @param {string} baseUrl - Any URL on the target server
- * @returns {boolean} True if scan succeeded
- */
-async function fetchServerData(baseUrl) {
-	try {
-		const origin = new URL(baseUrl).origin;
-		const villageUrl = `${origin}/village/statistics/culturepoints`;
-		const statsUrl = `${origin}/statistics/general`;
-
-		api.action.setBadgeText({ text: "⟳" });
-		api.action.setBadgeBackgroundColor({ color: "#71d000" });
-
-		const [villageRes, statsRes] = await Promise.all([
-			fetch(villageUrl, { credentials: "include" }).catch(() => null),
-			fetch(statsUrl, { credentials: "include" }).catch(() => null),
-		]);
-
-		// If both requests failed or returned non-OK, bail early
-		if ((!villageRes || !villageRes.ok) && (!statsRes || !statsRes.ok)) {
-			api.action.setBadgeText({ text: "" });
-			return false;
-		}
-
-		let actualDailyCp = 0;
-		let cpCandidates = [];
-		let scannedVillages = [];
-		let progression = null;
-
-		// --- Parse /statistics/general page ---
-		if (statsRes?.ok) {
-			const text = await statsRes.text();
-
-			const dailyMatch = text.match(
-				/"perDay":\s*\{[^}]*?"cpProduction":\s*(\d+)/,
-			);
-			if (dailyMatch) actualDailyCp = parseInt(dailyMatch[1], 10);
-
-			const totalMatch = text.match(
-				/"soFar":\s*\{[^}]*?"cpProduction":\s*(\d+)/,
-			);
-			if (totalMatch) cpCandidates.push(parseInt(totalMatch[1], 10));
-
-			// Fallback: viewData has cpProducedForNextSlot
-			const cpProducedMatch = text.match(/"cpProducedForNextSlot":\s*(\d+)/);
-			if (cpProducedMatch) cpCandidates.push(parseInt(cpProducedMatch[1], 10));
-
-			// Historical daily-rate series → rate-growth trend
-			progression = extractProgression(text);
-		}
-
-		// --- Parse /village/statistics/culturepoints page ---
-		// Uses regex instead of DOMParser (unavailable in MV3 service workers)
-		if (villageRes?.ok) {
-			const text = await villageRes.text();
-
-			// Extract CP bar value from #stockBar .culturePoints .value or .cp-value
-			const cpBarMatch = text.match(
-				/class="[^"]*(?:culturePoints|cp-value)[^"]*"[^>]*>[\s\S]*?class="[^"]*value[^"]*"[^>]*>([\d.,\s]+)</,
-			) || text.match(/class="[^"]*cp-value[^"]*"[^>]*>([\d.,\s]+)</);
-			if (cpBarMatch) cpCandidates.push(parseGameNumber(cpBarMatch[1]));
-
-			// Fallback: viewData has cpProducedForNextSlot
-			const cpProducedMatch = text.match(/"cpProducedForNextSlot":\s*(\d+)/);
-			if (cpProducedMatch) cpCandidates.push(parseInt(cpProducedMatch[1], 10));
-
-			// Extract rows from table#culture_points — match tr.hover and tr.hl rows
-			const rowRegex = /<tr[^>]+class="[^"]*(?:hover|hl)[^"]*"[^>]*>([\s\S]*?)<\/tr>/g;
-			let rowMatch;
-			while ((rowMatch = rowRegex.exec(text)) !== null) {
-				const rowHtml = rowMatch[1];
-
-				// Village name: <td class="vil ...">name</td>
-				const nameMatch = rowHtml.match(/<td[^>]+class="[^"]*\bvil\b[^"]*"[^>]*>([\s\S]*?)<\/td>/);
-				const rawName = nameMatch ? nameMatch[1].replace(/<[^>]+>/g, "").trim() : null;
-				if (!rawName) continue;
-
-				// CP production: <td class="cps ...">number</td>
-				const cpsMatch = rowHtml.match(/<td[^>]+class="[^"]*\bcps\b[^"]*"[^>]*>([\s\S]*?)<\/td>/);
-				const cpProd = cpsMatch ? parseGameNumber(cpsMatch[1].replace(/<[^>]+>/g, "").trim()) : 0;
-
-				// Timer: <span class="timer" value="12345">
-				const timerMatch = rowHtml.match(/<[^>]+class="[^"]*\btimer\b[^"]*"[^>]*value="(\d+)"/);
-				const timerSecs = timerMatch ? parseInt(timerMatch[1], 10) || 0 : 0;
-
-				scannedVillages.push({ name: rawName, cpProduction: cpProd, timerSeconds: timerSecs });
-			}
-		}
-
-		// Best CP value = highest among all candidates
-		cpCandidates = cpCandidates.filter((n) => !isNaN(n) && n > 0);
-		const currentTotal =
-			cpCandidates.length > 0 ? Math.max(...cpCandidates) : 0;
-
-		// --- Merge with stored data ---
-		const key = storageKey(origin);
-		const storage = await api.storage.local.get(key);
-		const data = storage[key] || {};
-
-		let mergedVillages = data.villages || [];
-		if (scannedVillages.length > 0) {
-			mergedVillages = scannedVillages.map((newV) => {
-				const existing = (data.villages || []).find(
-					(ov) => ov.name === newV.name,
-				);
-				let smallCel = false,
-					largeCel = false;
-
-				if (newV.timerSeconds > 0) {
-					// Preserve large celebration flag if previously set by user
-					if (existing?.largeCel) largeCel = true;
-					else smallCel = true;
+function fetchServerData(origin) {
+	if (pendingFetches.has(origin)) return pendingFetches.get(origin);
+	const work = (async () => {
+		await api.action.setBadgeText({ text: "⟳" });
+		try {
+			const results = await Promise.allSettled([
+				fetchPage(origin, "/statistics/general"),
+				fetchPage(origin, "/village/statistics/culturepoints"),
+			]);
+			let success = false;
+			for (const result of results) {
+				if (result.status === "fulfilled" && result.value) {
+					await saveScan(origin, result.value);
+					success = true;
 				}
-
-				return {
-					name: newV.name,
-					cpProduction: newV.cpProduction,
-					townHall: existing?.townHall ?? 1,
-					smallCel,
-					largeCel,
-					timerSeconds: newV.timerSeconds,
-				};
+			}
+			await serialize(async () => {
+				const key = storageKey(origin);
+				const stored = await api.storage.local.get(key);
+				await api.storage.local.set({
+					[key]: {
+						...stored[key],
+						lastFetch: Date.now(),
+						fetchError: success
+							? null
+							: "Could not refresh. Open this Travian server and check that you are signed in.",
+					},
+				});
 			});
+			return success;
+		} finally {
+			pendingFetches.delete(origin);
+			if (!pendingFetches.size) await api.action.setBadgeText({ text: "" });
 		}
-
-		// Build update payload (only include fields with valid data)
-		const updates = { villages: mergedVillages };
-		const hasTimerData = scannedVillages.some((v) => v.timerSeconds > 0);
-		if (currentTotal > 0 || hasTimerData) {
-			if (currentTotal > 0) updates.totalCp = currentTotal;
-			updates.lastUpdate = Date.now();
-		}
-		if (actualDailyCp > 0) updates.actualDailyCp = actualDailyCp;
-
-		// --- Rate-trend estimate from the production-history graph ---
-		if (progression) updates.passiveAccel = computeRateSlope(progression);
-
-		await api.storage.local.set({ [key]: { ...data, ...updates } });
-		api.action.setBadgeText({ text: "" });
-		return true;
-	} catch {
-		// Network failure, parser regex miss, or storage write rejection.
-		// We don't surface these — the next periodic fetch will retry,
-		// and stale data in storage is better than crashing the worker.
-		api.action.setBadgeText({ text: "" });
-		return false;
-	}
+	})();
+	pendingFetches.set(origin, work);
+	return work;
 }
+async function scanServerPreferTabs(origin) {
+	for (const tab of await gameTabs(origin)) {
+		try {
+			const response = await api.tabs.sendMessage(tab.id, { action: "RESCAN" });
+			if (response?.success && response.freshCp) return true;
+		} catch {
+			/* The tab may have navigated or the extension was reloaded. */
+		}
+	}
+	return fetchServerData(origin);
+}
+async function refreshServers() {
+	const stored = await api.storage.local.get("tsp_servers");
+	for (const origin of (stored.tsp_servers || []).filter(serverOrigin))
+		await scanServerPreferTabs(origin);
+}
+
+const actions = new Set([
+	"SAVE_SCAN",
+	"FORCE_FETCH",
+	"SCAN_SERVER",
+	"UPDATE_VILLAGE",
+	"SELECT_SERVER",
+	"SET_TARGET",
+	"SET_MUTED",
+	"SYNC_ALARM",
+]);
+api.runtime.onMessage.addListener((request, sender, sendResponse) => {
+	if (!request || !actions.has(request.action)) return;
+	(async () => {
+		const origin = serverOrigin(request.url);
+		if (request.action !== "SET_MUTED" && !origin)
+			throw new Error("Invalid server.");
+		if (
+			sender.url &&
+			serverOrigin(sender.url) &&
+			serverOrigin(sender.url) !== origin
+		)
+			throw new Error("Server mismatch.");
+		switch (request.action) {
+			case "SAVE_SCAN":
+				return { success: await saveScan(origin, request.scan) };
+			case "FORCE_FETCH":
+				return { success: await fetchServerData(origin) };
+			case "SCAN_SERVER":
+				return { success: await scanServerPreferTabs(origin) };
+			case "SYNC_ALARM": {
+				const stored = await api.storage.local.get(ALARM_KEY);
+				const active = stored[ALARM_KEY]?.active;
+				return {
+					success: true,
+					play:
+						active?.origin === origin && active.audioTabId === sender.tab?.id,
+				};
+			}
+			default:
+				return serialize(async () => {
+					if (request.action === "SET_MUTED")
+						await api.storage.local.set({ tsp_is_muted: !!request.muted });
+					else if (request.action === "SELECT_SERVER")
+						await api.storage.local.set({ tsp_last_viewed: origin });
+					else {
+						const key = storageKey(origin);
+						const stored = await api.storage.local.get([key, ALARM_KEY]);
+						if (request.action === "UPDATE_VILLAGE") {
+							if (!stored[key]) throw new Error("No village data yet.");
+							await api.storage.local.set({
+								[key]: updateVillage(
+									stored[key],
+									request.id,
+									request.updates || {},
+								),
+							});
+						} else if (request.action === "SET_TARGET") {
+							const target = Number(request.target);
+							if (
+								!CP_REQUIREMENTS[normalizeSpeed(stored[key]?.speed)]
+									.slice(1)
+									.includes(target)
+							)
+								throw new Error("Invalid target.");
+							const state = stored[ALARM_KEY] || {
+								active: null,
+								dismissed: {},
+							};
+							state.dismissed ||= {};
+							delete state.dismissed[origin];
+							await api.storage.local.set({
+								[targetCpKey(origin)]: target,
+								[ALARM_KEY]: state,
+							});
+						}
+					}
+					return { success: true };
+				});
+		}
+	})().then(sendResponse, (error) =>
+		sendResponse({ success: false, error: error.message }),
+	);
+	return true;
+});
+api.notifications.onClicked.addListener((id) => {
+	if (id === NOTIFICATION_ID) serialize(dismissAlarm);
+});
+api.notifications.onButtonClicked.addListener((id) => {
+	if (id === NOTIFICATION_ID) serialize(dismissAlarm);
+});
+api.notifications.onClosed.addListener((id, byUser) => {
+	if (id === NOTIFICATION_ID && byUser) serialize(dismissAlarm);
+});
+api.storage.onChanged.addListener((changes, area) => {
+	if (
+		area === "local" &&
+		Object.keys(changes).some(
+			(key) =>
+				key !== ALARM_KEY &&
+				(key === "tsp_is_muted" ||
+					key === "tsp_last_viewed" ||
+					key === "tsp_servers" ||
+					key.startsWith("tsp_data_") ||
+					key.startsWith("tsp_target_cp_")),
+		)
+	)
+		serialize(checkAlarmCondition);
+});
+api.alarms.onAlarm.addListener((alarm) => {
+	if (alarm.name === "checkCP") serialize(checkAlarmCondition);
+	if (alarm.name === "autoFetchCP")
+		refreshServers().catch((error) =>
+			console.warn("CP Planner refresh:", error.message),
+		);
+});
+api.runtime.onInstalled.addListener(() => ensureAlarms().catch(console.warn));
+api.runtime.onStartup.addListener(() => ensureAlarms().catch(console.warn));
+ensureAlarms().catch(console.warn);
+serialize(checkAlarmCondition);

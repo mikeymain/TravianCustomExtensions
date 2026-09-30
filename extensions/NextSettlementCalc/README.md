@@ -1,93 +1,81 @@
-# Travian CP Predictor (NextSettlementCalc)
+# CP Planner (NextSettlementCalc)
 
-A Chrome extension for Travian: Legends that predicts **when** the player will hit each village-settlement culture-point threshold, using a Kalman filter over scraped CP data and an event-driven simulation of in-progress celebrations. **Not distributed** — personal tool, included here as a portfolio sample.
+Chrome Manifest V3 extension for forecasting when an account will have enough culture points for a selected village slot. Version 2.2.
 
-## The problem
+## Forecasts
 
-Settling a new village requires accumulating a specific amount of culture points (CP). The required threshold scales sharply (village 4 needs 20k CP, village 10 needs 319k, village 20 needs 1.4M…), and CP production isn't a flat number — it's a noisy time series driven by:
+The main estimate uses the latest measured cumulative CP and daily production. Between observations it estimates passive production at that measured rate:
 
-- Baseline daily production from each owned village.
-- Small/large celebrations from the town hall, which add bursts of CP every ~24h.
-- Town hall level (changes celebration duration).
-- New villages coming online mid-progression.
+`current CP = measured CP + daily production × elapsed seconds / 86400`
 
-The in-game UI shows "current CP" but never answers the actual question: *when, in real time, will I hit my next settlement target?* Players solve this by hand or in spreadsheets.
+With no celebration plans, the remaining time is `(target − current CP) / daily production` days. For example, the live snapshot used during verification had 991 CP, 159 CP/day and a 2,000 CP target: approximately 6 days, 8 hours and 18 minutes, matching the game's displayed baseline.
 
-## What this extension does
+Each village can queue a small party, a large party, or both. When both are selected, Small starts first and Large waits until Small finishes; the two then repeat as a cycle within that village. Villages run their queues independently. An observed cooldown delays the first queued start; without one, the first party starts now. CP is awarded at the start, not at the end. Already active parties have already paid their reward; their cooldowns never produce a second observed reward. The forecast assumes enough resources and that the player starts each queued party when available. It does not start parties in the game.
 
-A popup that, for each tracked server, shows:
+The popup shows the baseline without future parties alongside the plan. A separate **If building growth continues** estimate uses the recent production-history slope, capped at 2.5 times current production. This is an optimistic scenario, not part of current CP or the main estimate. Unscheduled building upgrades, artwork, tasks, equipment, missed parties and special-world bonuses can change the actual date. The planner updates its baseline on the next successful reading. Village town hall levels must be set to the actual levels.
 
-- **Countdown** to the next settlement target (e.g. "3d 14h 22m").
-- **Estimated calendar date/time** of settlement (locale-formatted, click to copy).
-- **Progress bar** and live CP value, updated at 1 Hz.
-- **Total daily production**.
-- **Per-village controls** — town hall level, small/large celebration toggles — which feed back into the prediction.
-- **Alarm** (browser notification + audio) when the target is reached. Snoozable.
+The forecast sums repeating future rewards and searches for the first target crossing. It has no 5,000-event cutoff and does not walk every past cooldown. Elapsed hypothetical parties are never added to current CP or used to trigger alarms.
 
-## Architecture
+### Standard-world celebration rules
 
-Three execution contexts share a single utility module, attached to `globalThis.TSP` so it works without ES module imports in any context.
+| Speed | Cooldown divisor | Small cap | Large cap |
+| ----- | ---------------- | --------- | --------- |
+| x1    | 1                | 500       | 2,000     |
+| x2    | 1                | 500       | 2,000     |
+| x3    | 2                | 250       | 1,000     |
+| x5    | 2                | 250       | 1,000     |
+| x10   | 4                | 125       | 500       |
 
-| File | Context | Responsibilities |
-| --- | --- | --- |
-| `shared.js` | All | Constants (CP thresholds per server speed, celebration duration tables, time conversions); `parseGameNumber` for noisy DOM/JSON values; the `KalmanFilter` class itself; quadratic solver for `distance = v·t + ½·a·t²`; formatters |
-| `content.js` | Page | Scans current page DOM for CP values, daily production, and village list. Registers the server. Plays/pauses alarm audio on background message. |
-| `background.js` | Service worker | Scheduled fetch (every 5 min via `chrome.alarms`) of `/village/statistics/culturepoints` and `/statistics/general` for every tracked server. Tries open tabs first (full session cookies), falls back to direct fetch. Maintains alarm state. |
-| `popup.js` | Popup | Hydrates state from storage, renders village controls, runs the 1 Hz simulation loop, persists user toggles. |
+Small rewards use that village's daily CP; large rewards use the account's daily CP, subject to the caps. Large parties require town hall level 10.
 
-## The interesting bit: Kalman filter for CP estimation
+Sources checked September 2026: [Celebrations and Town Hall](https://support.travian.com/en/articles/82-celebrations-and-town-hall), [Game Versions and Speed](https://support.travian.com/en/articles/20-game-versions-and-speed). Special-world and alliance bonuses are not modeled.
 
-A naive approach to "when will I hit X CP?" is `time = (target - current) / daily_rate`. This fails for three reasons:
+## Components
 
-1. **Scraped values are noisy.** Travian rounds, the DOM updates lag the actual server state, and our scrape can land on a tick boundary. Two consecutive measurements can disagree by ±10 CP.
-2. **Production rate changes** when buildings finish or new villages come online — and the player doesn't tell the extension when this happens.
-3. **Linear extrapolation ignores acceleration.** A player upgrading culture-producing buildings has positive `a`; we need to project that forward.
+| File            | Responsibility                                                                                        |
+| --------------- | ----------------------------------------------------------------------------------------------------- |
+| `shared.js`     | CP thresholds, celebration rules, number/JSON parsing, production trend and prediction math           |
+| `data.js`       | One page parser and immutable snapshot/settings merge functions, shared by all contexts               |
+| `content.js`    | Reads the current page, preserves the observation time of unchanged embedded JSON, relays alarm audio |
+| `background.js` | Serializes all server-data edits, fetches CP pages, handles persistent alarms and refresh schedules   |
+| `popup.js`      | Renders data, sends narrow setting edits, protects against late reads after switching servers         |
 
-The extension models the player's progression as a 3-state Kalman filter:
+`globalThis.TSP` exposes the shared functions without requiring ES modules. No build step or runtime dependencies are required for the extension.
 
+## Data and refresh behavior
+
+The parser reads exact embedded `culturalPointsOverview` or `culturePointsRank` measurements and scopes village parsing to `table#culture_points`. It preserves real zero values, decodes village names and uses village IDs to retain settings across renames. Names render as text in the popup.
+
+The worker owns all updates to per-server snapshots. Page scans and popup edits are messages, so a refresh cannot overwrite a simultaneous setting edit. Measured CP timestamps and absolute cooldown deadlines are independent. A timer-only scan or a town hall edit cannot reset CP's clock. Older observations cannot replace newer measurements.
+
+Existing `tsp_data_*` and target keys are retained. Legacy relative timers remain readable until a fresh village overview replaces them with absolute deadlines.
+
+Every five minutes the worker requests a rescan from matching open tabs and falls back to the two CP/statistics pages when no fresh CP measurement is available. Opening the popup also refreshes tracked servers; the refresh button updates the selected server. Concurrent fetches for a server are deduplicated, requests time out, and login/empty pages are treated as failures. A worker wake does not itself fetch or reset the refresh schedule. Failed refreshes preserve saved data and show a message.
+
+## Alarms
+
+The alarm follows the selected server and target. Initial selection is saved automatically, including single-server installations. The target remains selected after it is reached. Alarm checks use observed CP plus passive extrapolation, never planned rewards or hypothetical growth.
+
+Notifications and dismissal state survive worker suspension. Clicking or closing the notification dismisses that target until it is selected again. Muting stops current sound immediately. Audio plays in one matching game tab; if browser autoplay blocks it, a subsequent user gesture retries while the alarm is active. With no matching game tab, the desktop notification is still available.
+
+## Development and verification
+
+From the repository root, using Node.js 24 or newer:
+
+```sh
+npm --prefix tests ci
+npm --prefix tests run test:cp-planner
 ```
-state    = [ cp,  v,  a ]              // current CP, velocity (CP/sec), acceleration (CP/sec²)
-predict  : cp' = cp + v·dt + ½·a·dt²
-            v' = v + a·dt
-            a' = a
-observe  : [ cp, v ]                   // measured total CP and daily-rate/86400
+
+The tests exercise production files, including parser fixtures derived from a live game page, prediction math, concurrent worker updates, worker restarts and the popup DOM. Chrome APIs are substituted in tests; no game requests or real notifications are sent by the test suite.
+
+`node tests/test_kalman_filter.mjs` remains a compatibility entry point for the predictor tests. The extension no longer uses a Kalman filter.
+
+For an offline browser preview:
+
+```sh
+node tests/create-cp-preview.cjs
+python -m http.server 8765 --bind 127.0.0.1 --directory extensions/NextSettlementCalc
 ```
 
-Each scrape produces a measurement; the filter blends it with the current state weighted by their respective uncertainties. The process-noise tuning treats CP measurement as accurate (R_cp = 1.0 CP²) but production rate as somewhat noisy (R_v ≈ (1 CP/day)²), and gives acceleration high prior uncertainty so the filter adapts when the player upgrades buildings.
-
-State is persisted to `chrome.storage.local` between popup opens and survives service-worker suspension.
-
-## The simulation loop
-
-Once the filter gives us `[cp, v, a]`, the popup runs an event-driven simulation at 1 Hz:
-
-1. Predict the filter forward to "now".
-2. Build a priority queue of upcoming celebration completion events (per village, based on TH level and small/large mode).
-3. Advance simulation time event-by-event. Between events, integrate passive production using the quadratic `passive = v·dt + ½·a·dt²`.
-4. At each event, apply the celebration reward (`min(daily_rate, large_cap)` for large, `min(village_prod, small_cap)` for small) and re-queue the next instance.
-5. As soon as `simulated_cp >= target`, solve the quadratic `½·a·t² + v·t - distance = 0` for the exact moment of crossing.
-
-Iteration cap is 5000 events — generous enough for the longest endgame settlements without risking a hang on a degenerate input.
-
-## Defensive parsing
-
-CP values appear in three places on Travian's pages, each with different formatting and reliability:
-
-1. DOM elements: `.cpProduction span`, `#stockBar .culturePoints .value`, `.expansion-tab .cp-value`
-2. Embedded JSON: `"soFar": { "cpProduction": N }`
-3. Embedded JSON: `"cpProducedForNextSlot": N`
-
-The scraper collects every candidate, parses each through `parseGameNumber` (which handles Travian's locale-specific separators, `1.2k` / `1.5M` shorthand, and zero-width Unicode characters), filters out NaN/zero, and takes the **maximum**. This is robust against any one source being stale or unparseable.
-
-For the village table, regex matches `tr.hover` and `tr.hl` rows. The background script can't use `DOMParser` (unavailable in MV3 service workers), so the same parsing happens via regex against the raw HTML there too.
-
-## Manifest hygiene
-
-- MV3.
-- Permissions: `storage`, `notifications`, `alarms` — all required, all justified above.
-- Host permissions and content-script matches: 12 Travian TLDs (`.com`, `.de`, `.us`, `.fr`, `.it`, `.cz`, `.pl`, `.ru`, `.tr`, `.ae`, `.net`, `.co.uk`).
-- `web_accessible_resources`: only `alarm.mp3`, only to the same 12 origins.
-
-## What this demonstrates
-
-A small in-game UX gap solved with code that has more depth than it strictly needs to. The Kalman filter, the event-queue simulation, the multi-source parsing, and the cross-context shared module are the kinds of choices a developer makes when they care about getting the *right* answer, not just an answer. The total surface area is ~1.5k lines of vanilla JS across three execution contexts; it persists state correctly across service-worker suspensions and tracks multiple servers in parallel.
+Open `http://127.0.0.1:8765/dev.html`. This ignored development page combines the real popup, scripts and styles with local sample data; its controls do not affect saved game data.

@@ -1,16 +1,14 @@
 /**
- * coverage.js — Viewport block coverage tracking
- * Tracks which map viewport blocks have been passively observed.
+ * coverage.js — Exact coordinate coverage tracking.
+ * Raster image blocks do not imply that their animal data was observed.
  */
 
-// Map<"bx|by", timestamp> — block center → last-seen Unix ms
+// Map<"x|y", timestamp> — observed tile → last-seen Unix ms
 let _covGrid = new Map();
 
-// Snap a tile coordinate to its containing viewport block center
+// Keep coordinates independent of zoom and viewport dimensions.
 function _blockKey(tileX, tileY) {
-  const bx = Math.round(tileX / _BASE_SX) * _BASE_SX;
-  const by = Math.round(tileY / _BASE_SY) * _BASE_SY;
-  return `${bx}|${by}`;
+  return `${tileX}|${tileY}`;
 }
 
 // Debounced persistence — saves coverage 2s after last tile batch
@@ -20,7 +18,7 @@ function _debounceSaveCoverage() {
   _covSaveTimer = setTimeout(_saveCoverage, 2000);
 }
 
-// Mark a tile's containing block as covered (called for every observed tile)
+// Called only for tiles that include observation data.
 function _markCovered(tileX, tileY) {
   _covGrid.set(_blockKey(tileX, tileY), Date.now());
   _debounceSaveCoverage();
@@ -35,7 +33,12 @@ function _saveCoverage() {
 function _loadCoverage() {
   browser.storage.local.get(COVERAGE_KEY).then((data) => {
     if (data && data[COVERAGE_KEY]) {
-      _covGrid = new Map(data[COVERAGE_KEY]);
+      for (const entry of Array.isArray(data[COVERAGE_KEY]) ? data[COVERAGE_KEY] : []) {
+        if (!Array.isArray(entry)) continue;
+        const [key, timestamp] = entry;
+        if (typeof key !== "string" || !/^-?\d+\|-?\d+$/.test(key) || !Number.isFinite(timestamp)) continue;
+        _covGrid.set(key, Math.max(_covGrid.get(key) || 0, timestamp));
+      }
     }
   });
 }

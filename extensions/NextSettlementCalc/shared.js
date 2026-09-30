@@ -53,7 +53,7 @@ globalThis.TSP = (() => {
 	//  GAME DATA CONSTANTS
 	// =========================================================================
 
-	/** CP awarded per celebration completion (base values, multiply by speed) */
+	/** Base celebration caps. Speed scaling is defined separately by Travian. */
 	const CEL_CAPS = { small: 500, large: 2000 };
 
 	/**
@@ -153,424 +153,258 @@ globalThis.TSP = (() => {
 		107626, // Lvl 20: 29:53:46
 	];
 
-	// =========================================================================
-	//  NUMBER PARSING
-	// =========================================================================
+	// Speed affects celebrations differently from construction and production.
+	// https://support.travian.com/en/articles/20-game-versions-and-speed
+	const CELEBRATION_FACTOR = { 1: 1, 2: 1, 3: 2, 5: 2, 10: 4 };
+	const nonNegative = (value, fallback = 0) =>
+		Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : fallback;
+	const normalizeSpeed = (value) =>
+		Object.hasOwn(CP_REQUIREMENTS, value) ? Number(value) : 1;
+	const normalizeTownHall = (value) =>
+		Math.max(1, Math.min(20, Math.trunc(nonNegative(value, 1))));
 
-	/**
-	 * Parse Travian's formatted numbers (supports "1.2k", "3,500", "1.5M", etc.)
-	 * Strips invisible Unicode characters and handles locale-specific separators.
-	 *
-	 * @param {string} str - Raw text from the Travian DOM
-	 * @returns {number} Parsed integer value, or 0 on failure
-	 */
-	function parseGameNumber(str) {
-		if (!str) return 0;
-
-		// Strip zero-width / bidirectional Unicode chars
-		str = str.replace(/[\u200B-\u200D\uFEFF\u202A-\u202E]/g, "").trim();
-		const lower = str.toLowerCase();
-		const hasK = lower.includes("k");
-		const hasM = lower.includes("m");
-		let clean = lower.replace(/[^0-9,.\-]/g, "");
-
-		if (hasK || hasM) {
-			// Abbreviated: treat comma as decimal separator (European locale)
-			clean = clean.replace(",", ".");
-			let val = parseFloat(clean) || 0;
-			if (hasK) val *= 1_000;
-			if (hasM) val *= 1_000_000;
-			return Math.round(val);
+	function parseGameNumber(value) {
+		if (typeof value === "number")
+			return Number.isFinite(value) ? Math.round(value) : 0;
+		if (typeof value !== "string") return 0;
+		const text = value
+			.replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069]/g, "")
+			.trim();
+		const abbreviated = text.match(/^(-?[\d\s.,]+)\s*([km])$/i);
+		if (abbreviated) {
+			const amount = Number(
+				abbreviated[1].replace(/\s/g, "").replace(",", "."),
+			);
+			return Number.isFinite(amount)
+				? Math.round(amount * (/k/i.test(abbreviated[2]) ? 1000 : 1e6))
+				: 0;
 		}
-
-		// Full number: strip all separators
-		clean = clean.replace(/[.,]/g, "");
-		return parseInt(clean, 10) || 0;
+		return Number(text.replace(/[\s.,'’]/g, "")) || 0;
 	}
 
-	// =========================================================================
-	//  HTML / JSON EXTRACTION
-	// =========================================================================
-
-	/**
-	 * Extract the `progression.perDay` array from Travian's embedded JSON.
-	 * This array contains historical daily CP production data points.
-	 *
-	 * @param {string} html - Full page HTML
-	 * @returns {Array|null} Array of {day, culture_points} objects, or null
-	 */
-	function extractProgression(html) {
-		const keyPattern = /"progression"\s*:\s*\{\s*"perDay"\s*:\s*/;
-		const match = html.match(keyPattern);
-		if (!match) return null;
-
-		const startIdx = match.index + match[0].length;
-		let balance = 0;
-		let endIdx = startIdx;
-		let foundStart = false;
-
-		for (let i = startIdx; i < html.length; i++) {
-			if (html[i] === "[") {
-				balance++;
-				foundStart = true;
-			} else if (html[i] === "]") {
-				balance--;
-				if (foundStart && balance === 0) {
-					endIdx = i + 1;
-					break;
+	/** Read a JSON value embedded in page source, respecting escaped strings. */
+	function extractJson(html, key) {
+		const pattern = new RegExp('"' + key + '"\\s*:\\s*([\\[{])', "g");
+		let match;
+		while ((match = pattern.exec(html))) {
+			const start = pattern.lastIndex - 1;
+			let depth = 0,
+				quoted = false,
+				escaped = false;
+			for (let i = start; i < html.length; i++) {
+				const char = html[i];
+				if (quoted) {
+					if (escaped) escaped = false;
+					else if (char === "\\") escaped = true;
+					else if (char === '"') quoted = false;
+				} else if (char === '"') quoted = true;
+				else if (char === "{" || char === "[") depth++;
+				else if (char === "}" || char === "]") {
+					if (--depth === 0) {
+						try {
+							return JSON.parse(html.slice(start, i + 1));
+						} catch {
+							break;
+						}
+					}
 				}
 			}
 		}
-
-		if (!foundStart || endIdx === startIdx) return null;
-		try {
-			return JSON.parse(html.substring(startIdx, endIdx));
-		} catch {
-			return null;
-		}
+		return null;
 	}
 
-	// =========================================================================
-	//  RATE-TREND ESTIMATION
-	// =========================================================================
+	function extractProgression(html) {
+		return (
+			extractJson(html, "culturePointsRank")?.progression?.perDay ??
+			extractJson(html, "progression")?.perDay ??
+			null
+		);
+	}
 
-	/**
-	 * Estimate how fast the passive production rate is climbing, from the
-	 * historical daily-rate series (`progression.perDay`). Returns an
-	 * acceleration in CP/second², always ≥ 0 (we only project upward growth —
-	 * players don't usually demolish culture buildings).
-	 *
-	 * Each progression entry is `{ culture_points, day, date }` where
-	 * `culture_points` is the *passive daily rate* on that day (NOT cumulative).
-	 * We least-squares fit rate-vs-day over the recent window and convert the
-	 * CP/day-per-day slope into CP/sec².
-	 *
-	 * @param {Array<{culture_points:number, day:number}>} progression
-	 * @returns {number} Acceleration in CP/sec² (0 if no/insufficient/flat data)
-	 */
 	function computeRateSlope(progression) {
 		if (!Array.isArray(progression)) return 0;
-		const pts = progression
-			.filter(
-				(p) =>
-					p &&
-					typeof p.culture_points === "number" &&
-					typeof p.day === "number",
-			)
-			.slice(-TREND.WINDOW_DAYS);
-		if (pts.length < 3) return 0;
-
-		const n = pts.length;
-		let sx = 0, sy = 0, sxx = 0, sxy = 0;
-		for (const p of pts) {
-			sx += p.day;
-			sy += p.culture_points;
-			sxx += p.day * p.day;
-			sxy += p.day * p.culture_points;
-		}
-		const denom = n * sxx - sx * sx;
-		if (Math.abs(denom) < 1e-9) return 0;
-
-		const slopePerDayPerDay = (n * sxy - sx * sy) / denom; // CP/day per day
-		if (slopePerDayPerDay <= 0) return 0;
-		return slopePerDayPerDay / DAY_SQUARED; // → CP/sec²
-	}
-
-	// =========================================================================
-	//  PASSIVE-PRODUCTION KINEMATICS (constant accel, capped rate)
-	// =========================================================================
-	//
-	// Passive CP grows as  rate(t) = min(v0 + a·t, vMax).  The rate ramps up
-	// linearly (capturing the build-up spurt) until it hits vMax = MAX_GROWTH ×
-	// current rate, then holds flat so a finite spurt can't extrapolate to
-	// infinite endgame growth. These three helpers integrate / invert that
-	// piecewise model.
-
-	/** CP produced over `t` seconds, starting at velocity `v`. */
-	function passiveGain(v, a, vMax, t) {
-		if (t <= 0) return 0;
-		if (a <= 0) return v * t;
-		const tCap = (vMax - v) / a; // time until the rate cap is reached
-		if (tCap <= 0) return vMax * t; // already at/above cap
-		if (t <= tCap) return v * t + 0.5 * a * t * t;
-		const gainToCap = v * tCap + 0.5 * a * tCap * tCap;
-		return gainToCap + vMax * (t - tCap);
-	}
-
-	/** Seconds needed to produce `dist` CP, starting at velocity `v`. */
-	function passiveTime(dist, v, a, vMax) {
-		if (dist <= 0) return 0;
-		if (a <= 0) return v > 0 ? dist / v : Infinity;
-		const tCap = (vMax - v) / a;
-		if (tCap <= 0) return vMax > 0 ? dist / vMax : Infinity;
-		const gainToCap = v * tCap + 0.5 * a * tCap * tCap;
-		if (dist <= gainToCap) return solveQuadratic(dist, v, a);
-		return tCap + (dist - gainToCap) / vMax;
-	}
-
-	/** Velocity after `t` seconds, clamped to the cap. */
-	function velAt(v, a, vMax, t) {
-		if (a <= 0) return v;
-		return Math.min(vMax, v + a * t);
-	}
-
-	/**
-	 * CP awarded by one celebration completion (the verified in-game rule).
-	 *   small → the holding village's daily production, capped at 500 × speed
-	 *   large → the account's total daily production, capped at 2000 × speed
-	 *
-	 * @param {"small"|"large"} type
-	 * @param {number} villageProd - holding village's daily CP (for small)
-	 * @param {number} v - current account-wide passive rate (CP/sec, for large)
-	 */
-	function celebrationReward(type, villageProd, v, smallCap, largeCap) {
-		if (type === "small") return Math.min(villageProd, smallCap);
-		return Math.min(v * SECS_PER_DAY, largeCap);
-	}
-
-	// =========================================================================
-	//  SETTLEMENT PREDICTION (single source of truth for all contexts)
-	// =========================================================================
-
-	/**
-	 * Predict the time until the player reaches `target` cumulative CP.
-	 *
-	 * The model is fully deterministic — no state estimation, because the game
-	 * already reports exact state:
-	 *   CP(t) = totalCp + ∫ passiveRate(t) dt + Σ celebration rewards
-	 * Passive production ramps via the bounded-accel kinematics above; each
-	 * toggled celebration fires every `duration(TH,type)/speed` and contributes
-	 * its (correct) reward.
-	 *
-	 * @param {Object}   p
-	 * @param {number}   p.totalCp      - Current cumulative CP (`soFar`), exact
-	 * @param {number}   p.passiveRate  - Current passive rate in CP/sec (perDay/86400)
-	 * @param {number}  [p.passiveAccel]- Rate growth in CP/sec² (from computeRateSlope)
-	 * @param {Array}    p.villages     - [{cpProduction, townHall, smallCel, largeCel, timerSeconds}]
-	 * @param {number}   p.speed        - Server speed multiplier
-	 * @param {number}   p.target       - Target cumulative CP threshold
-	 * @param {number}  [p.dt]          - Seconds elapsed since the values were scraped
-	 * @returns {{seconds:number, currentCp:number, ratePerDay:number, reached:boolean}}
-	 *          `seconds` is Infinity if the target can never be reached.
-	 */
-	function predictSettlement(p) {
-		const {
-			totalCp = 0,
-			passiveRate = 0,
-			passiveAccel = 0,
-			villages = [],
-			speed = 1,
-			target = 0,
-			dt = 0,
-		} = p;
-
-		const accel = passiveAccel > 0 ? passiveAccel : 0;
-		const vMax = passiveRate * TREND.MAX_GROWTH;
-		const smallCap = CEL_CAPS.small * speed;
-		const largeCap = CEL_CAPS.large * speed;
-
-		// --- 1. Advance the scraped state forward to "now" ---
-		let cp = totalCp + passiveGain(passiveRate, accel, vMax, dt);
-		let v = velAt(passiveRate, accel, vMax, dt);
-
-		// Build the celebration queue, replaying any completions that happened
-		// during the elapsed dt so the live "now" CP includes them.
-		const queue = [];
-		for (const vi of villages) {
-			const type = vi.smallCel ? "small" : vi.largeCel ? "large" : null;
-			if (!type) continue;
-			const duration = getCelebrationDuration(type, vi.townHall || 1, speed);
-			if (duration <= 0) continue;
-
-			let timeLeft = vi.timerSeconds > 0 ? vi.timerSeconds - dt : duration;
-			while (timeLeft <= 0) {
-				cp += celebrationReward(type, vi.cpProduction, v, smallCap, largeCap);
-				timeLeft += duration;
+		const byDay = new Map();
+		for (const p of progression) {
+			if (
+				p &&
+				Number.isFinite(p.day) &&
+				Number.isFinite(p.culture_points) &&
+				p.culture_points >= 0
+			) {
+				byDay.set(p.day, p.culture_points);
 			}
-			// An in-game timer can span several back-to-back celebrations; fold it
-			// down to the single soonest completion (the sim re-queues the rest).
-			while (timeLeft > duration) timeLeft -= duration;
-			queue.push({ at: timeLeft, type, duration, baseProd: vi.cpProduction });
 		}
-
-		const currentCp = cp;
-		const ratePerDay = v * SECS_PER_DAY;
-
-		if (target <= 0) return { seconds: 0, currentCp, ratePerDay, reached: false };
-		if (cp >= target) return { seconds: 0, currentCp, ratePerDay, reached: true };
-
-		// --- 2. Event-driven forward simulation ---
-		queue.sort((a, b) => a.at - b.at);
-		let simTime = 0;
-		let iterations = 0;
-
-		while (queue.length > 0 && iterations++ < 5000) {
-			const ev = queue.shift();
-			const stepDt = ev.at - simTime;
-			if (stepDt < 0) {
-				simTime = ev.at;
-				continue;
-			}
-
-			const gain = passiveGain(v, accel, vMax, stepDt);
-			if (cp + gain >= target) {
-				simTime += passiveTime(target - cp, v, accel, vMax);
-				return { seconds: simTime, currentCp, ratePerDay, reached: true };
-			}
-
-			cp += gain;
-			v = velAt(v, accel, vMax, stepDt);
-			simTime = ev.at;
-
-			cp += celebrationReward(ev.type, ev.baseProd, v, smallCap, largeCap);
-			if (cp >= target) {
-				return { seconds: simTime, currentCp, ratePerDay, reached: true };
-			}
-
-			queue.push({
-				at: simTime + ev.duration,
-				type: ev.type,
-				duration: ev.duration,
-				baseProd: ev.baseProd,
-			});
-			queue.sort((a, b) => a.at - b.at);
+		const days = [...byDay.keys()].sort((a, b) => a - b);
+		const last = days.at(-1);
+		const points = days
+			.filter((d) => d > last - TREND.WINDOW_DAYS)
+			.map((d) => [d, byDay.get(d)]);
+		if (points.length < 3) return 0;
+		const meanX = points.reduce((s, p) => s + p[0], 0) / points.length;
+		const meanY = points.reduce((s, p) => s + p[1], 0) / points.length;
+		let variance = 0,
+			covariance = 0;
+		for (const [x, y] of points) {
+			variance += (x - meanX) ** 2;
+			covariance += (x - meanX) * (y - meanY);
 		}
-
-		// --- 3. Solve the remaining passive distance after the event horizon ---
-		const t = passiveTime(target - cp, v, accel, vMax);
-		if (!isFinite(t)) return { seconds: Infinity, currentCp, ratePerDay, reached: false };
-		return { seconds: simTime + t, currentCp, ratePerDay, reached: true };
+		return variance ? Math.max(0, covariance / variance / DAY_SQUARED) : 0;
 	}
 
-	// =========================================================================
-	//  QUADRATIC SOLVER (replaces Newton-Raphson on 4th-order polynomial)
-	// =========================================================================
-
-	/**
-	 * Solve time to accumulate `distance` CP given constant acceleration.
-	 *
-	 *   distance = v·t + ½·a·t²
-	 *
-	 * @param {number} distance - CP still needed
-	 * @param {number} v - Current velocity (CP/sec)
-	 * @param {number} a - Current acceleration (CP/sec²)
-	 * @returns {number} Seconds until target reached (99999999 if unsolvable)
-	 */
-	function solveQuadratic(distance, v, a) {
-		const UNREACHABLE = 99_999_999;
-		if (distance <= 0) return 0;
-
-		// Linear case: no acceleration
-		if (Math.abs(a) < 1e-15) {
-			return v > 0 ? distance / v : UNREACHABLE;
-		}
-
-		// Quadratic: ½·a·t² + v·t - distance = 0
-		const discriminant = v * v + 2 * a * distance;
-		if (discriminant < 0) return UNREACHABLE;
-
-		const sqrtDisc = Math.sqrt(discriminant);
-		// Take the positive root
-		const t1 = (-v + sqrtDisc) / a;
-		const t2 = (-v - sqrtDisc) / a;
-
-		// Return smallest positive root
-		const candidates = [t1, t2].filter(t => t > 0);
-		return candidates.length > 0 ? Math.min(...candidates) : UNREACHABLE;
+	function passiveGain(v, a, cap, seconds) {
+		if (seconds <= 0) return 0;
+		if (!a) return v * seconds;
+		const ramp = Math.min(seconds, Math.max(0, (cap - v) / a));
+		return v * ramp + (a * ramp * ramp) / 2 + cap * (seconds - ramp);
 	}
 
-	// =========================================================================
-	//  FORMATTING HELPERS
-	// =========================================================================
-
-	/**
-	 * Format seconds into "Xd Yh Zm" display string.
-	 * @param {number} totalSeconds
-	 * @returns {string}
-	 */
-	function formatDuration(totalSeconds) {
-		if (totalSeconds <= 0) return "0d 0h 0m";
-		const d = Math.floor(totalSeconds / SECS_PER_DAY);
-		const h = Math.floor((totalSeconds % SECS_PER_DAY) / SECS_PER_HOUR);
-		const m = Math.floor((totalSeconds % SECS_PER_HOUR) / SECS_PER_MIN);
-		return `${d}d ${h}h ${m}m`;
-	}
-
-	/**
-	 * Format seconds into "HH:MM:SS" for clipboard copy.
-	 * @param {number} totalSeconds
-	 * @returns {string}
-	 */
-	function formatHMS(totalSeconds) {
-		const h = Math.floor(totalSeconds / SECS_PER_HOUR)
-			.toString()
-			.padStart(2, "0");
-		const m = Math.floor((totalSeconds % SECS_PER_HOUR) / SECS_PER_MIN)
-			.toString()
-			.padStart(2, "0");
-		const s = (totalSeconds % SECS_PER_MIN).toString().padStart(2, "0");
-		return `${h}:${m}:${s}`;
-	}
-
-	/**
-	 * Get the celebration duration in seconds for a given TH level, type, and speed.
-	 * @param {"small"|"large"} type
-	 * @param {number} thLevel - Town Hall level (1–20)
-	 * @param {number} speed   - Server speed multiplier
-	 * @returns {number} Duration in seconds
-	 */
-	function getCelebrationDuration(type, thLevel, speed) {
+	function getCelebrationDuration(type, level, speed) {
+		const normalized = normalizeTownHall(level);
+		if (type === "large" && normalized < 10) return 0;
 		const table = type === "large" ? LARGE_CEL_SECS : SMALL_CEL_SECS;
-		const fallback = type === "large" ? 259200 : SECS_PER_DAY;
-		return (table[thLevel] || fallback) / speed;
+		return table[normalized] / CELEBRATION_FACTOR[normalizeSpeed(speed)];
+	}
+
+	function cooldownRemaining(village, now, elapsed = 0) {
+		if (Number.isFinite(village.cooldownEndsAt))
+			return Math.max(0, (village.cooldownEndsAt - now) / 1000);
+		return Math.max(
+			0,
+			nonNegative(village.timerSeconds) - nonNegative(elapsed),
+		);
 	}
 
 	/**
-	 * Build the storage key for a given server URL.
-	 * @param {string} serverUrl - Server origin (e.g., "https://ts1.travian.com")
-	 * @returns {string}
+	 * Current CP includes only observed CP plus estimated passive production.
+	 * Celebration checkboxes form a per-village queue (small before large).
+	 * Active parties paid their CP already; their timers delay the next start.
+	 * Summing scheduled rewards analytically avoids a lossy event-count cutoff.
 	 */
-	function storageKey(serverUrl) {
-		return `tsp_data_${serverUrl}`;
+	function predictSettlement(p = {}) {
+		const total = nonNegative(p.totalCp);
+		const rate = nonNegative(p.passiveRate);
+		// Building history is an optional scenario, never a measured rate change.
+		const accel = p.useGrowthTrend ? nonNegative(p.passiveAccel) : 0;
+		const elapsed = nonNegative(p.dt);
+		const cap = rate * TREND.MAX_GROWTH;
+		const currentCp = total + rate * elapsed;
+		const velocity = rate;
+		const target = nonNegative(p.target);
+		const result = {
+			seconds: 0,
+			currentCp,
+			ratePerDay: velocity * SECS_PER_DAY,
+			reached: target > 0 && currentCp >= target,
+		};
+		if (!target || result.reached) return result;
+		const now = Number.isFinite(p.now) ? p.now : Date.now();
+		const factor = CELEBRATION_FACTOR[normalizeSpeed(p.speed)];
+		const parties = (Array.isArray(p.villages) ? p.villages : [])
+			.filter(Boolean)
+			.flatMap((village) => {
+				const queue = [
+					...(village.smallCel ? ["small"] : []),
+					...(village.largeCel ? ["large"] : []),
+				]
+					.map((type) => ({
+						type,
+						duration: getCelebrationDuration(type, village.townHall, p.speed),
+					}))
+					.filter((party) => party.duration > 0);
+				if (!queue.length) return [];
+				const cycle = queue.reduce((sum, party) => sum + party.duration, 0);
+				let offset = cooldownRemaining(village, now, elapsed);
+				return queue.map(({ type, duration }) => {
+					const party = {
+						type,
+						duration: cycle,
+						first: offset,
+						reward: Math.min(
+							nonNegative(village.cpProduction),
+							CEL_CAPS.small / factor,
+						),
+					};
+					offset += duration;
+					return party;
+				});
+			});
+		const futureCp = (seconds) => {
+			let value = currentCp + passiveGain(velocity, accel, cap, seconds);
+			for (const party of parties) {
+				if (seconds < party.first) continue;
+				const count = Math.floor((seconds - party.first) / party.duration) + 1;
+				if (party.type === "small") {
+					value += count * party.reward;
+					continue;
+				}
+				const rewardCap = Math.min(cap * SECS_PER_DAY, CEL_CAPS.large / factor);
+				const firstReward = Math.min(
+					rewardCap,
+					(velocity + accel * party.first) * SECS_PER_DAY,
+				);
+				const step = accel * party.duration * SECS_PER_DAY;
+				const rising =
+					step > 0
+						? Math.min(
+								count,
+								Math.max(0, Math.ceil((rewardCap - firstReward) / step)),
+							)
+						: count;
+				value +=
+					rising * firstReward +
+					(step * rising * (rising - 1)) / 2 +
+					(count - rising) * rewardCap;
+			}
+			return value;
+		};
+		if (futureCp(0) >= target) return result;
+		if (
+			velocity <= 0 &&
+			!parties.some((party) => party.type === "small" && party.reward > 0)
+		) {
+			return { ...result, seconds: Infinity };
+		}
+		let high = SECS_PER_DAY;
+		while (futureCp(high) < target && high < 1e14) high *= 2;
+		if (futureCp(high) < target) return { ...result, seconds: Infinity };
+		let low = 0;
+		for (let i = 0; i < 64; i++) {
+			const mid = (low + high) / 2;
+			if (futureCp(mid) >= target) high = mid;
+			else low = mid;
+		}
+		return { ...result, seconds: high };
 	}
 
-	/**
-	 * Build the per-server target CP storage key.
-	 * @param {string} serverUrl - Server origin
-	 * @returns {string}
-	 */
-	function targetCpKey(serverUrl) {
-		return `tsp_target_cp_${serverUrl}`;
+	function formatDuration(seconds) {
+		if (!Number.isFinite(seconds)) return "—";
+		const s = Math.max(0, Math.floor(seconds));
+		return `${Math.floor(s / SECS_PER_DAY)}d ${Math.floor(s / SECS_PER_HOUR) % 24}h ${Math.floor(s / 60) % 60}m`;
 	}
-
-	// =========================================================================
-	//  PUBLIC API
-	// =========================================================================
-
+	function formatHMS(seconds) {
+		const s = Math.max(0, Math.floor(nonNegative(seconds)));
+		return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
+			.map((v) => String(v).padStart(2, "0"))
+			.join(":");
+	}
+	const storageKey = (server) => `tsp_data_${server}`;
+	const targetCpKey = (server) => `tsp_target_cp_${server}`;
 	return {
-		// Browser API
 		api,
-
-		// Time constants
 		SECS_PER_DAY,
-
-		// Game data
 		CP_REQUIREMENTS,
-
-		// Parsing
+		nonNegative,
+		normalizeSpeed,
+		normalizeTownHall,
 		parseGameNumber,
+		extractJson,
 		extractProgression,
-
-		// Prediction
 		computeRateSlope,
 		predictSettlement,
-
-		// Formatting
 		formatDuration,
 		formatHMS,
 		getCelebrationDuration,
-
-		// Storage
+		cooldownRemaining,
 		storageKey,
 		targetCpKey,
 	};

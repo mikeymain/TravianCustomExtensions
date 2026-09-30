@@ -1,103 +1,101 @@
-/**
- * TRAVIAN WATCHMAN PRO - OFFSCREEN AUDIO
- * Handles all alarm sound playback via the Chrome Offscreen API.
- * Receives PLAY_SOUND / STOP_SOUND / SET_VOLUME from the background service worker.
- */
+/** Audio owner: attack cues are one-shot events; ordinary alarms repeat. */
+const audioCache = new Map();
+const consumed = new Map();
+let activeIds = new Set();
+let pending = [];
+let current = null;
+let normalEnabled = false;
+let normalCooldownUntil = 0;
+let wakeTimer = null;
+let volume = 0.8;
 
-const _audioCache = new Map(); // filename → Audio instance
-let _playState = "idle"; // "idle" | "playing" | "cooldown"
-let _playingSafetyTimer = null;
-let _cooldownUntil = 0; // timestamp the current cooldown gap is meant to end
-let _volume = 0.8; // 0.0–1.0, default 80%
-
-function _getAudio(file, cooldownMs) {
-  if (!_audioCache.has(file)) {
-    const audio = new Audio(chrome.runtime.getURL(file));
-    audio.loop = false;
-    audio.volume = _volume;
-    audio.onended = () => {
-      clearTimeout(_playingSafetyTimer);
-      if (_playState !== "playing") return;
-      _playState = "cooldown";
-      _cooldownUntil = Date.now() + cooldownMs;
-      setTimeout(() => {
-        _playState = "idle";
-        chrome.runtime.sendMessage({ type: "SOUND_RECHECK" }).catch(() => {});
-      }, cooldownMs);
-    };
-    _audioCache.set(file, audio);
-  }
-  return _audioCache.get(file);
+function valid(event) {
+  return activeIds.has(event.id) && event.expiresAt > Date.now();
 }
 
-function _playSound(type) {
-  const isAttack = type === "attack";
-  const audio = isAttack
-    ? _getAudio("attack.mp3", 1000)
-    : _getAudio("alarm.mp3", 3000);
-
-  // The audio element is the real source of truth — `_playState` is only an
-  // in-memory shadow whose idle reset depends on offscreen-document timers
-  // (the cooldown setTimeout below, the 15s safety timer). Chrome can throttle
-  // those timers while the hidden document is suspended during a no-audio gap,
-  // wedging `_playState` at "playing"/"cooldown" forever. Gating solely on it
-  // would then drop every PLAY_SOUND — including the background's 60s
-  // chrome.alarms safety-net tick — so the alarm stays silent until the user
-  // interacts. Re-trigger unless this sound is genuinely mid-playback or still
-  // inside its intended cooldown gap; that lets the safety-net tick recover.
-  const now = Date.now();
-  if (_playState === "playing" && !audio.paused) return;
-  if (_playState === "cooldown" && now < _cooldownUntil) return;
-
-  _playState = "playing";
-
-  if (isAttack) {
-    const norm = _audioCache.get("alarm.mp3");
-    if (norm && !norm.paused) {
-      norm.pause();
-      norm.currentTime = 0;
-    }
+function halt() {
+  clearTimeout(wakeTimer);
+  wakeTimer = null;
+  if (current) {
+    current.audio.onended = null;
+    current.audio.onerror = null;
+    current.audio.pause();
+    current.audio.currentTime = 0;
+    current = null;
   }
+}
 
+function play(type, events = []) {
+  const file = type === "attack" ? "attack.mp3" : "alarm.mp3";
+  if (!audioCache.has(file)) audioCache.set(file, new Audio(chrome.runtime.getURL(file)));
+  const audio = audioCache.get(file);
+  const playing = { audio, type, events };
+  current = playing;
+  audio.loop = false;
+  audio.volume = volume;
   audio.currentTime = 0;
+  audio.onended = () => {
+    if (current !== playing) return;
+    current = null;
+    if (type === "normal") normalCooldownUntil = Date.now() + 3000;
+    pump();
+  };
+  const failed = () => {
+    if (current !== playing) return;
+    halt();
+    // Do not spin or replay an attack on an audio failure. The next normal
+    // alarm update can retry ordinary audio; attack cards remain visible.
+    console.warn("TravAlarm could not play", file);
+  };
+  audio.onerror = failed;
+  audio.play().catch(failed);
+}
 
-  clearTimeout(_playingSafetyTimer);
-  _playingSafetyTimer = setTimeout(() => {
-    if (_playState === "playing") {
-      _playState = "idle";
-      chrome.runtime.sendMessage({ type: "SOUND_RECHECK" }).catch(() => {});
+function pump() {
+  clearTimeout(wakeTimer);
+  wakeTimer = null;
+  const now = Date.now();
+  for (const [id, expiry] of consumed) if (expiry <= now) consumed.delete(id);
+  pending = pending.map(batch => batch.filter(valid)).filter(batch => batch.length);
+  if (current?.type === "attack") {
+    current.events = current.events.filter(valid);
+    if (!current.events.length) halt();
+  }
+  if (current?.type === "normal" && (!normalEnabled || pending.length)) halt();
+  if (!current && pending.length) play("attack", pending.shift());
+  if (!current && normalEnabled && now >= normalCooldownUntil) play("normal");
+  if (current?.type === "attack") {
+    const nextExpiry = Math.min(...current.events.map(event => event.expiresAt));
+    wakeTimer = setTimeout(pump, Math.max(1, nextExpiry - now));
+  } else if (!current && normalEnabled) {
+    wakeTimer = setTimeout(pump, Math.max(1, normalCooldownUntil - now));
+  }
+}
+
+function setVolume(pct) {
+  if (!Number.isFinite(pct)) return;
+  volume = Math.pow(Math.max(0, Math.min(1, pct / 100)), 4);
+  for (const audio of audioCache.values()) audio.volume = volume;
+}
+
+chrome.runtime.onMessage.addListener(msg => {
+  if (msg.type === "SYNC_SOUND") {
+    setVolume(msg.volume ?? 80);
+    normalEnabled = !!msg.normal;
+    activeIds = new Set(msg.activeAttackIds || []);
+    const fresh = [];
+    for (const event of msg.attackEvents || []) {
+      if (!valid(event) || consumed.has(event.id)) continue;
+      consumed.set(event.id, event.expiresAt);
+      fresh.push(event);
     }
-  }, 15000);
-
-  audio.play().catch(() => {
-    clearTimeout(_playingSafetyTimer);
-    _playState = "idle";
-  });
-}
-
-function _stopSound() {
-  clearTimeout(_playingSafetyTimer);
-  for (const audio of _audioCache.values()) {
-    audio.pause();
-    audio.currentTime = 0;
-  }
-  _playState = "idle";
-}
-
-function _setVolume(pct) {
-  const linear = Math.max(0, Math.min(1, pct / 100));
-  _volume = Math.pow(linear, 4);
-  for (const audio of _audioCache.values()) {
-    audio.volume = _volume;
-  }
-}
-
-chrome.runtime.onMessage.addListener((msg) => {
-  if (msg.type === "PLAY_SOUND") {
-    _playSound(msg.soundType || "normal");
+    if (fresh.length) pending.push(fresh);
+    pump();
   } else if (msg.type === "STOP_SOUND") {
-    _stopSound();
+    pending = [];
+    normalEnabled = false;
+    halt();
   } else if (msg.type === "SET_VOLUME") {
-    _setVolume(msg.volume ?? 80);
+    setVolume(msg.volume ?? 80);
   }
 });

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Travian Best Oasis Finder",
-  "version": "69.0",
+  "version": "69.2",
   "description": "Oasis scanner for Travian.",
   "icons": { "48": "icon.png", "128": "icon.png" },
   "permissions": ["storage"],
@@ -10,7 +10,7 @@
     "service_worker": "background.js"
   },
   "externally_connectable": {
-    "ids": ["hccbpmpcggoclmglgaejamohgdfebmao"]
+    "ids": ["kglfeknoojikombokgbemggkllbfkjgj"]
   },
   "content_scripts": [
     {

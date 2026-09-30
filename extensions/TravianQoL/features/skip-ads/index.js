@@ -1,18 +1,30 @@
 // Skip Ads (ex-TravianSkipAds, by DUDSS).
-// Runs inside the third-party ad iframe (media.oadts.com/.../afv.php) that
-// Travian embeds when the builder bonus ad plays. The IIFE that registers
-// this feature lives in both the main Travian page's content-script entry
-// AND the iframe's content-script entry — but the actual ad-skipping logic
-// only does anything inside the iframe. Outside, register() is a no-op
-// because the loader (content.js) calls init() and we early-return.
+//
+// 2026-08 update: Travian moved the video-feature player. It used to be a
+// third-party ad iframe (media.oadts.com/.../afv.php) that we had to reach
+// into; today gpack main.js loads https://video.traviangames.com/v1/video.js
+// into the MAIN page and calls
+//   Traviangames.video.playInPageAd({ htmlVideoDivId: 'videoArea' })
+// which renders the <video> straight into `#videoArea` inside the
+// `#videoFeature` dialog. The SDK's fallback player listens for the video's
+// own `ended` event, then POSTs /fallback/v1/reward and fires onRewarded,
+// which Travian turns into `videofeature/ends`. So seeking the in-page
+// <video> to its end is what completes the ad now.
+//
+// We therefore run in the main page: watch for a <video> appearing in
+// `#videoArea` (or anywhere in the `#videoFeature` dialog), mute it, and once
+// it has played past minPlaytime, seek past the end so the player's own
+// `ended` handler runs. The legacy media.oadts.com iframe path is kept for
+// servers/consent setups still serving the old player.
 //
 // Settings are stored in chrome.storage.local under namespaced `skipAds.*`
 // keys (not the legacy unprefixed `enabled`/`debug`/etc. names, which
 // were too generic to share with other features).
 //
-// Compliance note: this script muting + skipping happens entirely inside
-// the ad iframe (not a Travian game endpoint), in response to the game's
-// own embedded ad player. No Travian game endpoints are touched.
+// Compliance note: we only mute and fast-forward the ad video element that
+// the game itself opened after the user clicked "Watch video". No game
+// endpoint is called by this feature — the reward request is still made by
+// Travian's own player code, in response to its own `ended` event.
 (function () {
 	const STORAGE_KEYS = [
 		'skipAds.debug',
@@ -27,7 +39,21 @@
 		'skipAds.videoSkipPollRate': 300,
 	};
 
-	let muteObserver = null;
+	// Where the in-page player renders. `#videoArea` is the div id main.js
+	// hands to playInPageAd(); the dialog around it is `#videoFeature`.
+	const AD_CONTAINER_SELECTOR = '#videoArea, #videoFeature';
+
+	let observer = null;
+	let skipTimer = null;
+	let settings = { ...DEFAULTS };
+
+	function debug() {
+		return !!settings['skipAds.debug'];
+	}
+
+	function trace(...args) {
+		if (debug()) console.log('TravianQoL/skip-ads:', ...args);
+	}
 
 	function isAdIframe() {
 		if (window.top === window.self) return false;
@@ -40,10 +66,54 @@
 		v.volume = 0;
 	}
 
-	function startMuting() {
-		// Mute any current videos immediately, then watch for new ones.
-		document.querySelectorAll('video').forEach(muteEl);
-		muteObserver = new MutationObserver((mutations) => {
+	// Videos we care about: inside the ad container (main page), or any video
+	// at all when we're running inside the legacy ad iframe.
+	function adVideos() {
+		if (isAdIframe()) return Array.from(document.querySelectorAll('video'));
+		const containers = document.querySelectorAll(AD_CONTAINER_SELECTOR);
+		const out = [];
+		containers.forEach((c) => c.querySelectorAll('video').forEach((v) => out.push(v)));
+		return out;
+	}
+
+	function isNumber(n) {
+		return typeof n === 'number' && !isNaN(n) && isFinite(n);
+	}
+
+	function skipCycle() {
+		const videos = adVideos();
+		for (const video of videos) {
+			muteEl(video);
+			const src = video.currentSrc || video.src || '';
+			if (src.includes('blank.mp4')) {
+				trace('blank video, not skipping');
+				continue;
+			}
+			if (!isNumber(video.duration) || !isNumber(video.currentTime)) {
+				trace('duration/currentTime not ready', video.duration, video.currentTime);
+				continue;
+			}
+			if (video.currentTime >= video.duration) {
+				trace('already at end');
+				continue;
+			}
+			if (video.currentTime <= settings['skipAds.minPlaytime']) {
+				trace('too soon to skip', video.currentTime);
+				continue;
+			}
+			trace('skipping to end', video.duration);
+			// Seeking past the end makes the player emit `ended`, which is what
+			// its reward handler is waiting for.
+			video.currentTime = video.duration + 1;
+		}
+		skipTimer = setTimeout(skipCycle, settings['skipAds.videoSkipPollRate']);
+	}
+
+	function startWatching() {
+		adVideos().forEach(muteEl);
+		// Mute new videos the moment they're inserted, before they can play a
+		// frame of audio — the poll loop below is too slow for that alone.
+		observer = new MutationObserver((mutations) => {
 			for (const m of mutations) {
 				for (const node of m.addedNodes) {
 					if (node.nodeName === 'VIDEO') muteEl(node);
@@ -51,63 +121,30 @@
 				}
 			}
 		});
-		muteObserver.observe(document.documentElement, { childList: true, subtree: true });
-	}
-
-	function waitFor(selector, poll) {
-		return new Promise((resolve) => {
-			(function tick() {
-				if (document.querySelector(selector) != null) return resolve();
-				setTimeout(tick, poll);
-			})();
-		});
-	}
-
-	function injectSkipScript(settings) {
-		// inject.js runs in the page world (not the isolated content-script
-		// world), which it needs because it manipulates the <video> element's
-		// playback timing directly and must be able to short-circuit any
-		// page-side checks. Parameters travel via URL query string.
-		const s = document.createElement('script');
-		s.src =
-			chrome.runtime.getURL('features/skip-ads/inject.js?') +
-			new URLSearchParams({
-				mt: settings['skipAds.minPlaytime'],
-				pl: settings['skipAds.videoLookupPollRate'],
-				ps: settings['skipAds.videoSkipPollRate'],
-				d: String(!!settings['skipAds.debug']),
-			});
-		s.onload = function () { this.remove(); };
-		(document.head || document.documentElement).appendChild(s);
+		observer.observe(document.documentElement, { childList: true, subtree: true });
+		skipCycle();
 	}
 
 	window.TravianQoL.register({
 		id: 'skip-ads',
 		label: 'Skip builder-bonus ads',
-		description: 'Auto-mutes and skips the Travian builder bonus video ad. Originally by DUDSS. Settings live in the "Skip Ads" tab.',
+		description:
+			'Auto-mutes and skips the Travian video-feature ad (adventure bonus, builder bonus, daily quest). Originally by DUDSS. Settings live in the "Skip Ads" tab.',
 		init() {
-			// Only do anything inside the ad iframe — outside, init() is a no-op.
-			if (!isAdIframe()) return;
-
-			startMuting();
-
 			chrome.storage.local.get(STORAGE_KEYS, (data) => {
-				const settings = { ...DEFAULTS, ...data };
-				// Wait for the play button to appear, then inject the skipper.
-				waitFor('.atg-gima-big-play-button-outer', 50).then(() => {
-					injectSkipScript(settings);
-				});
+				settings = { ...DEFAULTS, ...data };
+				startWatching();
 			});
 		},
 		destroy() {
-			if (muteObserver) {
-				muteObserver.disconnect();
-				muteObserver = null;
+			if (observer) {
+				observer.disconnect();
+				observer = null;
 			}
-			// inject.js already runs in the page world and has its own loops —
-			// we can't tear those down from here. A page reload of the iframe
-			// (i.e. the next time an ad plays) will start fresh without the
-			// skipper running.
+			if (skipTimer) {
+				clearTimeout(skipTimer);
+				skipTimer = null;
+			}
 		},
 	});
 })();
