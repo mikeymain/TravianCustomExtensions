@@ -1,23 +1,18 @@
 {
 	"manifest_version": 3,
 	"name": "inactive Opener (InactiveSearch)",
-	"version": "4.1",
-	"description": "Collects InactiveSearch.it results and opens villages on the Travian map.",
-	"permissions": ["tabs", "storage", "scripting"],
+	"version": "5.0",
+	"description": "Collects InactiveSearch results and opens villages on the Travian map.",
+	"permissions": ["tabs", "storage"],
 
-	"host_permissions": ["*://*.inactivesearch.it/*", "*://*.travian.com/*"],
+	"host_permissions": ["*://*.inactivesearch.com/*", "*://*.inactivesearch.it/*"],
 	"background": {
 		"service_worker": "background.js"
 	},
 	"content_scripts": [
 		{
-			"matches": ["*://*.inactivesearch.it/*"],
+			"matches": ["*://*.inactivesearch.com/*", "*://*.inactivesearch.it/*"],
 			"js": ["inactivesearch_content.js"]
-		},
-		{
-			"matches": ["*://*.travian.com/karte.php*"],
-			"js": ["farm_adder.js"],
-			"run_at": "document_idle"
 		}
 	]
 }
