@@ -26,6 +26,10 @@ let _villageLockChain = Promise.resolve();
 // page reload lands there. See pagehide handler below.
 let _villageLockRestoreInFlight = false;
 let _villageLockRestoreDid = null;
+// Last restore this tab completed ({ did, at }). A user switch announced by
+// another tab right after it means our restore may have overtaken the user's
+// own switch request — see the BroadcastChannel handler.
+let _lastRestore = null;
 // Sticky last-known-good DID. Updated whenever a valid DID is observed from
 // any source; survives transient DOM re-renders where `.active` is momentarily
 // absent. Read as the last-resort fallback so capture never returns null when
@@ -136,35 +140,45 @@ async function _doRestoreActiveVillage(did) {
 	// A single fire-and-forget restore can lose the race against the just-sent
 	// `newdid=` fetches (HTTP/2 reordering, server-side write lag) — the active
 	// village is then silently left on the wrong one and the next refresh lands
-	// there. Re-issue until the returned dorf1 confirms `did` is active, bounded
-	// to a few attempts. Each request targets the correct village, so retries can
-	// only push the server toward the right state — never away from it.
+	// there. Re-issue until the server confirms `did` is active, bounded to a few
+	// attempts. Each request targets the correct village, so retries can only
+	// push the server toward the right state — never away from it.
 	for (let attempt = 0; attempt < 3; attempt++) {
 		// A switch broadcast from another tab mid-restore retargets the retry.
 		did = _userSwitchDid || did;
 		try {
-			const res = await fetch(`/dorf1.php?newdid=${did}`, {
-				credentials: "include",
-			});
-			const html = await res.text();
-			const doc = new DOMParser().parseFromString(html, "text/html");
-			const active = _readDidFromSidebar(doc);
-			// Confirmed, or the response has no parseable sidebar to verify against
-			// (don't loop blindly in that case — the fetch above already issued the
-			// switch, matching the old single-shot behaviour).
-			if (!active || active === did) return;
+			await fetch(`/dorf1.php?newdid=${did}`, { credentials: "include" });
 		} catch {
 			// Network error; next user navigation will correct the active village.
+			return;
+		}
+		const active = await _fetchServerActiveDid();
+		// Confirmed, or unverifiable (don't loop blindly).
+		if (!active || active === did) {
+			_lastRestore = { did, at: Date.now() };
 			return;
 		}
 	}
 }
 
-// The server's active village right now, read from a dorf1 render without
-// `newdid=`. This page's sidebar can be stale: another Travian tab may have
-// switched village since this page loaded, and restoring the stale village
-// would move that tab's user back.
+// The server's active village right now. The game's own GraphQL query answers
+// that directly without switching anything (the village list is rendered by
+// React, so a fetched page's markup is only the fallback). This page's sidebar
+// can be stale: another Travian tab may have switched village since it loaded,
+// and restoring the stale village would move that tab's user back.
 async function _fetchServerActiveDid() {
+	try {
+		const res = await fetch("/api/v1/graphql", {
+			method: "POST",
+			credentials: "include",
+			headers: { "content-type": "application/json; charset=UTF-8" },
+			body: JSON.stringify({ query: "query{ownPlayer{village{id}}}" }),
+		});
+		const id = res.ok ? (await res.json())?.data?.ownPlayer?.village?.id : null;
+		if (id != null && /^\d+$/.test(String(id))) return String(id);
+	} catch {
+		/* fall back to the dorf1 sidebar */
+	}
 	try {
 		const res = await fetch("/dorf1.php", { credentials: "include" });
 		if (!res.ok) return null;
@@ -173,6 +187,16 @@ async function _fetchServerActiveDid() {
 	} catch {
 		return null;
 	}
+}
+
+// Puts the server back on `did` unless it is already there. Holds the same
+// cross-tab lock as the fetch bursts so it never interleaves with one.
+function _reassertVillage(did) {
+	const run = async () => {
+		const active = await _fetchServerActiveDid();
+		if (active && active !== did) await _doRestoreActiveVillage(did);
+	};
+	return navigator.locks?.request ? navigator.locks.request("_twVillageLock", run) : run();
 }
 
 async function _runWithVillageLock(asyncFn) {
@@ -258,7 +282,16 @@ if (typeof window !== "undefined") {
 	if (_villageChannel)
 		_villageChannel.onmessage = (event) => {
 			const did = String(event.data?.did || "");
-			if (/^\d+$/.test(did)) _userSwitchDid = did;
+			if (!/^\d+$/.test(did)) return;
+			_userSwitchDid = did;
+			// Our restore finished moments before we heard about this switch, so
+			// it may have reached the server after the user's switch request and
+			// undone it. Once their page has loaded, make sure they stayed put.
+			const recent = _lastRestore;
+			if (recent && recent.did !== did && Date.now() - recent.at < 10000) {
+				_lastRestore = null;
+				setTimeout(() => _reassertVillage(did).catch(() => {}), 2000);
+			}
 		};
 	document.addEventListener(
 		"click",
@@ -371,8 +404,6 @@ function _noteNewdidTarget(vid) {
 	if (Date.now() - (marker.ts || 0) > 30000) return;
 	// URL already carries newdid= → deliberate switch; leave it alone.
 	if (/[?&]newdid=\d+/.test(window.location.search)) return;
-	const active = _readDidFromSidebar();
-	if (!active || active === String(marker.did)) return;
 	let targets = null;
 	try {
 		targets = JSON.parse(sessionStorage.getItem("_twVlockTargets") || "null");
@@ -380,6 +411,26 @@ function _noteNewdidTarget(vid) {
 		/* silenced */
 	}
 	if (!targets || !Array.isArray(targets.vids)) return;
+	const expected = String(marker.did);
+
+	// The interrupted burst's own newdid= request may still be processed after
+	// this page loaded — the unload beacon can overtake it — leaving the server
+	// on the fetched village so the NEXT refresh lands there. Check again once
+	// it has settled, unless the user has switched village since.
+	setTimeout(() => {
+		if (_userSwitchDid && _userSwitchDid !== expected) return;
+		const run = async () => {
+			const active = await _fetchServerActiveDid();
+			if (active && active !== expected && targets.vids.includes(active)) {
+				console.warn("[travAlarm:vlock] late drift to", active, "→ restoring", expected);
+				await _doRestoreActiveVillage(expected);
+			}
+		};
+		(navigator.locks?.request ? navigator.locks.request("_twVillageLock", run) : run()).catch(() => {});
+	}, 4000);
+
+	const active = _readDidFromSidebar();
+	if (!active || active === expected) return;
 	if (!targets.vids.includes(String(active))) return;
 	console.warn(
 		"[travAlarm:vlock] self-heal: landed on",
@@ -387,8 +438,14 @@ function _noteNewdidTarget(vid) {
 		"expected",
 		marker.did,
 	);
+	// Keep the marker so the reloaded page runs the late-drift check too.
+	try {
+		sessionStorage.setItem("_twVlockPending", JSON.stringify(marker));
+	} catch {
+		/* silenced */
+	}
 	const url = new URL(window.location.href);
-	url.searchParams.set("newdid", String(marker.did));
+	url.searchParams.set("newdid", expected);
 	window.location.replace(url.toString());
 })();
 
@@ -579,6 +636,7 @@ async function fetchTrainingData() {
 // WAREHOUSE / GRANARY FETCHER (Storage Alarms)
 // ==========================================
 const STORAGE_THRESHOLD = 3600000; // 1h in ms
+const GRANARY_BURST_MS = 600000; // 10 min between starving-village switch bursts
 
 /**
  * Fetches dorf1 for a given village and returns the "granary empty in" delay
@@ -698,21 +756,33 @@ async function fetchWarehouseData() {
 				}
 			});
 
-			if (starvingRows.length > 0) {
+			// Reading a starving village's "empty in" timer needs a newdid=
+			// switch, so: at most once per GRANARY_BURST_MS across all tabs, the
+			// jitter is spent before switching, and the villages are fetched in
+			// parallel so the server is off the user's village for one round trip.
+			const granaryTsKey = `_twGranaryTs_${serverTag}`;
+			const lastGranary = parseInt(localStorage.getItem(granaryTsKey), 10) || 0;
+			if (starvingRows.length > 0 && Date.now() - lastGranary < GRANARY_BURST_MS) {
+				// Not re-measured this time — keep the existing alarms alive.
+				for (const { vName } of starvingRows)
+					activeNames.push(`🌾 Granary Empty | ${vName} ${serverTag}`);
+			} else if (starvingRows.length > 0) {
+				try {
+					localStorage.setItem(granaryTsKey, String(Date.now()));
+				} catch {
+					/* silenced */
+				}
+				await new Promise((r) => setTimeout(r, jitterMs(1500)));
 				await withVillageLock(async () => {
-					for (const { vName, vDid } of starvingRows) {
-						await new Promise((r) => setTimeout(r, jitterMs(1500)));
-						const delay = await fetchGranaryEmptyDelay(vDid);
-						if (delay > 0 && delay < STORAGE_THRESHOLD) {
-							const alarmName = `🌾 Granary Empty | ${vName} ${serverTag}`;
-							activeNames.push(alarmName);
-							newAlarms.push({
-								name: alarmName,
-								delay,
-								customType: "storage",
-							});
-						}
-					}
+					const delays = await Promise.all(
+						starvingRows.map(({ vDid }) => fetchGranaryEmptyDelay(vDid)),
+					);
+					starvingRows.forEach(({ vName }, i) => {
+						if (!(delays[i] > 0 && delays[i] < STORAGE_THRESHOLD)) return;
+						const alarmName = `🌾 Granary Empty | ${vName} ${serverTag}`;
+						activeNames.push(alarmName);
+						newAlarms.push({ name: alarmName, delay: delays[i], customType: "storage" });
+					});
 				});
 			}
 		} else {
