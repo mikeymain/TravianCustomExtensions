@@ -13,7 +13,12 @@
 // ==========================================
 let _villageLockHolders = 0;
 let _villageLockOrigDid = null;
-let _villageLockRestoreTimer = null;
+// Village the user deliberately switched to while a lock was open. It
+// overrides the restore target: restoring the pre-burst village would undo the
+// user's own switch, and their next click would land back in the old village.
+let _userSwitchDid = null;
+// In-tab fallback serializer when the Web Locks API is unavailable.
+let _villageLockChain = Promise.resolve();
 // True while the final restore fetch is in flight (after holders hit 0 but
 // before the server has acknowledged the restore). Refreshes during this
 // window must still fire the pagehide beacon — otherwise the server's active
@@ -31,28 +36,19 @@ let _lastKnownActiveDid = null;
 // document but may be a parsed DOM (e.g. a fetched dorf1 response) so the
 // restore can confirm the server actually switched back.
 function _readDidFromSidebar(root = document) {
-	let el = root.querySelector(
-		".villageList .listEntry.active a[href*='newdid='], " +
-			"#sidebarBoxVillagelist .listEntry.active a[href*='newdid=']",
+	// Travian removed `newdid=` from sidebar hrefs (now `<a href="#">`); the vid
+	// is on `data-did` of the active entry. That is authoritative, so check it
+	// before the legacy href layout. A page-wide `a.active[href*=newdid]` match
+	// is not used: unrelated active links can carry another village's id.
+	const activeEntry = root.querySelector(
+		".villageList .listEntry.active[data-did], #sidebarBoxVillageList .listEntry.active[data-did]",
 	);
-	if (!el) el = root.querySelector(".villageList .active a[href*='newdid=']");
-	if (!el) el = root.querySelector("a.active[href*='newdid=']");
-	if (el) {
-		const href = el.getAttribute("href") || el.href || "";
-		const m = href.match(/newdid=(\d+)/);
-		if (m) return m[1];
-	}
-	// Travian removed `newdid=` from sidebar hrefs; the vid is now on `data-did`
-	// of the active <li>. Without this fallback, _captureActiveVillageDid() returns
-	// null and withVillageLock() REFUSES to run, silently killing all rally fetches.
-	const activeLi = root.querySelector(
-		".villageList .listEntry.active, #sidebarBoxVillagelist .listEntry.active",
+	const entryDid = activeEntry?.getAttribute("data-did");
+	if (entryDid && /^\d+$/.test(entryDid)) return entryDid;
+	const el = root.querySelector(
+		".villageList .listEntry.active a[href*='newdid=']",
 	);
-	if (activeLi) {
-		const did = activeLi.getAttribute("data-did");
-		if (did && /^\d+$/.test(did)) return did;
-	}
-	return null;
+	return el?.getAttribute("href")?.match(/newdid=(\d+)/)?.[1] || null;
 }
 
 function _readDidFromUrl() {
@@ -144,6 +140,8 @@ async function _doRestoreActiveVillage(did) {
 	// to a few attempts. Each request targets the correct village, so retries can
 	// only push the server toward the right state — never away from it.
 	for (let attempt = 0; attempt < 3; attempt++) {
+		// A switch broadcast from another tab mid-restore retargets the retry.
+		did = _userSwitchDid || did;
 		try {
 			const res = await fetch(`/dorf1.php?newdid=${did}`, {
 				credentials: "include",
@@ -162,57 +160,126 @@ async function _doRestoreActiveVillage(did) {
 	}
 }
 
-/**
- * Wraps an async function in the village lock. First entrant captures the
- * active village DID; last releaser schedules a single restore (debounced
- * 250ms so rapid successive holders coalesce). Crash-safe via try/finally.
- * @param {() => Promise<any>} asyncFn
- */
-async function withVillageLock(asyncFn) {
-	if (_villageLockHolders === 0) {
-		_villageLockOrigDid = _captureActiveVillageDid();
-		// [DEBUG vlock] temporary
-		console.warn(
-			"[travAlarm:vlock] lock OPEN origDid=",
-			_villageLockOrigDid || "(null → REFUSE burst)",
-		);
-		// If we cannot determine the active village, REFUSE to run the fetch
-		// burst. Allowing it to proceed without a restore target is what causes
-		// the session to drift to whichever village was fetched last (typically
-		// sidebar #1). Skipping one cycle is always safer than a silent switch.
-		if (!_villageLockOrigDid) return undefined;
+// The server's active village right now, read from a dorf1 render without
+// `newdid=`. This page's sidebar can be stale: another Travian tab may have
+// switched village since this page loaded, and restoring the stale village
+// would move that tab's user back.
+async function _fetchServerActiveDid() {
+	try {
+		const res = await fetch("/dorf1.php", { credentials: "include" });
+		if (!res.ok) return null;
+		const html = await res.text();
+		return _readDidFromSidebar(new DOMParser().parseFromString(html, "text/html"));
+	} catch {
+		return null;
 	}
+}
+
+async function _runWithVillageLock(asyncFn) {
+	// A switch seen during an earlier burst is already reflected server-side.
+	_userSwitchDid = null;
+	const origDid = (await _fetchServerActiveDid()) || _captureActiveVillageDid();
+	// [DEBUG vlock] temporary
+	console.warn(
+		"[travAlarm:vlock] lock OPEN origDid=",
+		origDid || "(null → REFUSE burst)",
+	);
+	// If we cannot determine the active village, REFUSE to run the fetch
+	// burst. Allowing it to proceed without a restore target is what causes
+	// the session to drift to whichever village was fetched last (typically
+	// sidebar #1). Skipping one cycle is always safer than a silent switch.
+	if (!origDid) return undefined;
+	_villageLockOrigDid = origDid;
 	_villageLockHolders++;
-	// Cancel any pending restore — a new holder has entered before it fired
-	if (_villageLockRestoreTimer) {
-		clearTimeout(_villageLockRestoreTimer);
-		_villageLockRestoreTimer = null;
-	}
 	try {
 		return await asyncFn();
 	} finally {
 		_villageLockHolders--;
-		if (_villageLockHolders === 0) {
-			const did = _villageLockOrigDid;
-			_villageLockOrigDid = null;
-			// Restore IMMEDIATELY — the previous 250ms debounce created a window
-			// where a user refresh between fetch-completion and restore-firing
-			// would land them on the rally-point village (the last newdid= we sent).
-			// Coalesce optimization isn't worth the refresh-race risk.
-			//
-			// Track the restore separately so pagehide can still fire the beacon
-			// if the user hits F5 between holders→0 and the server ack'ing the
-			// restore. Without this, refreshing while a rally fetch is finishing
-			// lands the user on the attacked village.
-			_villageLockRestoreInFlight = true;
-			_villageLockRestoreDid = did;
-			try {
-				await _doRestoreActiveVillage(did);
-			} finally {
-				_villageLockRestoreInFlight = false;
-				_villageLockRestoreDid = null;
-			}
+		_villageLockOrigDid = null;
+		const did = _userSwitchDid || origDid;
+		// Restore IMMEDIATELY — a debounce leaves a window where a user refresh
+		// lands them on the rally-point village (the last newdid= we sent).
+		//
+		// Track the restore separately so pagehide can still fire the beacon
+		// if the user hits F5 between holders→0 and the server ack'ing the
+		// restore. Without this, refreshing while a rally fetch is finishing
+		// lands the user on the attacked village.
+		_villageLockRestoreInFlight = true;
+		_villageLockRestoreDid = did;
+		try {
+			await _doRestoreActiveVillage(did);
+		} finally {
+			_villageLockRestoreInFlight = false;
+			_villageLockRestoreDid = null;
 		}
+	}
+}
+
+/**
+ * Runs asyncFn between capturing the server's active village and restoring it.
+ * Bursts are exclusive across every Travian tab of this origin (Web Locks):
+ * overlapping bursts would each capture a village the other had just switched
+ * to and "restore" it. Callers must not nest withVillageLock calls.
+ * @param {() => Promise<any>} asyncFn
+ */
+function withVillageLock(asyncFn) {
+	const run = () => _runWithVillageLock(asyncFn);
+	if (navigator.locks?.request)
+		return navigator.locks.request("_twVillageLock", run);
+	const result = _villageLockChain.then(run, run);
+	_villageLockChain = result.catch(() => {});
+	return result;
+}
+
+// ==========================================
+// USER VILLAGE SWITCHES
+// A deliberate switch during a burst must win over the restore. Sidebar entries
+// are `<a href="#">` (the id is only on data-did), so the URL alone cannot
+// reveal a switch; watch clicks as well as navigations carrying `newdid=`.
+// ==========================================
+const _villageChannel =
+	typeof BroadcastChannel === "function"
+		? new BroadcastChannel("_twVillageSwitch")
+		: null;
+
+function _noteUserSwitch(did) {
+	if (!did || !/^\d+$/.test(String(did))) return;
+	_userSwitchDid = String(did);
+	_lastKnownActiveDid = String(did);
+	try {
+		_villageChannel?.postMessage({ did: String(did) });
+	} catch {
+		/* silenced */
+	}
+}
+
+if (typeof window !== "undefined") {
+	// A switch in another tab also overrides this tab's restore target.
+	if (_villageChannel)
+		_villageChannel.onmessage = (event) => {
+			const did = String(event.data?.did || "");
+			if (/^\d+$/.test(did)) _userSwitchDid = did;
+		};
+	document.addEventListener(
+		"click",
+		(event) => {
+			const link = event.target?.closest?.("a");
+			if (!link) return;
+			const entry = link.closest(".villageList .listEntry[data-did]");
+			_noteUserSwitch(
+				entry?.getAttribute("data-did") ||
+					(link.getAttribute("href") || "").match(/[?&]newdid=(\d+)/)?.[1],
+			);
+		},
+		true,
+	);
+	try {
+		window.navigation?.addEventListener("navigate", (event) => {
+			const did = event.destination?.url?.match(/[?&]newdid=(\d+)/)?.[1];
+			if (did) _noteUserSwitch(did);
+		});
+	} catch {
+		/* Navigation API unavailable; the click listener still applies. */
 	}
 }
 
@@ -222,22 +289,25 @@ async function withVillageLock(asyncFn) {
 // next page load reads it.
 if (typeof window !== "undefined") {
 	window.addEventListener("pagehide", () => {
-		// Prefer the in-flight restore target, then the active orig DID, then
-		// the sticky last-known DID — covers all three race windows:
+		// A village the user just switched to wins: this unload is that switch,
+		// and beaconing the pre-burst village would silently move them back.
+		// Otherwise prefer the in-flight restore target, then the active orig
+		// DID, then the sticky last-known DID — covers all three race windows:
 		//   1. fetch in flight (holders > 0)
 		//   2. final restore fetch in flight (holders == 0, but server hasn't
 		//      yet processed the restore — without this branch, refresh lands
 		//      on the last `newdid=` we sent, e.g. the attacked village)
 		//   3. neither, but we have a last-known good DID
 		const did =
-			_villageLockRestoreDid || _villageLockOrigDid || _lastKnownActiveDid;
-		const inFlight =
-			_villageLockHolders > 0 ||
-			_villageLockRestoreInFlight ||
-			_villageLockRestoreTimer !== null;
+			_userSwitchDid ||
+			_villageLockRestoreDid ||
+			_villageLockOrigDid ||
+			_lastKnownActiveDid;
+		const inFlight = _villageLockHolders > 0 || _villageLockRestoreInFlight;
 		if (inFlight && did) {
 			// [DEBUG vlock] temporary — beacon fired on refresh/unload.
 			console.warn("[travAlarm:vlock] pagehide BEACON newdid=", did, {
+				userSwitch: _userSwitchDid,
 				restoreDid: _villageLockRestoreDid,
 				origDid: _villageLockOrigDid,
 				lastKnown: _lastKnownActiveDid,

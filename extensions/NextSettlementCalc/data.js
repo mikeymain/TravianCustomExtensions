@@ -11,6 +11,7 @@ Object.assign(
 			normalizeSpeed,
 			normalizeTownHall,
 			nonNegative,
+			CP_REQUIREMENTS,
 		} = TSP;
 		const validNumber = (value) =>
 			typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -108,8 +109,18 @@ Object.assign(
 		function parsePage(html, origin, observedAt = Date.now()) {
 			const overview = extractJson(html, "culturalPointsOverview");
 			const rank = extractJson(html, "culturePointsRank")?.rank;
+			const speed = normalizeSpeed(
+				new URL(origin).hostname.match(/\.x(\d+)\./)?.[1],
+			);
+			// cpProducedForNextSlot only counts CP earned since the current slot's
+			// threshold. Targets are cumulative, so add that threshold back.
+			const slotBase =
+				CP_REQUIREMENTS[speed][Math.trunc(nonNegative(overview?.usedSlots)) - 1];
 			const totalCp =
-				overview?.cpProducedForNextSlot ?? rank?.soFar?.cpProduction;
+				rank?.soFar?.cpProduction ??
+				(validNumber(overview?.cpProducedForNextSlot) && validNumber(slotBase)
+					? slotBase + overview.cpProducedForNextSlot
+					: undefined);
 			const actualDailyCp =
 				overview?.cpProductionTotal ?? rank?.perDay?.cpProduction;
 			const progression = extractProgression(html);
@@ -117,9 +128,7 @@ Object.assign(
 			const scan = {
 				observedAt,
 				timerObservedAt: observedAt,
-				speed: normalizeSpeed(
-					new URL(origin).hostname.match(/\.x(\d+)\./)?.[1],
-				),
+				speed,
 				hasData: false,
 			};
 			if (validNumber(totalCp)) scan.totalCp = totalCp;

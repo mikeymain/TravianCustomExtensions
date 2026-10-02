@@ -25,10 +25,27 @@ test("live overview parses exact CP, production, village ID and cooldown", () =>
 	assert.equal(scan.villages[0].name, "A & B");
 	assert.equal(scan.villages[0].cooldownEndsAt, at + 17046000);
 });
+test("per-slot CP is converted to cumulative CP for target checks", () => {
+	const html = (slots) =>
+		`<script>{"culturalPointsOverview":{"usedSlots":${slots},"cpProducedForNextSlot":991,"cpProductionTotal":159}}</script>`;
+	assert.equal(data.parsePage(html(3), origin, at).totalCp, 8000 + 991);
+	assert.equal(
+		data.parsePage(html(3), "https://ts1.x3.europe.travian.com", at).totalCp,
+		2600 + 991,
+	);
+	assert.equal(data.parsePage(html(0), origin, at).totalCp, undefined);
+	const both = data.parsePage(
+		html(3) +
+			'<script>{"culturePointsRank":{"rank":{"soFar":{"cpProduction":9500}}}}</script>',
+		origin,
+		at,
+	);
+	assert.equal(both.totalCp, 9500);
+});
 test("missing measurements remain missing while real zero is preserved", () => {
 	assert.equal(data.parsePage("<html>Login</html>", origin, at).hasData, false);
 	const scan = data.parsePage(
-		'<script>{"culturalPointsOverview":{"cpProducedForNextSlot":0,"cpProductionTotal":0}}</script>',
+		'<script>{"culturalPointsOverview":{"usedSlots":1,"cpProducedForNextSlot":0,"cpProductionTotal":0}}</script>',
 		origin,
 		at,
 	);
