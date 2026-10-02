@@ -41,7 +41,6 @@ NPC.UIManager = {
                                 <option value="rebalanced">6 Tribe Rebalanced</option>
                             </select>
                         </div>
-						<label class="_r-raid-setting"><input type="checkbox" id="_r-raid-estimate" /> Include Rank Tracker raid income in readiness estimates</label>
                         <div id="_r-troop-body"></div>
                     </div>
                 </div>
@@ -60,23 +59,12 @@ NPC.UIManager = {
 
     // Populate tribe selector
     this._buildTribeSelector(detectedFaction);
-		this._buildRaidSetting();
 
     // Build troop list for active faction
     this._renderTroopBody();
 
     this._autoSelectTroopFromContext();
   },
-
-	_buildRaidSetting() {
-		const input = document.querySelector("#_r-raid-estimate");
-		if (!input) return;
-		input.checked = localStorage.getItem(NPC.STORAGE_KEYS.RAID_ESTIMATE_ENABLED) === "1";
-		input.addEventListener("change", () => {
-			localStorage.setItem(NPC.STORAGE_KEYS.RAID_ESTIMATE_ENABLED, input.checked ? "1" : "0");
-			this._updatePreview();
-		});
-	},
 
   _buildTribeSelector(detectedFaction) {
     const select = document.querySelector("#_r-tribe-select");
@@ -371,9 +359,6 @@ NPC.UIManager = {
             `;
     }
     html += `</div>`;
-		if (localStorage.getItem(NPC.STORAGE_KEYS.RAID_ESTIMATE_ENABLED) === "1") {
-			html += `<div class="_r-raid-estimate">${NPC.ResourceParser.formatRaidEstimate(cost)}</div>`;
-		}
     // Two equal-width actions: Send to Indicator (persist the deficit for
     // the floating pull indicator) and Pull (open Travian's native in-place
     // hero transfer dialog with the same deficit pre-filled). flex:1 1 0 on
