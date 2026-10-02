@@ -14,7 +14,6 @@
 				"utils.js",
 				"tribe-detector.js",
 				"resource-parser.js",
-				"troop-calculator.js",
 				"observers.js",
 				"hero-puller.js",
 				"ui.js",

@@ -42,14 +42,20 @@ const TRAVIAN_URL_PATTERNS = [
 ];
 
 // Broadcast a message to every open Travian tab so changes apply without a refresh.
+// Tabs without the content script yet pick up the stored preference on load.
 function broadcast(message) {
 	chrome.tabs.query({ url: TRAVIAN_URL_PATTERNS }).then((tabs) => {
-		for (const tab of tabs) {
-			chrome.tabs.sendMessage(tab.id, message).catch(() => {
-				// Tab may not have the content script loaded yet (e.g. just opened).
-				// The new tab will pick up the stored preference on its own init.
-			});
-		}
+		for (const tab of tabs) chrome.tabs.sendMessage(tab.id, message).catch(() => {});
+	});
+}
+
+// Live preview while dragging or typing: at most one broadcast per frame.
+let previewFrame = 0;
+function broadcastPreview() {
+	if (previewFrame) return;
+	previewFrame = requestAnimationFrame(() => {
+		previewFrame = 0;
+		broadcast({ buttonColor: currentHex() });
 	});
 }
 
@@ -184,14 +190,14 @@ function onSvMove(e) {
 	hsv.s = clamp((e.clientX - rect.left) / rect.width, 0, 1);
 	hsv.v = 1 - clamp((e.clientY - rect.top) / rect.height, 0, 1);
 	renderPicker();
-	broadcast({ buttonColor: currentHex() });
+	broadcastPreview();
 }
 
 function onHueMove(e) {
 	const rect = hueArea.getBoundingClientRect();
 	hsv.h = clamp((e.clientX - rect.left) / rect.width, 0, 1) * 360;
 	renderPicker();
-	broadcast({ buttonColor: currentHex() });
+	broadcastPreview();
 }
 
 makeDrag(svArea, onSvMove);
@@ -200,7 +206,7 @@ makeDrag(hueArea, onHueMove);
 // Editable hex field: live-preview while typing valid values, normalize/commit
 // on blur or Enter.
 hexInput.addEventListener("input", () => {
-	if (setFromHex(hexInput.value)) broadcast({ buttonColor: currentHex() });
+	if (setFromHex(hexInput.value)) broadcastPreview();
 });
 hexInput.addEventListener("change", () => {
 	setFromHex(hexInput.value); // ignore if invalid; reverts to last good value
@@ -285,22 +291,13 @@ resetColor.addEventListener("click", () => {
 // ── Initial load ──────────────────────────────────────────────────────────────
 
 chrome.storage.local
-	.get({ nightMode: true, purpleButtonColor: DEFAULT_STATE })
+	.get({ nightMode: true, purpleButtonColor: DEFAULT_STATE, [FAV_KEY]: null })
 	.then((res) => {
 		toggle.checked = res.nightMode;
 		setFromHex(
-			res.purpleButtonColor === DEFAULT_STATE
-				? DEFAULT_SWATCH
-				: res.purpleButtonColor,
+			res.purpleButtonColor === DEFAULT_STATE ? DEFAULT_SWATCH : res.purpleButtonColor,
 		);
+		favorites = res[FAV_KEY] ?? [...SEED_FAVS];
+		if (res[FAV_KEY] === null) saveFavorites();
+		renderFavorites();
 	});
-
-chrome.storage.local.get({ [FAV_KEY]: null }).then((res) => {
-	if (res[FAV_KEY] === null) {
-		favorites = [...SEED_FAVS];
-		saveFavorites();
-	} else {
-		favorites = res[FAV_KEY];
-	}
-	renderFavorites();
-});

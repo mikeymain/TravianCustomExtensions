@@ -14,7 +14,6 @@
 var NPC = NPC || {};
 
 NPC.CONFIG = {
-	DEBUG: false,
 	STEALTH: true,
 
 	// Human-like delays between input value changes (milliseconds)
@@ -208,45 +207,23 @@ NPC._TRIBE_ID_TO_KEY = {
 };
 
 /**
- * Scan all inline <script> blocks for the React hydration `viewData:` payload
- * and walk buildings[].validTribes to find the first non-empty list. Some
- * pages (e.g. /build.php?gid=16) ship an empty buildings array, so we can't
- * trust buildings[0] alone — we have to scan the whole array, and across
- * multiple <script> tags if needed. dorf1 always has a populated list.
+ * Scan inline <script> blocks for the React hydration `viewData:` payload and
+ * return the first non-empty buildings[].validTribes list. Some pages (e.g.
+ * /build.php?gid=16) ship an empty buildings array; dorf1 always has a
+ * populated one. The payload is large, so it is regex-searched from the
+ * "buildings" key instead of being JSON-parsed whole.
  *
  * @returns {number[]|null} validTribe ids, or null if nothing was found.
  */
 NPC._readValidTribeIds = function () {
 	for (const script of document.querySelectorAll("script:not([src])")) {
 		const text = script.textContent;
-		const marker = "viewData:";
-		const idx = text.indexOf(marker);
-		if (idx === -1) continue;
-		let cursor = idx + marker.length;
-		while (cursor < text.length && text[cursor] !== "{") cursor++;
-		let depth = 0,
-			jsonEnd = -1;
-		for (let i = cursor; i < text.length; i++) {
-			if (text[i] === "{") depth++;
-			else if (text[i] === "}") depth--;
-			if (depth === 0) {
-				jsonEnd = i + 1;
-				break;
-			}
-		}
-		if (jsonEnd === -1) continue;
-		try {
-			const vd = JSON.parse(text.substring(cursor, jsonEnd));
-			const buildings = vd?.bootstrapData?.buildings;
-			if (!Array.isArray(buildings)) continue;
-			for (const b of buildings) {
-				if (Array.isArray(b?.validTribes) && b.validTribes.length > 0) {
-					return b.validTribes;
-				}
-			}
-		} catch {
-			continue;
-		}
+		const vd = text.indexOf("viewData:");
+		if (vd === -1) continue;
+		const buildings = text.indexOf('"buildings"', vd);
+		if (buildings === -1) continue;
+		const m = /"validTribes"\s*:\s*\[\s*(\d[\d,\s]*)\]/.exec(text.slice(buildings));
+		if (m) return m[1].split(",").map(Number);
 	}
 	return null;
 };

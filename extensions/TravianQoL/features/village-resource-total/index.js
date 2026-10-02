@@ -23,7 +23,6 @@
 
 	let observer = null;
 	let debounceTimer = null;
-	let pagehideHandler = null;
 	let styleEl = null;
 
 	function injectStyle() {
@@ -52,7 +51,7 @@
 			// The production page has a "Sum" footer row that already shows the
 			// grand total — don't double-display on it. The resources page has
 			// no such row, so we don't skip there.
-			const isSumRow = row.innerText.trim().startsWith('Sum');
+			const isSumRow = row.textContent.trim().startsWith('Sum');
 			if (isProduction && isSumRow) return;
 
 			const cells = row.querySelectorAll('td');
@@ -66,7 +65,7 @@
 
 			// Columns 1-4 are Wood, Clay, Iron, Crop (column 0 is the village name).
 			for (let i = 1; i <= 4; i++) {
-				const text = cells[i].innerText.trim();
+				const text = cells[i].textContent.trim();
 
 				// Travian shows "..." while values are still loading. Bail and
 				// wait for the next observer fire.
@@ -102,8 +101,8 @@
 			// toLocaleString() respects the player's browser locale, so the
 			// thousands separator matches the rest of the page (1,234,567 / 1.234.567).
 			const totalString = rowSum.toLocaleString();
-			if (display.innerText !== totalString) {
-				display.innerText = totalString;
+			if (display.textContent !== totalString) {
+				display.textContent = totalString;
 			}
 		});
 	}
@@ -139,12 +138,6 @@
 			} else {
 				window.addEventListener('DOMContentLoaded', start, { once: true });
 			}
-
-			pagehideHandler = () => {
-				if (observer) observer.disconnect();
-				clearTimeout(debounceTimer);
-			};
-			window.addEventListener('pagehide', pagehideHandler);
 		},
 		destroy() {
 			if (observer) {
@@ -153,10 +146,6 @@
 			}
 			clearTimeout(debounceTimer);
 			debounceTimer = null;
-			if (pagehideHandler) {
-				window.removeEventListener('pagehide', pagehideHandler);
-				pagehideHandler = null;
-			}
 			if (styleEl && styleEl.parentNode) {
 				styleEl.parentNode.removeChild(styleEl);
 			}

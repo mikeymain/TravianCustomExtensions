@@ -1,0 +1,71 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { JSDOM } = require('jsdom');
+
+const dir = path.join(__dirname, '..', 'extensions', 'travAlarm');
+const scripts = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).content_scripts[0].js;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+function harness(alarms) {
+  const dom = new JSDOM('<html><body><div id="content"></div></body></html>', { url: 'https://ts1.x1.europe.travian.com/dorf2.php', runScripts: 'outside-only', pretendToBeVisual: true });
+  const w = dom.window, changeListeners = [];
+  let requests = 0;
+  Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; }, set(v) { this.textContent = v; } });
+  w.fetch = async () => ({ ok: false, status: 500, text: async () => '' });
+  w.chrome = {
+    runtime: {
+      sendMessage: async (m) => {
+        if (m.type === 'GET_ACTIVE_ALARMS') { requests++; return { alarms: alarms.map(a => ({ ...a })), soundCategories: {}, volume: 50 }; }
+        return { ok: true };
+      },
+      onMessage: { addListener() {} },
+      getURL: p => p,
+    },
+    storage: {
+      local: { get: async d => (typeof d === 'object' && !Array.isArray(d) ? { ...d } : {}), set: async () => {} },
+      onChanged: { addListener: fn => changeListeners.push(fn) },
+    },
+  };
+  const ctx = dom.getInternalVMContext();
+  for (const f of scripts) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
+  return {
+    w, doc: w.document, requests: () => requests,
+    change: keys => changeListeners.forEach(fn => fn(Object.fromEntries(keys.map(k => [k, { newValue: 1 }])), 'local')),
+    close: () => w.close(),
+  };
+}
+
+test('widget renders alarms, counts down each second and resyncs only on storage changes', async () => {
+  const now = Date.now();
+  const alarms = [
+    { id: 'a', name: '🏗️ Main Building | Home [s1]', scheduledTime: now + 65_000, createdAt: now - 1000 },
+    { id: 'b', name: '⭐ Custom | Home [s1]', scheduledTime: now - 1000, createdAt: now - 60_000 },
+  ];
+  const h = harness(alarms);
+  try {
+    await wait(100);
+    const cards = h.doc.querySelectorAll('.tw-alarm');
+    assert.equal(cards.length, 2);
+    const timeA = h.doc.querySelector('.tw-alarm[data-uid="a"] .t');
+    const doneB = h.doc.querySelector('.tw-alarm[data-uid="b"] .t');
+    await wait(1100);
+    assert.match(timeA.textContent, /^1:0\d$|^0?1:0\d$/);
+    assert.equal(doneB.textContent, 'DONE');
+    assert.ok(h.doc.querySelector('.tw-alarm[data-uid="b"]').classList.contains('is-done'));
+    assert.match(h.doc.querySelector('.tw-alarm[data-uid="a"] .tw-alarm-finish').textContent, /^\d\d:\d\d:\d\d$/);
+
+    const before = h.requests();
+    await wait(1000);
+    assert.equal(h.requests(), before, 'no polling between changes');
+    h.change(['_w4a']);
+    h.change(['_w4a']);
+    await wait(120);
+    assert.equal(h.requests(), before + 1, 'one coalesced sync per change burst');
+    h.change(['_tw_sections']);
+    await wait(120);
+    assert.equal(h.requests(), before + 1, 'unrelated keys do not sync');
+  } finally { h.close(); }
+});

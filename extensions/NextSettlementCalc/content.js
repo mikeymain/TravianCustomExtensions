@@ -9,13 +9,29 @@
 	let alarmAudio = null,
 		alarmRequested = false;
 
+	// CP data only lives in the #culture_points table and in inline scripts that
+	// embed culturalPointsOverview / culturePointsRank. Hand parsePage just those
+	// instead of serializing the whole document on every page load.
+	function cpSource() {
+		const parts = [];
+		const table = document.getElementById("culture_points");
+		if (table) parts.push(table.outerHTML);
+		for (const script of document.scripts) {
+			if (script.src) continue;
+			const code = script.textContent;
+			if (
+				code.includes("culturalPointsOverview") ||
+				code.includes("culturePointsRank")
+			)
+				parts.push(`<script>${code}</script>`);
+		}
+		return parts.join("");
+	}
+
 	async function scanPage() {
-		const scan = parsePage(
-			document.documentElement.outerHTML,
-			origin,
-			Date.now(),
-		);
-		if (!scan.hasData) return { success: false, origin, freshCp: false };
+		const html = cpSource();
+		const scan = html && parsePage(html, origin, Date.now());
+		if (!scan?.hasData) return { success: false, origin, freshCp: false };
 		const signature = JSON.stringify([
 			scan.totalCp,
 			scan.actualDailyCp,

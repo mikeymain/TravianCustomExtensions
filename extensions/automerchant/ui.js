@@ -8,14 +8,15 @@
 NPC.UIManager = {
   containerEl: null,
   _activeFaction: null,
-  _dismissed: false,
+  _troop: null,
 
   createUI() {
     if (document.querySelector("#_rh-ui")) return;
-    if (this._dismissed) return;
 
     const npcTable = document.querySelector("#npc");
     if (!npcTable) return;
+
+    NPC.applyServerType(NPC.detectServerType());
 
     // Auto-detect tribe
     const detectedFaction = NPC.TribeDetector.detect();
@@ -87,7 +88,7 @@ NPC.UIManager = {
       serverSelect.value = NPC.serverType;
       serverSelect.addEventListener("change", (e) => {
         NPC.applyServerType(e.target.value);
-        NPC.TroopCalculator.selectedTroop = null;
+        this._troop = null;
         this._populateTribeOptions(detectedFaction);
         this._renderTroopBody();
       });
@@ -97,7 +98,7 @@ NPC.UIManager = {
 
     select.addEventListener("change", (e) => {
       this._activeFaction = e.target.value || null;
-      NPC.TroopCalculator.selectedTroop = null;
+      this._troop = null;
       this._renderTroopBody();
     });
   },
@@ -255,27 +256,9 @@ NPC.UIManager = {
   },
 
   _selectTroop(troopIdx) {
-    // Update active state on unit list
-    const body = document.querySelector("#_r-troop-body");
-    if (!body) return;
-    body
-      .querySelectorAll("._r-unit-item")
-      .forEach((el) =>
-        el.classList.toggle("active", el.dataset.idx === String(troopIdx)),
-      );
-
-    if (troopIdx === "" || troopIdx === null) {
-      NPC.TroopCalculator.selectedTroop = null;
-      document.querySelector("#_r-troop-cost").style.display = "none";
-      document.querySelector("#_r-can-build").style.display = "none";
-      document.querySelector("#_r-build-wrap").style.display = "none";
-      document.querySelector("#_r-resource-preview").style.display = "none";
-      return;
-    }
-
-    const troop =
-      NPC.TROOP_DATA[this._activeFaction].troops[parseInt(troopIdx)];
-    NPC.TroopCalculator.selectedTroop = troop;
+    if (!document.querySelector("#_r-troop-body")) return;
+    const troop = NPC.TROOP_DATA[this._activeFaction].troops[troopIdx];
+    this._troop = troop;
 
     const costEl = document.querySelector("#_r-troop-cost");
     costEl.style.display = "";
@@ -306,7 +289,7 @@ NPC.UIManager = {
   },
 
   _refreshTroopInfo() {
-    const troop = NPC.TroopCalculator.selectedTroop;
+    const troop = this._troop;
     if (!troop) return;
 
     const canBuildEl = document.querySelector("#_r-can-build");
@@ -333,7 +316,7 @@ NPC.UIManager = {
   },
 
   _setMaxTroops() {
-    const troop = NPC.TroopCalculator.selectedTroop;
+    const troop = this._troop;
     if (!troop) return;
 
     const npcData = NPC.ResourceParser.parseNPCDialog();
@@ -347,7 +330,7 @@ NPC.UIManager = {
   },
 
   _updatePreview() {
-    const troop = NPC.TroopCalculator.selectedTroop;
+    const troop = this._troop;
     if (!troop) return;
 
     const count =
@@ -361,7 +344,7 @@ NPC.UIManager = {
 
     const npcData = NPC.ResourceParser.parseNPCDialog();
     const totalPool = npcData.total;
-    const cost = NPC.TroopCalculator.resourcesForTroops(troop, count);
+    const cost = troop.cost.map((c) => c * count);
     const totalCost = cost.reduce((a, b) => a + b, 0);
     const canAfford = totalCost <= totalPool;
 
@@ -424,20 +407,14 @@ NPC.UIManager = {
     // NPC-divided alternative (totalDeficit / 4) is the wrong number here
     // because it assumes a follow-up gold NPC trade; we want enough per
     // resource to recruit immediately.
-    const readVillageStock = () => {
-      return [0, 1, 2, 3].map((i) => {
-        const el = document.querySelector("#l" + (i + 1));
-        return NPC.Utils.parseNumber(el?.textContent);
-      });
-    };
     const computeDeficitAmounts = () => {
-      const troop = NPC.TroopCalculator.selectedTroop;
+      const troop = this._troop;
       if (!troop) return null;
       const buildCount =
         parseInt(document.querySelector("#_r-build-count").value) || 0;
       if (buildCount <= 0) return null;
-      const cost = NPC.TroopCalculator.resourcesForTroops(troop, buildCount);
-      const stock = readVillageStock();
+      const cost = troop.cost.map((c) => c * buildCount);
+      const stock = NPC.ResourceParser.getVillageStock();
       return cost.map((c, i) => Math.max(0, c - (stock[i] || 0)));
     };
 
@@ -471,103 +448,17 @@ NPC.UIManager = {
     const pullBtn = previewEl.querySelector("#_r-pull-hero");
     if (pullBtn) {
       pullBtn.addEventListener("click", () => {
-        const troop = NPC.TroopCalculator.selectedTroop;
+        const troop = this._troop;
         if (!troop) return;
         const buildCount =
           parseInt(document.querySelector("#_r-build-count").value) || 0;
         if (buildCount <= 0) return;
-        const cost = NPC.TroopCalculator.resourcesForTroops(troop, buildCount);
+        const cost = troop.cost.map((c) => c * buildCount);
         const deficit = computeDeficitAmounts();
         if (!deficit) return;
         NPC.HeroPuller.requestPull(deficit, "exact", null, {
           targetThreshold: cost,
         });
-      });
-    }
-  },
-
-  hide() {
-    this._dismissed = true;
-    if (this.containerEl) {
-      this.containerEl.style.display = "none";
-    }
-  },
-
-  show() {
-    this._dismissed = false;
-    if (this.containerEl) {
-      this.containerEl.style.display = "";
-    }
-  },
-
-  // ---- Needs tab logic (read-only display) ----
-
-  refresh() {
-    const summary = document.querySelector("#_rh-summary");
-    if (!summary) return;
-
-    const npcData = NPC.ResourceParser.parseNPCDialog();
-    const neededResources = [];
-    for (let i = 0; i < 4; i++) {
-      if (npcData.needed[i] > 0) {
-        neededResources.push({
-          name: NPC.RESOURCE_NAMES[i],
-          icon: NPC.RESOURCE_ICONS[i],
-          diff: npcData.diffs[i],
-        });
-      }
-    }
-
-    if (neededResources.length === 0) {
-      summary.innerHTML = `<div class="_r-no-action">\u2713 No additional resources needed</div>`;
-      return;
-    }
-
-    const village = NPC.PullDialogObserver.loadNeededVillage();
-    const villageLabel = village?.name
-      ? `<div style="margin-bottom:4px;color:#666;font-size:11px;">for ${village.name}</div>`
-      : "";
-
-    let html = `<div style="margin-bottom:6px;color:#228B22;font-weight:700;">Resources needed:</div>${villageLabel}`;
-    neededResources.forEach((res) => {
-      html += `<div class="_r-resource partial">
-                <span class="_r-resource-icon">${res.icon}</span>
-                <span class="_r-resource-name">${res.name}</span>
-                <span class="_r-resource-amounts"><b>${res.diff}</b></span>
-            </div>`;
-    });
-
-    // Full-automation buttons: hop to hero inventory, open transfer popup,
-    // fill the needed values, click Transfer, return to this NPC dialog page.
-    // ÷4 divides the NPC dialog's actual deficit (`remain` when negative) —
-    // current surpluses offset per-resource needs, so the deficit is smaller
-    // than sum(needed) and is the right total volume to pull for NPC trade.
-    const deficit = Math.abs(npcData.remain || 0);
-    const perForNpc = Math.floor(deficit / 4);
-    html += `<div class="_rh-autopull" style="margin-top:8px;display:flex;flex-direction:column;gap:5px;">`;
-    html += `<button type="button" id="_rh-autopull-exact" class="_r-btn _r-btn-primary _r-btn-full" style="font-size:11px;padding:6px 10px;">⤓ Auto-pull exact &amp; return</button>`;
-    html += `<button type="button" id="_rh-autopull-div" class="_r-btn _r-btn-primary _r-btn-full" style="font-size:11px;padding:6px 10px;" title="Pull ${NPC.Utils.formatNumber(perForNpc)} of each (for NPC trade)">⤓ Auto-pull ÷4 (${NPC.Utils.formatNumber(perForNpc)} ×4) &amp; return</button>`;
-    html += `</div>`;
-
-    summary.innerHTML = html;
-
-    const exactBtn = summary.querySelector("#_rh-autopull-exact");
-    if (exactBtn) {
-      exactBtn.addEventListener("click", () => {
-        const amounts = [
-          npcData.needed[0] || 0,
-          npcData.needed[1] || 0,
-          npcData.needed[2] || 0,
-          npcData.needed[3] || 0,
-        ];
-        NPC.HeroPuller.requestPull(amounts, "exact");
-      });
-    }
-    const divBtn = summary.querySelector("#_rh-autopull-div");
-    if (divBtn) {
-      divBtn.addEventListener("click", () => {
-        if (perForNpc <= 0) return;
-        NPC.HeroPuller.requestPull([perForNpc, perForNpc, perForNpc, perForNpc], "divided");
       });
     }
   },

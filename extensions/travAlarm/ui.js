@@ -268,18 +268,12 @@ api.storage.onChanged.addListener((changes) => {
 // SYNC STATE & UI REFRESH
 // ==========================================
 
-async function syncState(force = false) {
-  if (!force && document.querySelector(".inline-editor")) return;
-
+async function syncState() {
   const res = await api.runtime.sendMessage({ type: "GET_ACTIVE_ALARMS" });
   if (!res) return;
 
-  let alarms = res.alarms || [];
   const now = Date.now();
-  currentAlarms = alarms;
-  localTracked = new Set(
-    currentAlarms.map((a) => a.name.replace(/\s#\d+$/, "")),
-  );
+  currentAlarms = res.alarms || [];
 
   // Populate firstSeenTimes from persistent createdAt (survives refresh)
   currentAlarms.forEach((a) => {
@@ -301,7 +295,12 @@ async function syncState(force = false) {
     volVal.textContent = res.volume + "%";
   }
 
-  // Sort: pinned first, then done, then time
+  renderAlarms();
+}
+
+/** Sorts currentAlarms (pinned first, then done, then time) and redraws. */
+function renderAlarms() {
+  const now = Date.now();
   currentAlarms.sort((a, b) => {
     if (!!a.isPinned !== !!b.isPinned) return a.isPinned ? -1 : 1;
     const aDone = a.scheduledTime - now <= 0;
@@ -854,8 +853,11 @@ function createAlarmNode(a, uniqueId) {
 
 function updateAlarmCard(card, a, uid) {
   const nameNode = card.querySelector(".n");
-  if (nameNode)
+  const nameKey = `${a.recurring > 0}|${a.name}`;
+  if (nameNode && card.dataset.nameKey !== nameKey) {
+    card.dataset.nameKey = nameKey;
     nameNode.innerHTML = getNameOnlyDisplay(a.name, a.recurring > 0);
+  }
 
   const structured = getStructuredName(a.name, a.recurring > 0);
   const villageNode = card.querySelector(".tw-alarm-village");
@@ -889,7 +891,7 @@ function setupAlarmListeners(node, a, uniqueId) {
       node.classList.toggle("is-pinned");
       api.runtime
         .sendMessage({ type: "TOGGLE_PIN", id: a.id })
-        .then(() => syncState(true));
+        .then(() => syncState());
     };
   }
 
@@ -954,7 +956,7 @@ function setupAlarmListeners(node, a, uniqueId) {
             newName: finalName,
             newDelay: newDelay,
           })
-          .then(() => syncState(true));
+          .then(() => syncState());
       }
     };
   }
@@ -972,7 +974,6 @@ function setupAlarmListeners(node, a, uniqueId) {
 
   // Trigger click (silence / delete done alarms)
   const handleTriggerClick = () => {
-    if (node.querySelector(".inline-editor")) return;
     const now = Date.now();
     const isDone = a.scheduledTime - now <= 0;
     const isRecurring = a.recurring && a.recurring > 0;
@@ -992,7 +993,7 @@ function setupAlarmListeners(node, a, uniqueId) {
           id: a.id,
           newDelay,
         })
-        .then(() => syncState(true));
+        .then(() => syncState());
       return;
     }
     if (isDone || isRecurring) {
@@ -1061,128 +1062,89 @@ async function deleteAlarms(alarms) {
 }
 
 // ==========================================
-// TICK (TIMER UPDATE LOOP)
+// TICK (TIMER UPDATE) — once per second, driven from content.js
 // ==========================================
-let _tickFrame = 0;
+let _doneCount = -1;
+const _finishFormat = new Intl.DateTimeFormat([], {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
 
 function tick() {
   const now = Date.now();
-  _tickFrame++;
 
-  // Update section header done state every ~60 frames (~1s)
-  if (_tickFrame % 60 === 0) {
-    const groups = {};
-    currentAlarms.forEach((a) => {
-      const type = classifyAlarm(a);
-      if (!groups[type]) groups[type] = [];
-      groups[type].push(a);
-    });
-    for (const [type, alarms] of Object.entries(groups)) {
-      const section = document.querySelector(
-        `.tw-section[data-type="${type}"]`,
-      );
-      if (!section) continue;
-      const header = section.querySelector(".tw-section-header");
-      if (!header) continue;
-      const allDone = alarms.every((a) => a.scheduledTime - now <= 0);
-      header.classList.toggle("is-all-done", allDone);
-      const doneCount = alarms.filter((a) => a.scheduledTime - now <= 0).length;
-      const hasDone = doneCount > 0;
+  // An alarm finishing changes the sort order and section/ring state.
+  const doneCount = currentAlarms.reduce((n, a) => n + (a.scheduledTime <= now), 0);
+  if (doneCount !== _doneCount) {
+    _doneCount = doneCount;
+    renderAlarms();
+  }
 
-      const doneBadge = header.querySelector(".tw-section-done-badge");
-      if (doneBadge) {
-        if (hasDone) {
-          doneBadge.textContent = "DONE";
-          doneBadge.style.display = "";
-        } else {
-          doneBadge.textContent = "";
-          doneBadge.style.display = "none";
-        }
-      }
+  // Section headers: done state + live countdown of the collapsed header
+  const groups = {};
+  currentAlarms.forEach((a) => {
+    const type = classifyAlarm(a);
+    (groups[type] ||= []).push(a);
+  });
+  for (const [type, alarms] of Object.entries(groups)) {
+    const header = listContainer.querySelector(
+      `.tw-section[data-type="${type}"] .tw-section-header`,
+    );
+    if (!header) continue;
+    const done = alarms.filter((a) => a.scheduledTime <= now).length;
+    header.classList.toggle("is-all-done", done === alarms.length);
+    header.classList.toggle("has-done", done > 0);
 
-      // Live-tick the collapsed header countdown
-      const soonestSpan = header.querySelector(".tw-section-soonest");
-      if (soonestSpan) {
-        if (hasDone) {
-          // Done badge is showing — clear the timer so they don't both appear
-          soonestSpan.textContent = "";
-        } else {
-          const next = alarms.reduce((a, b) =>
-            a.scheduledTime < b.scheduledTime ? a : b,
-          );
-          const s = Math.max(0, ((next.scheduledTime - now) / 1000) | 0);
-          soonestSpan.textContent = formatHMS(s);
-        }
-      }
+    const doneBadge = header.querySelector(".tw-section-done-badge");
+    if (doneBadge) {
+      doneBadge.textContent = done ? "DONE" : "";
+      doneBadge.style.display = done ? "" : "none";
+    }
+
+    // Done badge is showing — clear the timer so they don't both appear
+    const soonestSpan = header.querySelector(".tw-section-soonest");
+    if (soonestSpan) {
+      const next = Math.min(...alarms.map((a) => a.scheduledTime));
+      soonestSpan.textContent = done ? "" : formatHMS(Math.max(0, ((next - now) / 1000) | 0));
     }
   }
+  updateRingStrip(groups);
 
   currentAlarms.forEach((a) => {
     const uniqueId = a.id || a.name;
     const ref = uiRefs.get(uniqueId);
     if (!ref || !ref.timeNode) return;
-    if (ref.cardNode && ref.cardNode.querySelector(".inline-editor")) return;
 
-    // Finish time in tooltip
-    const fDate = new Date(a.scheduledTime);
-    const fTime = fDate.toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-    });
-    const titleText = `Finish: ${fTime}`;
-    if (ref.timeNode.dataset.finishTime !== titleText)
-      ref.timeNode.dataset.finishTime = titleText;
-
-    // Always-visible finish time
-    if (ref.finishNode) ref.finishNode.textContent = fTime;
+    // Finish time (tooltip + always-visible) only changes with the schedule
+    if (ref.finishFor !== a.scheduledTime) {
+      ref.finishFor = a.scheduledTime;
+      const fTime = _finishFormat.format(a.scheduledTime);
+      ref.timeNode.dataset.finishTime = `Finish: ${fTime}`;
+      if (ref.finishNode) ref.finishNode.textContent = fTime;
+    }
 
     const s = Math.max(0, ((a.scheduledTime - now) / 1000) | 0);
-    let newText = "";
     const isSilenced = silencedAlarms.has(uniqueId) || a.silenced;
-
-    if (s === 0) {
-      newText = "DONE";
-      if (ref.lastText !== newText) ref.timeNode.innerText = newText;
-      if (ref.cardNode) {
-        ref.cardNode.classList.add("is-done");
-        ref.cardNode.classList.toggle("is-silenced", isSilenced);
-      }
-      if (!isSilenced) {
-        ref.timeNode.classList.add("flashing-alarm");
-        if (ref.nameNode) ref.nameNode.classList.add("flashing-alarm");
-      } else {
-        ref.timeNode.classList.remove("flashing-alarm");
-        if (ref.nameNode) ref.nameNode.classList.remove("flashing-alarm");
-      }
-    } else {
-      newText = formatHMS(s);
-      if (ref.lastText !== newText) ref.timeNode.innerText = newText;
-      if (ref.cardNode) {
-        ref.cardNode.classList.remove("is-done", "is-silenced");
-      }
-      ref.timeNode.classList.remove("flashing-alarm");
-      if (ref.nameNode) ref.nameNode.classList.remove("flashing-alarm");
-
-      if (isSilenced) ref.timeNode.style.color = "#666";
-      else ref.timeNode.style.color = "";
-    }
+    const newText = s === 0 ? "DONE" : formatHMS(s);
+    if (ref.lastText !== newText) ref.timeNode.textContent = newText;
     ref.lastText = newText;
 
-    // Update progress bar (every ~1s worth of frames)
-    if (
-      ref.progressNode &&
-      (_tickFrame % 60 === 0 || ref.lastText !== newText)
-    ) {
+    const flashing = s === 0 && !isSilenced;
+    ref.timeNode.classList.toggle("flashing-alarm", flashing);
+    ref.nameNode?.classList.toggle("flashing-alarm", flashing);
+    if (ref.cardNode) {
+      ref.cardNode.classList.toggle("is-done", s === 0);
+      ref.cardNode.classList.toggle("is-silenced", s === 0 && isSilenced);
+    }
+    ref.timeNode.style.color = s !== 0 && isSilenced ? "#666" : "";
+
+    if (ref.progressNode) {
       const firstSeen = firstSeenTimes.get(uniqueId) || now;
       const totalDuration = Math.max(1, a.scheduledTime - firstSeen);
-      const elapsed = now - firstSeen;
-      let progress = Math.min(1, Math.max(0, elapsed / totalDuration));
-      const barDone = a.scheduledTime <= now;
-      if (!barDone && progress > 0.85) {
-        progress = 0.85 + (progress - 0.85) * (2 / 3);
-      }
+      let progress = Math.min(1, Math.max(0, (now - firstSeen) / totalDuration));
+      if (s !== 0 && progress > 0.85) progress = 0.85 + (progress - 0.85) * (2 / 3);
       ref.progressNode.style.setProperty("--progress", progress.toFixed(4));
     }
   });

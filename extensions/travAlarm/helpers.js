@@ -201,26 +201,6 @@ function _splitAlarmLabel(cleanName) {
   return { primary: cleanName, secondary: "", suffix: "" };
 }
 
-function getStyledDisplayName(rawName, isRecurring) {
-  const svgIcon = getAlarmSvgIcon(rawName);
-  const cleanName = cleanAlarmName(rawName).replace(serverTag, "").trim();
-  const { primary, secondary, suffix } = _splitAlarmLabel(cleanName);
-
-  let displayName;
-  if (secondary) {
-    const sep = cleanName.includes("|") ? "margin-left: 5px;" : "";
-    displayName = `${primary}<span style="color: #9ca3af !important; font-weight: normal; ${sep}">${secondary}${suffix}</span>`;
-  } else {
-    displayName = primary;
-  }
-
-  if (svgIcon) displayName = svgIcon + displayName;
-  if (isRecurring)
-    displayName += ` <span class="recurring-indicator" title="Recurring Alarm">↺</span>`;
-
-  return displayName;
-}
-
 /**
  * Decomposes a raw alarm name into structured parts for the card UI.
  * @param {string} rawName - The raw alarm name string

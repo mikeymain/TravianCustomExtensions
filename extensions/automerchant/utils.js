@@ -3,30 +3,11 @@
  */
 /* global NPC */
 
-NPC.log = {
-	get _silent() {
-		return NPC.CONFIG.STEALTH;
-	},
-	debug(...args) {
-		if (!this._silent && NPC.CONFIG.DEBUG)
-			console.log("%c[NPC Helper]", "color: #888", ...args);
-	},
-	info(...args) {
-		if (!this._silent)
-			console.info("%c[NPC Helper]", "color: #2196F3", ...args);
-	},
-	success(...args) {
-		if (!this._silent) console.log("%c[NPC Helper]", "color: #4CAF50", ...args);
-	},
-	warn(...args) {
-		if (!this._silent)
-			console.warn("%c[NPC Helper]", "color: #FF9800", ...args);
-	},
-	error(...args) {
-		if (!this._silent)
-			console.error("%c[NPC Helper]", "color: #F44336", ...args);
-	},
+// Console logging, silenced while NPC.CONFIG.STEALTH is on.
+const _npcLog = (method, color) => (...args) => {
+	if (!NPC.CONFIG.STEALTH) console[method]("%c[NPC Helper]", `color: ${color}`, ...args);
 };
+NPC.log = { success: _npcLog("log", "#4CAF50"), warn: _npcLog("warn", "#FF9800") };
 
 /** Returns a random integer in [min, max] inclusive. */
 NPC._rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
@@ -48,10 +29,9 @@ NPC.Utils = {
 	 * @returns {number} Delay in milliseconds
 	 */
 	getRandomDelay(profile = "market") {
-		const key = profile.toUpperCase();
 		const range =
-			NPC.CONFIG.INPUT_DELAYS[key] || NPC.CONFIG.INPUT_DELAYS.MARKET;
-		return Math.floor(Math.random() * (range.MAX - range.MIN + 1)) + range.MIN;
+			NPC.CONFIG.INPUT_DELAYS[profile.toUpperCase()] || NPC.CONFIG.INPUT_DELAYS.MARKET;
+		return NPC._rand(range.MIN, range.MAX);
 	},
 
 	/**

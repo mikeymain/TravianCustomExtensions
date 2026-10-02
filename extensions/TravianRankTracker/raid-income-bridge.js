@@ -24,25 +24,26 @@ var RankTrackerRaidIncome = {
 	},
 };
 
+// Runs on every page load, so it reads only the small cached summary. The
+// full history (up to 2000 snapshots) is read just once after each history
+// write, which clears the summary (see storeHistory in utils.js).
 (async function publishRaidIncome() {
-	const storageKey = `history_${location.origin}`;
+	const summaryKey = `raidIncome_${location.origin}`;
 	const pageKey = "_rt_ri";
 
-	const publish = async () => {
-		const result = await chrome.storage.local.get(storageKey);
-		const perHour = RankTrackerRaidIncome.hourlyAverage(result[storageKey]);
-		if (perHour == null) {
-			localStorage.removeItem(pageKey);
-			return;
-		}
-		localStorage.setItem(
-			pageKey,
-			JSON.stringify({ perHour, updatedAt: Date.now() }),
-		);
-	};
-
-	await publish();
-	chrome.storage.onChanged.addListener((changes, area) => {
-		if (area === "local" && changes[storageKey]) publish();
-	});
+	let summary = (await chrome.storage.local.get(summaryKey))[summaryKey];
+	if (!summary) {
+		const historyKey = `history_${location.origin}`;
+		const history = (await chrome.storage.local.get(historyKey))[historyKey];
+		summary = { perHour: RankTrackerRaidIncome.hourlyAverage(history) };
+		await chrome.storage.local.set({ [summaryKey]: summary });
+	}
+	if (summary.perHour == null) {
+		localStorage.removeItem(pageKey);
+		return;
+	}
+	localStorage.setItem(
+		pageKey,
+		JSON.stringify({ perHour: summary.perHour, updatedAt: Date.now() }),
+	);
 })();

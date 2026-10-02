@@ -171,11 +171,13 @@
 
 	// Initial pass + observe future DOM mutations. Travian re-renders the
 	// NPC dialog asynchronously after first paint, so we can't rely on a
-	// single setup() call. Debounced to coalesce burst mutations.
+	// single setup() call. Debounced to coalesce burst mutations, and skipped
+	// outright (one cached live-list check) while no NPC dialog is open.
 	setup();
+	const desired = document.getElementsByName('desired0');
 	let pending = 0;
 	new MutationObserver(() => {
-		if (pending) return;
+		if (pending || !desired.length) return;
 		pending = setTimeout(() => { pending = 0; setup(); }, 50);
 	}).observe(document.documentElement, { childList: true, subtree: true });
 })();

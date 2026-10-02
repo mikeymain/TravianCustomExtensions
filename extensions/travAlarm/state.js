@@ -10,9 +10,7 @@ const api = typeof browser !== "undefined" ? browser : chrome;
 // ==========================================
 // CONFIGURATION & STATE
 // ==========================================
-let lastNamesKey = "";
 let silencedAlarms = new Set();
-let localTracked = new Set();
 let currentAlarms = [];
 
 const uiRefs = new Map();
@@ -20,7 +18,6 @@ const firstSeenTimes = new Map(); // uid → Date.now() when first encountered (
 const collapsedSections = new Set(); // section type keys that are manually collapsed
 const expandedSections = new Set(); // section type keys that are manually expanded
 
-let isScanning = false;
 let lastRallyFetchTime = 0;
 let isFetchingRally = false;
 let tooltipEl = null;
@@ -81,5 +78,4 @@ const DEFAULT_SHORTCUTS = [
 
 const cleanText = (str) => str.replace(/\s+/g, " ").trim();
 const cleanCoords = (str) => str.replace(/[^\d|−-]/g, "").replace("−", "-");
-const cleanNumber = (str) =>
-  parseInt(str.replace("−", "-").replace(/[^\d-]/g, ""), 10);
+

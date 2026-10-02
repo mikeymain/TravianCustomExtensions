@@ -2316,88 +2316,68 @@ div.cropBalanceContainer .balanceTroops {
 };
 
 // ════════════════════════════════════════════════════════════════
-// STATE MANAGEMENT
+// STATE & DOM HELPERS
 // ════════════════════════════════════════════════════════════════
+
+const { styleId, buttonStyleId, themeAttribute, themeValues, defaultButtonColor } =
+	NIGHT_MODE_CONFIG;
 
 let themeObserver = null;
-let currentButtonColor = NIGHT_MODE_CONFIG.defaultButtonColor;
+let currentButtonColor = defaultButtonColor;
 
-// ════════════════════════════════════════════════════════════════
-// UTILITY FUNCTIONS
-// ════════════════════════════════════════════════════════════════
-
-function injectCSS(cssText) {
-	let style = document.getElementById(NIGHT_MODE_CONFIG.styleId);
-	if (!style) {
-		style = document.createElement("style");
-		style.id = NIGHT_MODE_CONFIG.styleId;
-		(document.head || document.documentElement).appendChild(style);
-	}
+// Adds a <style> with the given id once; its CSS never changes afterwards.
+function ensureStyle(id, cssText) {
+	if (document.getElementById(id)) return;
+	const style = document.createElement("style");
+	style.id = id;
 	style.textContent = cssText;
+	(document.head || document.documentElement).appendChild(style);
 }
 
-/**
- * Removes the night mode stylesheet
- */
 function removeCSS() {
-	document.getElementById(NIGHT_MODE_CONFIG.styleId)?.remove();
-	document.getElementById(NIGHT_MODE_CONFIG.buttonStyleId)?.remove();
+	document.getElementById(styleId)?.remove();
+	document.getElementById(buttonStyleId)?.remove();
 	document.documentElement.style.removeProperty("--nm-btn-purple");
 }
 
 /**
- * Sets the game's native theme attribute
- * @param {string} theme - Theme value ('night' or 'default')
- */
-function setGameTheme(theme) {
-	document.body?.setAttribute(NIGHT_MODE_CONFIG.themeAttribute, theme);
-}
-
-/**
- * Starts observing and enforcing the night theme on the game's body element
+ * Keeps the game's own night theme switched on. Only <body>'s data-theme
+ * attribute is watched; at document_start <body> doesn't exist yet, so until it
+ * does only <html>'s direct children are watched for it to appear.
  */
 function startThemeObserver() {
-	// Clean up existing observer if present
 	stopThemeObserver();
-
-	themeObserver = new MutationObserver(() => {
-		const currentTheme = document.body?.getAttribute(
-			NIGHT_MODE_CONFIG.themeAttribute,
-		);
-		if (currentTheme !== NIGHT_MODE_CONFIG.themeValues.dark) {
-			setGameTheme(NIGHT_MODE_CONFIG.themeValues.dark);
+	let watched = null;
+	const enforce = () => {
+		const body = document.body;
+		if (!body) return;
+		if (body.getAttribute(themeAttribute) !== themeValues.dark) {
+			body.setAttribute(themeAttribute, themeValues.dark);
 		}
-	});
-
-	themeObserver.observe(document.documentElement, {
-		childList: true,
-		subtree: true,
-		attributeFilter: [NIGHT_MODE_CONFIG.themeAttribute],
-	});
+		if (watched !== body) {
+			watched = body;
+			themeObserver.disconnect();
+			themeObserver.observe(body, { attributeFilter: [themeAttribute] });
+		}
+	};
+	themeObserver = new MutationObserver(enforce);
+	themeObserver.observe(document.documentElement, { childList: true });
+	enforce();
 }
 
-/**
- * Stops the theme observer
- */
 function stopThemeObserver() {
-	if (themeObserver) {
-		themeObserver.disconnect();
-		themeObserver = null;
-	}
+	themeObserver?.disconnect();
+	themeObserver = null;
 }
 
-/**
- * Toggles night mode on or off
- * @param {boolean} isEnabled - Whether night mode should be enabled
- */
 function setNightMode(isEnabled) {
 	if (isEnabled) {
-		setGameTheme(NIGHT_MODE_CONFIG.themeValues.dark);
-		applyTheme();
+		ensureStyle(styleId, Object.values(THEME).join("\n\n"));
+		applyButtonColor();
 		startThemeObserver();
 	} else {
 		stopThemeObserver();
-		setGameTheme(NIGHT_MODE_CONFIG.themeValues.light);
+		document.body?.setAttribute(themeAttribute, themeValues.light);
 		removeCSS();
 	}
 }
@@ -2408,6 +2388,8 @@ function setNightMode(isEnabled) {
  * independently of the main theme. Colors derive from --nm-btn-purple via
  * oklch() so hue and saturation track the picked color.
  */
+const ROUND_BUTTON_SHADOW =
+	"inset 0 -2px 1px 1px oklch(from var(--nm-btn-purple) calc(l - 0.14) c h), inset 2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.14) calc(c * 1.08) h), inset -2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.1) calc(c * 1.05) h), inset 0 2px 2px 1px oklch(from var(--nm-btn-purple) calc(l + 0.1) c h) !important";
 const ROUND_BUTTON_RECOLOR_CSS = `
 .buttonFramed.round.green:before {
   background-color: var(--nm-btn-purple) !important;
@@ -2415,16 +2397,16 @@ const ROUND_BUTTON_RECOLOR_CSS = `
      recolored disc so it keeps Travian's crisp dark edge. */
   border: 1px solid #34220d !important;
   border-radius: 50% !important;
-  box-shadow: inset 0 -2px 1px 1px oklch(from var(--nm-btn-purple) calc(l - 0.14) c h), inset 2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.14) calc(c * 1.08) h), inset -2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.1) calc(c * 1.05) h), inset 0 2px 2px 1px oklch(from var(--nm-btn-purple) calc(l + 0.1) c h) !important;
+  box-shadow: ${ROUND_BUTTON_SHADOW};
 }
 .buttonFramed.round.green:hover::before {
   filter: brightness(1.15) !important;
   background-color: var(--nm-btn-purple) !important;
-  box-shadow: inset 0 -2px 1px 1px oklch(from var(--nm-btn-purple) calc(l - 0.14) c h), inset 2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.14) calc(c * 1.08) h), inset -2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.1) calc(c * 1.05) h), inset 0 2px 2px 1px oklch(from var(--nm-btn-purple) calc(l + 0.1) c h) !important;
+  box-shadow: ${ROUND_BUTTON_SHADOW};
 }
 .buttonFramed.round.green.disabled:before {
   background-color: var(--nm-btn-purple) !important;
-  box-shadow: inset 0 -2px 1px 1px oklch(from var(--nm-btn-purple) calc(l - 0.14) c h), inset 2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.14) calc(c * 1.08) h), inset -2px -1px 1px 0 oklch(from var(--nm-btn-purple) calc(l + 0.1) calc(c * 1.05) h), inset 0 2px 2px 1px oklch(from var(--nm-btn-purple) calc(l + 0.1) c h) !important;
+  box-shadow: ${ROUND_BUTTON_SHADOW};
   filter: saturate(0.2) brightness(0.72) !important;
 }`;
 
@@ -2432,77 +2414,44 @@ const ROUND_BUTTON_RECOLOR_CSS = `
  * Adds or removes the round-button recolor based on the current setting:
  *   - default sentinel → remove the override → the game's native buttons
  *   - any hex color    → inject the override, tinted to that color
- * Also removes the override when night mode is off.
+ * Also removes the override when night mode is off. A color change only
+ * updates the CSS variable; the stylesheet itself is never re-parsed.
  */
 function applyButtonColor() {
-	const themeActive = !!document.getElementById(NIGHT_MODE_CONFIG.styleId);
-	const existing = document.getElementById(NIGHT_MODE_CONFIG.buttonStyleId);
-	const isDefault =
+	const rootStyle = document.documentElement.style;
+	if (
+		!document.getElementById(styleId) ||
 		!currentButtonColor ||
-		currentButtonColor === NIGHT_MODE_CONFIG.defaultButtonColor;
-
-	if (!themeActive || isDefault) {
-		existing?.remove();
-		document.documentElement.style.removeProperty("--nm-btn-purple");
+		currentButtonColor === defaultButtonColor
+	) {
+		document.getElementById(buttonStyleId)?.remove();
+		rootStyle.removeProperty("--nm-btn-purple");
 		return;
 	}
-
-	document.documentElement.style.setProperty(
-		"--nm-btn-purple",
-		currentButtonColor,
-	);
-	const style = existing ?? document.createElement("style");
-	if (!existing) {
-		style.id = NIGHT_MODE_CONFIG.buttonStyleId;
-		(document.head || document.documentElement).appendChild(style);
-	}
-	style.textContent = ROUND_BUTTON_RECOLOR_CSS;
-}
-
-/**
- * Builds the full theme CSS and injects it, then applies the button color.
- */
-function applyTheme() {
-	injectCSS(Object.values(THEME).join("\n\n"));
-	applyButtonColor();
+	rootStyle.setProperty("--nm-btn-purple", currentButtonColor);
+	ensureStyle(buttonStyleId, ROUND_BUTTON_RECOLOR_CSS);
 }
 
 // ════════════════════════════════════════════════════════════════
 // INITIALIZATION
 // ════════════════════════════════════════════════════════════════
 
-/**
- * Loads night mode preference from storage and applies it
- */
-async function initializeNightMode() {
-	try {
-		const result = await chrome.storage.local.get({
-			[NIGHT_MODE_CONFIG.storageKey]: NIGHT_MODE_CONFIG.defaultEnabled,
-			[NIGHT_MODE_CONFIG.buttonColorKey]: NIGHT_MODE_CONFIG.defaultButtonColor,
-		});
-		currentButtonColor =
-			result[NIGHT_MODE_CONFIG.buttonColorKey] ||
-			NIGHT_MODE_CONFIG.defaultButtonColor;
-		const isEnabled = result[NIGHT_MODE_CONFIG.storageKey];
-		setNightMode(isEnabled);
-	} catch {
-		// If storage fails, apply default
-		setNightMode(NIGHT_MODE_CONFIG.defaultEnabled);
-	}
-}
+chrome.storage.local
+	.get({
+		[NIGHT_MODE_CONFIG.storageKey]: NIGHT_MODE_CONFIG.defaultEnabled,
+		[NIGHT_MODE_CONFIG.buttonColorKey]: defaultButtonColor,
+	})
+	.then((result) => {
+		currentButtonColor = result[NIGHT_MODE_CONFIG.buttonColorKey] || defaultButtonColor;
+		setNightMode(result[NIGHT_MODE_CONFIG.storageKey]);
+	})
+	.catch(() => setNightMode(NIGHT_MODE_CONFIG.defaultEnabled));
 
-// Initialize on load
-initializeNightMode();
-
-// Listen for messages from popup (toggle and/or button color change)
+// Messages from the popup (toggle and/or button color change).
 chrome.runtime.onMessage.addListener((message) => {
 	if (typeof message?.buttonColor === "string") {
 		currentButtonColor = message.buttonColor;
-		// Hex → tint the buttons live; "default" sentinel → drop the override so
-		// the game's native buttons show through.
 		applyButtonColor();
 	}
-	if (typeof message?.nightMode === "boolean") {
-		setNightMode(message.nightMode);
-	}
+	if (typeof message?.nightMode === "boolean") setNightMode(message.nightMode);
 });

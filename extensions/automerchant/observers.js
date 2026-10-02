@@ -64,17 +64,11 @@ NPC.PullDialogObserver = {
   _getCurrentVillageInfo() {
     const params = new URLSearchParams(location.search);
     let did = params.get("newdid") || params.get("did") || null;
-    let name = null;
-    let x = null,
-      y = null;
 
     // Fallback: hero status link always contains the current village's newdid
     if (!did) {
       const heroLink = document.querySelector('.heroStatus a[href*="newdid="]');
-      if (heroLink) {
-        const m = heroLink.href.match(/[?&]newdid=(\d+)/);
-        if (m) did = m[1];
-      }
+      did = heroLink?.href.match(/[?&]newdid=(\d+)/)?.[1] ?? null;
     }
 
     const nameEl = document.querySelector(
@@ -85,33 +79,9 @@ NPC.PullDialogObserver = {
         '[class*="villagelist"] .active .name, ' +
         '[class*="villageList"] .active .name',
     );
-    name = nameEl?.innerText?.trim() || null;
+    const name = nameEl?.innerText?.trim() || null;
 
-    // Read Travian.Game.village from page world via minimal-mutation bridge.
-    // Uses documentElement.dataset instead of a visible child div (1 fewer DOM mutation).
-    const bk = "_d" + Math.random().toString(36).slice(2, 8);
-    const script = document.createElement("script");
-    script.textContent =
-      `(function(){try{` +
-      `var v=window.Travian&&window.Travian.Game&&window.Travian.Game.village;` +
-      `if(v)document.documentElement.dataset['${bk}']=JSON.stringify({id:v.id,name:v.name,x:v.x,y:v.y});` +
-      `}catch(e){}})();`;
-    document.documentElement.appendChild(script);
-    script.remove();
-
-    try {
-      const raw = document.documentElement.dataset[bk];
-      if (raw) {
-        delete document.documentElement.dataset[bk];
-        const v = JSON.parse(raw);
-        if (v.id && !did) did = String(v.id);
-        if (v.name && !name) name = v.name;
-        if (v.x != null) x = String(v.x);
-        if (v.y != null) y = String(v.y);
-      }
-    } catch {}
-
-    return did || name ? { did, name, x, y } : null;
+    return did || name ? { did, name } : null;
   },
 };
 
@@ -286,6 +256,8 @@ NPC.HeroPageObserver = {
 
       indicator.querySelector("#" + ID.close).addEventListener("click", () => {
         localStorage.removeItem(NPC.PullDialogObserver.STORAGE_KEY);
+        document.removeEventListener("mousemove", onMove);
+        document.removeEventListener("mouseup", onUp);
         indicator.remove();
       });
 
@@ -373,44 +345,17 @@ NPC.HeroPageObserver = {
 // This lets the user see at a glance how their adjustments compare to the
 // originally-requested pull without manually adding the four boxes.
 NPC.TransferDialogObserver = {
-  observer: null,
   _injected: new WeakSet(),
   // Latest { target:[l,c,i,cr], ts } captured from openResourceTransfer by the
   // MAIN-world bridge (hero-bridge.js). Travian calls that with the full cost
   // just before the dialog renders, so this holds the real per-resource target
   // for whichever dialog is about to open — regardless of how it was opened.
   _lastTarget: null,
-  _onTarget: null,
 
   start() {
-    this._onTarget = (e) => {
+    document.addEventListener("npc:transfer-target", (e) => {
       if (e.detail && Array.isArray(e.detail.target)) this._lastTarget = e.detail;
-    };
-    document.addEventListener("npc:transfer-target", this._onTarget);
-
-    this.observer = new MutationObserver((mutations) => {
-      for (const mut of mutations) {
-        for (const node of mut.addedNodes) {
-          if (node.nodeType !== Node.ELEMENT_NODE) continue;
-          const dlg = node.matches?.(".resourceTransferDialog")
-            ? node
-            : node.querySelector?.(".resourceTransferDialog");
-          if (dlg) this._inject(dlg);
-        }
-      }
     });
-    this.observer.observe(document.body, { childList: true, subtree: true });
-    // Catch the dialog if it's already in the DOM at script start
-    document
-      .querySelectorAll(".resourceTransferDialog")
-      .forEach((d) => this._inject(d));
-  },
-
-  stop() {
-    this.observer?.disconnect();
-    if (this._onTarget) {
-      document.removeEventListener("npc:transfer-target", this._onTarget);
-    }
   },
 
   _inject(dlg) {
@@ -474,19 +419,19 @@ NPC.TransferDialogObserver = {
     // numeric values bold (700), and use the dialog's native green.
     // Green once the transferred total covers the need — for an NPC trade
     // exceeding it is harmless, so there's no "too much" warning.
-    const render = (selectedTotal) => {
-      const color = selectedTotal >= neededTotal ? "#228B22" : "#888";
-      totalsEl.innerHTML =
-        `<span>Needed: <b>${fmt(neededTotal)}</b></span>` +
-        `<span style="color:${color};">Selected: <b>${fmt(selectedTotal)}</b></span>`;
-    };
-
+    // Re-rendered only when the selected total actually changes.
+    let shown = null;
     const recompute = () => {
       const sel = inputs.reduce(
         (sum, i) => sum + (NPC.Utils.parseNumber(i.value) || 0),
         0,
       );
-      render(sel);
+      if (sel === shown) return;
+      shown = sel;
+      const color = sel >= neededTotal ? "#228B22" : "#888";
+      totalsEl.innerHTML =
+        `<span>Needed: <b>${fmt(neededTotal)}</b></span>` +
+        `<span style="color:${color};">Selected: <b>${fmt(sel)}</b></span>`;
     };
 
     inputs.forEach((i) => {
@@ -498,11 +443,8 @@ NPC.TransferDialogObserver = {
     // which does not fire input/change/keyup. Poll while the dialog is in
     // the DOM and stop as soon as it's removed.
     const poll = setInterval(() => {
-      if (!document.body.contains(dlg)) {
-        clearInterval(poll);
-        return;
-      }
-      recompute();
+      if (dlg.isConnected) recompute();
+      else clearInterval(poll);
     }, 250);
 
     // Place totals just above the Transfer button (the .actionButton sits
@@ -543,18 +485,25 @@ NPC.TransferDialogObserver = {
 };
 
 // ---- NPC Dialog Observer ----
+// The only body-wide observer in this extension. Each added element is tested
+// once against a combined selector; the NPC and hero-transfer dialogs are only
+// looked up on a hit.
 NPC.NPCObserver = {
-  observer: null,
+  _WATCH: "#npc, .exchangeResources, .resourceTransferDialog",
 
   start() {
-    this.observer = new MutationObserver((mutations) => {
+    new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
-          if (node.nodeType === Node.ELEMENT_NODE) this._checkNode(node);
+          if (
+            node.nodeType === Node.ELEMENT_NODE &&
+            (node.matches(this._WATCH) || node.querySelector(this._WATCH))
+          ) {
+            this._checkNode(node);
+          }
         }
       }
-    });
-    this.observer.observe(document.body, { childList: true, subtree: true });
+    }).observe(document.body, { childList: true, subtree: true });
     this._checkNode(document.body);
     this._setupExchangeButtonListener();
   },
@@ -614,11 +563,12 @@ NPC.NPCObserver = {
     return null;
   },
 
-  stop() {
-    this.observer?.disconnect();
-  },
-
   _checkNode(node) {
+    const transfer = node.matches(".resourceTransferDialog")
+      ? [node]
+      : node.querySelectorAll(".resourceTransferDialog");
+    transfer.forEach((d) => NPC.TransferDialogObserver._inject(d));
+
     const npc =
       node.querySelector?.("#npc") ||
       (node.id === "npc" ? node : null) ||
@@ -633,13 +583,7 @@ NPC.NPCObserver = {
       // and we stay out of the way entirely.
       if (!this._hasFreshPendingTroop()) return;
       // Lock toggles are owned by page-lock.js (runs in MAIN world via manifest).
-      setTimeout(
-        () => {
-          NPC.UIManager.createUI();
-          NPC.RatioDistributor.init();
-        },
-        NPC._rand(80, 180),
-      );
+      setTimeout(() => NPC.UIManager.createUI(), NPC._rand(80, 180));
     }
   },
 
@@ -666,15 +610,7 @@ NPC.NPCObserver = {
   },
 
   _watchDesiredInputs() {
-    let debounceTimer = null;
-    const onDesiredChange = () => {
-      NPC.PullDialogObserver.updateNeededAmounts();
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(
-        () => NPC.UIManager.refresh(),
-        NPC._rand(250, 400),
-      );
-    };
+    const onDesiredChange = () => NPC.PullDialogObserver.updateNeededAmounts();
     for (let i = 0; i < 4; i++) {
       const input = document.querySelector(`input[name="desired${i}"]`);
       if (input && !input._npcWatched) {

@@ -497,6 +497,15 @@ const DEDUP_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_HISTORY_LEN = 2000;
 
 /**
+ * Persist a server's history and drop its cached raid-income summary, which
+ * raid-income-bridge.js rebuilds on the next Travian page load.
+ */
+async function storeHistory(api, storageKey, hist) {
+	await api.storage.local.set({ [storageKey]: hist });
+	await api.storage.local.remove(storageKey.replace(/^history_/, "raidIncome_"));
+}
+
+/**
  * Append (or update) a snapshot in the history array.
  * If the latest entry is within `DEDUP_WINDOW_MS`, it is overwritten instead
  * of creating a new entry (prevents rapid-click duplicates).
@@ -533,7 +542,7 @@ async function saveToHistory(current, api, storageKey) {
 		await api.storage.local.set({ [firstSeenKey]: anchor });
 	}
 
-	await api.storage.local.set({ [storageKey]: hist });
+	await storeHistory(api, storageKey, hist);
 	return hist;
 }
 

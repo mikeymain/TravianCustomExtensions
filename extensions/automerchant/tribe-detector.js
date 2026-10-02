@@ -39,11 +39,6 @@ NPC.TribeDetector = {
 		return null;
 	},
 
-	/** Clear cached result (e.g. on page navigation). */
-	reset() {
-		this._detected = null;
-	},
-
 	// --- Detection strategy ---
 
 	_fromUnitClasses() {

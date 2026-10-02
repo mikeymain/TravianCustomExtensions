@@ -15,7 +15,7 @@
 (function () {
 	const STYLE_ID = 'travian-qol-loot-calc-style';
 	let active = false;
-	let observers = [];
+	let observer = null;
 	let messageHandler = null;
 	let storageHandler = null;
 	let styleEl = null;
@@ -180,6 +180,12 @@
 	let offsetX = DEFAULT_OFFSET_X;
 	let offsetY = DEFAULT_OFFSET_Y;
 	function log(msg, ...args) { if (isDebugEnabled) console.log(`[TLW Debug] ${msg}`, ...args); }
+
+	// Settings (and the page scans behind tribe/server detection) are loaded on
+	// first use — a report page, a loot tooltip or the calculator — not on
+	// every page load.
+	let settingsReady = null;
+	const ensureSettings = () => (settingsReady ||= loadSettings());
 
 	async function loadSettings() {
 		const keys = Object.values(StorageKeys).map((fn) => fn());
@@ -389,42 +395,27 @@
 		findNextTextNode(carryImg).after(badge);
 		log('Tippy injection:', count, autoUnitName, 'for', resources, 'res');
 	}
-	function initTippyObserver() {
-		const pendingRoots = new Map();
-		function scheduleInject(root) {
-			const existing = pendingRoots.get(root);
-			if (existing) clearTimeout(existing);
-			pendingRoots.set(
-				root,
-				setTimeout(() => {
-					pendingRoots.delete(root);
-					if (active && root.style.visibility === 'visible') injectTippyUnitCount(root);
-				}, TIPPY_INJECT_DELAY_MS),
-			);
-		}
-		const tippyObserver = new MutationObserver((mutations) => {
-			if (!active) return;
-			for (const mutation of mutations) {
-				for (const node of mutation.addedNodes) {
-					if (node.nodeType === Node.ELEMENT_NODE && node.hasAttribute && node.hasAttribute('data-tippy-root')) {
-						scheduleInject(node);
-					}
-				}
-				const isVisibleTippy =
-					mutation.type === 'attributes' &&
-					mutation.target.hasAttribute &&
-					mutation.target.hasAttribute('data-tippy-root') &&
-					mutation.target.style.visibility === 'visible';
-				if (isVisibleTippy) scheduleInject(mutation.target);
-			}
-		});
-		tippyObserver.observe(document.body, {
-			childList: true,
-			subtree: true,
-			attributes: true,
-			attributeFilter: ['style'],
-		});
-		observers.push(tippyObserver);
+	// Each tippy root gets its own style observer the first time it is seen;
+	// no document-wide attribute observer.
+	const pendingRoots = new Map();
+	const watchedRoots = new WeakSet();
+	function scheduleInject(root) {
+		clearTimeout(pendingRoots.get(root));
+		pendingRoots.set(
+			root,
+			setTimeout(() => {
+				pendingRoots.delete(root);
+				if (active && root.style.visibility === 'visible') injectTippyUnitCount(root);
+			}, TIPPY_INJECT_DELAY_MS),
+		);
+	}
+	function watchTippy(root) {
+		scheduleInject(root);
+		if (watchedRoots.has(root)) return;
+		watchedRoots.add(root);
+		new MutationObserver(() => {
+			if (active && root.style.visibility === 'visible') scheduleInject(root);
+		}).observe(root, { attributes: true, attributeFilter: ['style'] });
 	}
 
 	// ===== UTILITIES =====
@@ -733,27 +724,32 @@
 		description: 'Right-click selected resource text → "Calculate Troops Needed" opens an in-page calculator. On reports, adds a small unit-count badge next to every loot value.',
 		init() {
 			active = true;
-			loadSettings().then(() => {
-				scanReportPage();
-				initTippyObserver();
-			});
+			const onReport = () => window.location.href.includes('/report');
+			if (onReport()) ensureSettings().then(scanReportPage);
 
-			// Re-scan on Travian re-renders (report list filters, etc.).
+			// One body observer: loot tooltips (any page) and report re-renders
+			// (list filters etc., report pages only).
 			let scanTimeout = null;
-			const rescanObserver = new MutationObserver(() => {
+			observer = new MutationObserver((mutations) => {
 				if (!active) return;
-				if (scanTimeout) return;
+				for (const m of mutations) {
+					for (const node of m.addedNodes) {
+						if (node.nodeType === Node.ELEMENT_NODE && node.hasAttribute('data-tippy-root')) {
+							ensureSettings().then(() => watchTippy(node));
+						}
+					}
+				}
+				if (scanTimeout || !onReport()) return;
 				scanTimeout = setTimeout(() => {
 					scanTimeout = null;
-					scanReportPage();
+					ensureSettings().then(scanReportPage);
 				}, DEBOUNCE_DELAY_MS);
 			});
-			rescanObserver.observe(document.body, { childList: true, subtree: true });
-			observers.push(rescanObserver);
+			observer.observe(document.body, { childList: true, subtree: true });
 
 			messageHandler = (msg) => {
 				if (!active) return;
-				if (msg && msg.type === 'OPEN_CALCULATOR') createOverlay(msg.selection);
+				if (msg && msg.type === 'OPEN_CALCULATOR') ensureSettings().then(() => createOverlay(msg.selection));
 			};
 			chrome.runtime.onMessage.addListener(messageHandler);
 
@@ -763,8 +759,8 @@
 				const relevant = Object.keys(changes).some(
 					(k) => k.startsWith('tlw_') && !k.startsWith('tlw_last_units_'),
 				);
-				if (!relevant) return;
-				loadSettings().then(() => {
+				if (!relevant || !settingsReady) return;
+				(settingsReady = loadSettings()).then(() => {
 					updateBadgesPosition();
 					refreshAllBadges();
 					scanReportPage();
@@ -774,8 +770,8 @@
 		},
 		destroy() {
 			active = false;
-			for (const obs of observers) obs.disconnect();
-			observers = [];
+			observer?.disconnect();
+			observer = null;
 			if (messageHandler) {
 				chrome.runtime.onMessage.removeListener(messageHandler);
 				messageHandler = null;

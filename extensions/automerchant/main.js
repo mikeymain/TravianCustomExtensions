@@ -8,11 +8,13 @@
 	"use strict";
 
 	function init() {
-		NPC.applyServerType(NPC.detectServerType());
+		// Server type is resolved when the NPC panel opens; dorf1 is the page
+		// that reliably carries the tribe list, so refresh the cache there.
+		if (location.pathname.includes("dorf1")) NPC.detectServerType();
 		NPC.HeroPageObserver.init();
 		NPC.HeroPuller.init();
-		NPC.NPCObserver.start();
 		NPC.TransferDialogObserver.start();
+		NPC.NPCObserver.start();
 	}
 
 	if (document.readyState === "loading") {
@@ -20,10 +22,4 @@
 	} else {
 		init();
 	}
-
-	// Cleanup all observers on page unload
-	window.addEventListener("pagehide", () => {
-		NPC.NPCObserver.stop();
-		NPC.TransferDialogObserver.stop();
-	});
 })();

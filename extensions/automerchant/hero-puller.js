@@ -142,7 +142,6 @@ NPC.HeroPuller = {
 
 	init() {
 		if (!this._onInventoryPage()) return;
-		if (window.location.pathname.includes("/hero/adventures")) return;
 
 		const data = this._load();
 		if (!data || data.status !== "pending") return;
@@ -174,9 +173,7 @@ NPC.HeroPuller = {
 		// (item IDs 145–148 = lumber/clay/iron/crop). We must NOT click
 		// `.heroItem.consumable` blindly because bandages/ointments also
 		// carry the `consumable` class and would open the wrong popup.
-		const resourceTile = await this._waitForResourceTile(
-			this.FORM_TIMEOUT_MS,
-		);
+		const resourceTile = await this._waitFor(() => this._findResourceTile());
 		if (!resourceTile) {
 			this._showProgress("✗ No hero resources to pull", true);
 			this._clear();
@@ -187,9 +184,8 @@ NPC.HeroPuller = {
 		resourceTile.click();
 
 		// Now wait for the popup's form to render
-		const lumberInput = await this._waitForElement(
-			'input[name="lumber"]',
-			this.FORM_TIMEOUT_MS,
+		const lumberInput = await this._waitFor(() =>
+			document.querySelector('input[name="lumber"]'),
 		);
 		if (!lumberInput) {
 			this._showProgress("✗ Transfer popup didn't open", true);
@@ -262,7 +258,6 @@ NPC.HeroPuller = {
 
 	_hideProgress() {
 		document.querySelector("#_npc-pull-progress")?.remove();
-		document.querySelector("#_npc-pull-overlay")?.remove();
 	},
 
 	/** Reads the displayed hero stock from the four resource heroItem tiles. */
@@ -333,51 +328,22 @@ NPC.HeroPuller = {
 		return null;
 	},
 
-	_waitForResourceTile(timeoutMs) {
+	/** Resolves with find()'s first truthy result, or null after FORM_TIMEOUT_MS. */
+	_waitFor(find) {
 		return new Promise((resolve) => {
-			const existing = this._findResourceTile();
+			const existing = find();
 			if (existing) return resolve(existing);
-
-			const start = Date.now();
+			const done = (el) => {
+				observer.disconnect();
+				clearTimeout(timer);
+				resolve(el);
+			};
 			const observer = new MutationObserver(() => {
-				const el = this._findResourceTile();
-				if (el) {
-					observer.disconnect();
-					resolve(el);
-				} else if (Date.now() - start > timeoutMs) {
-					observer.disconnect();
-					resolve(null);
-				}
+				const el = find();
+				if (el) done(el);
 			});
 			observer.observe(document.body, { childList: true, subtree: true });
-			setTimeout(() => {
-				observer.disconnect();
-				resolve(this._findResourceTile());
-			}, timeoutMs);
-		});
-	},
-
-	_waitForElement(selector, timeoutMs) {
-		return new Promise((resolve) => {
-			const existing = document.querySelector(selector);
-			if (existing) return resolve(existing);
-
-			const start = Date.now();
-			const observer = new MutationObserver(() => {
-				const el = document.querySelector(selector);
-				if (el) {
-					observer.disconnect();
-					resolve(el);
-				} else if (Date.now() - start > timeoutMs) {
-					observer.disconnect();
-					resolve(null);
-				}
-			});
-			observer.observe(document.body, { childList: true, subtree: true });
-			setTimeout(() => {
-				observer.disconnect();
-				resolve(document.querySelector(selector));
-			}, timeoutMs);
+			const timer = setTimeout(() => done(find()), this.FORM_TIMEOUT_MS);
 		});
 	},
 

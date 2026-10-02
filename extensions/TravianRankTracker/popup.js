@@ -366,7 +366,7 @@ async function loadFromStorage(storageKey, serverOrigin) {
 
 		if (changed) {
 			hist = cleaned;
-			await api.storage.local.set({ [storageKey]: hist });
+			await storeHistory(api, storageKey, hist);
 		}
 	}
 

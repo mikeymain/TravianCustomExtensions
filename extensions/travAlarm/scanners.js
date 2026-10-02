@@ -42,12 +42,6 @@ function tryScan(fn, ...args) {
 // ==========================================
 
 function scan() {
-  if (isScanning) return;
-  isScanning = true;
-  setTimeout(() => {
-    isScanning = false;
-  }, 50);
-
   if (typeof timerWidget !== "undefined" && timerWidget) {
     const isMap = window.location.pathname.includes("karte.php");
     const isFull =

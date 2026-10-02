@@ -70,10 +70,15 @@
 			if (x == null || y == null) continue;
 			out.push({ name: name || `(${x}|${y})`, x, y });
 		}
-		if (!out.length) return;
-		chrome.storage.local.set({ 'travianQoL.villages': { list: out, updatedAt: Date.now() } });
+		if (!out.length) return false;
+		// Write only when the list changed — this runs on every page load.
+		const KEY = 'travianQoL.villages';
+		chrome.storage.local.get(KEY, (res) => {
+			if (JSON.stringify(res[KEY]?.list) === JSON.stringify(out)) return;
+			chrome.storage.local.set({ [KEY]: { list: out, updatedAt: Date.now() } });
+		});
+		return true;
 	}
 	// Defer slightly: the sidebar can render after document_idle.
-	setTimeout(scrapeVillages, 500);
-	setTimeout(scrapeVillages, 2500);
+	setTimeout(() => scrapeVillages() || setTimeout(scrapeVillages, 2000), 500);
 })();

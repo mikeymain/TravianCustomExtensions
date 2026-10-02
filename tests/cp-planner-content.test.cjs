@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { JSDOM } = require("jsdom");
 const root = path.resolve(__dirname, "../extensions/NextSettlementCalc");
 async function load(html) {
 	let now = 1800000000000;
@@ -13,9 +14,12 @@ async function load(html) {
 			return now;
 		}
 	};
+	const parsed = new JSDOM(html).window.document;
 	const document = {
 		readyState: "complete",
-		documentElement: { outerHTML: html },
+		documentElement: parsed.documentElement,
+		scripts: parsed.scripts,
+		getElementById: (id) => parsed.getElementById(id),
 		addEventListener() {},
 		querySelector() {
 			return null;
@@ -75,7 +79,7 @@ async function load(html) {
 }
 test("content scan captures live CP and cooldown using the same parser", async () => {
 	const page = await load(
-		'<table id="culture_points"><tr class="hl"><td class="vil"><a href="?newdid=1">v</a></td><td class="cps">159</td><td class="cel"><span class="timer" value="300">0:05:00</span></td></tr></table><script>{"culturalPointsOverview":{"cpProducedForNextSlot":991,"cpProductionTotal":159}}</script>',
+		'<table id="culture_points"><tr class="hl"><td class="vil"><a href="?newdid=1">v</a></td><td class="cps">159</td><td class="cel"><span class="timer" value="300">0:05:00</span></td></tr></table><script>{"culturalPointsOverview":{"usedSlots":1,"cpProducedForNextSlot":991,"cpProductionTotal":159}}</script>',
 	);
 	const scan = page.sent.find((m) => m.action === "SAVE_SCAN")?.scan;
 	assert.equal(scan?.totalCp, 991);
@@ -83,7 +87,7 @@ test("content scan captures live CP and cooldown using the same parser", async (
 });
 test("rescanning unchanged embedded CP does not refresh its observation timestamp", async () => {
 	const page = await load(
-		'<script>{"culturalPointsOverview":{"cpProducedForNextSlot":991,"cpProductionTotal":159}}</script>',
+		'<script>{"culturalPointsOverview":{"usedSlots":1,"cpProducedForNextSlot":991,"cpProductionTotal":159}}</script>',
 	);
 	page.advance(600000);
 	const response = await page.rescan();

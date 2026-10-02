@@ -8,7 +8,6 @@
 (function () {
 	let observer = null;
 	let debounceTimer = null;
-	let pagehideHandler = null;
 
 	function openAllUnread() {
 		const links = [];
@@ -86,12 +85,6 @@
 			} else {
 				window.addEventListener('DOMContentLoaded', start, { once: true });
 			}
-
-			pagehideHandler = () => {
-				if (observer) observer.disconnect();
-				clearTimeout(debounceTimer);
-			};
-			window.addEventListener('pagehide', pagehideHandler);
 		},
 		destroy() {
 			if (observer) {
@@ -100,10 +93,6 @@
 			}
 			clearTimeout(debounceTimer);
 			debounceTimer = null;
-			if (pagehideHandler) {
-				window.removeEventListener('pagehide', pagehideHandler);
-				pagehideHandler = null;
-			}
 			const btn = document.getElementById('_ro-btn');
 			if (btn) btn.remove();
 		},

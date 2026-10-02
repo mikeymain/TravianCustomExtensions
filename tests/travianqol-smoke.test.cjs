@@ -1,0 +1,89 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { JSDOM } = require('jsdom');
+
+const dir = path.join(__dirname, '..', 'extensions', 'TravianQoL');
+const scripts = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).content_scripts[0].js;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const sidebar = `<div class="villageList"><div class="listEntry"><span class="name">Home</span>
+  <span class="coordinatesGrid"><span class="coordinateX">(12</span><span class="coordinateY">-3)</span></span></div></div>`;
+
+function harness(urlPath, body, stored = {}) {
+  const dom = new JSDOM(`<html><body>${body}</body></html>`, { url: `https://ts1.x1.europe.travian.com${urlPath}`, runScripts: 'outside-only' });
+  const w = dom.window, local = { ...stored }, gets = [], sets = [];
+  Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; } });
+  const get = (keys, cb) => {
+    gets.push(keys);
+    const list = Array.isArray(keys) ? keys : [keys];
+    const out = Object.fromEntries(list.filter(k => k in local).map(k => [k, local[k]]));
+    return cb ? cb(out) : Promise.resolve(out);
+  };
+  w.chrome = {
+    storage: {
+      sync: { get: (k, cb) => cb({}) },
+      local: { get, set: (o, cb) => { sets.push(o); Object.assign(local, o); cb?.(); return Promise.resolve(); } },
+      onChanged: { addListener() {} },
+    },
+    runtime: { onMessage: { addListener() {} }, sendMessage() {} },
+  };
+  w.browser = w.chrome;
+  const ctx = dom.getInternalVMContext();
+  for (const f of scripts) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
+  return { w, doc: w.document, gets, sets, close: () => w.close() };
+}
+
+test('a plain page does not load loot settings', async () => {
+  const h = harness('/dorf2.php', sidebar);
+  try {
+    await wait(50);
+    assert.ok(!h.gets.some(k => Array.isArray(k) && k.some(x => String(x).startsWith('tlw_'))), 'loot settings untouched');
+  } finally { h.close(); }
+});
+
+test('village snapshot is written once, and not rewritten when unchanged', async () => {
+  const h1 = harness('/dorf2.php', sidebar);
+  await wait(700);
+  const writes = h1.sets.filter(o => o['travianQoL.villages']);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(writes[0]['travianQoL.villages'].list)), [{ name: 'Home', x: 12, y: -3 }]);
+  const stored = { 'travianQoL.villages': writes[0]['travianQoL.villages'] };
+  h1.close();
+  const h2 = harness('/dorf2.php', sidebar, stored);
+  try {
+    await wait(700);
+    assert.equal(h2.sets.filter(o => o['travianQoL.villages']).length, 0);
+  } finally { h2.close(); }
+});
+
+test('skip-ads mutes and skips an ad video once the ad dialog opens', async () => {
+  const h = harness('/dorf2.php', '');
+  try {
+    await wait(20);
+    h.doc.body.insertAdjacentHTML('beforeend', '<div id="videoFeature"><div id="videoArea"><video></video></div></div>');
+    const video = h.doc.querySelector('video');
+    await wait(10);
+    assert.equal(video.muted, true);
+    Object.defineProperty(video, 'duration', { value: 30 });
+    let t = 5;
+    Object.defineProperty(video, 'currentTime', { get: () => t, set: v => { t = v; } });
+    await wait(400);
+    assert.equal(t, 31, 'seeked past the end');
+  } finally { h.close(); }
+});
+
+test('loot tooltip loads settings on demand and badges the unit count', async () => {
+  const h = harness('/build.php?id=39&tt=99', '', { 'tlw_tribe_ts1.x1.europe.travian.com': 'Teutons', 'tlw_auto_unit_ts1.x1.europe.travian.com': 'Clubswinger' });
+  try {
+    await wait(20);
+    h.doc.body.insertAdjacentHTML('beforeend', '<div data-tippy-root style="visibility: hidden"><div class="tippy-content"><img class="carry">600/1000</div></div>');
+    const root = h.doc.querySelector('[data-tippy-root]');
+    await wait(30);
+    assert.equal(root.querySelector('.tlw-tip-line'), null, 'hidden tooltip untouched');
+    root.style.visibility = 'visible';
+    await wait(30);
+    assert.match(root.querySelector('.tlw-tip-line')?.textContent || '', /10 Clubswinger/);
+  } finally { h.close(); }
+});

@@ -55,10 +55,17 @@
 		if (debug()) console.log('TravianQoL/skip-ads:', ...args);
 	}
 
-	function isAdIframe() {
-		if (window.top === window.self) return false;
-		const url = window.location.href;
-		return url.includes('media.oadts.com') && url.includes('delivery') && url.includes('afv.php');
+	const url = window.location.href;
+	const IN_AD_IFRAME =
+		window.top !== window.self &&
+		url.includes('media.oadts.com') &&
+		url.includes('delivery') &&
+		url.includes('afv.php');
+
+	// Is there an ad to handle right now? Two O(1) id lookups on game pages.
+	function adOpen() {
+		if (IN_AD_IFRAME) return !!document.querySelector('video');
+		return !!(document.getElementById('videoArea') || document.getElementById('videoFeature'));
 	}
 
 	function muteEl(v) {
@@ -69,7 +76,7 @@
 	// Videos we care about: inside the ad container (main page), or any video
 	// at all when we're running inside the legacy ad iframe.
 	function adVideos() {
-		if (isAdIframe()) return Array.from(document.querySelectorAll('video'));
+		if (IN_AD_IFRAME) return Array.from(document.querySelectorAll('video'));
 		const containers = document.querySelectorAll(AD_CONTAINER_SELECTOR);
 		const out = [];
 		containers.forEach((c) => c.querySelectorAll('video').forEach((v) => out.push(v)));
@@ -106,23 +113,23 @@
 			// its reward handler is waiting for.
 			video.currentTime = video.duration + 1;
 		}
-		skipTimer = setTimeout(skipCycle, settings['skipAds.videoSkipPollRate']);
+		// Keep polling only while the ad is up; the observer restarts it.
+		skipTimer = adOpen() ? setTimeout(skipCycle, settings['skipAds.videoSkipPollRate']) : null;
+	}
+
+	// On every DOM change: if the ad is open, mute its videos at once (before
+	// they can play a frame of audio — the poll is too slow for that alone)
+	// and make sure the skip poll is running. Otherwise nothing runs.
+	function check() {
+		if (!adOpen()) return;
+		adVideos().forEach(muteEl);
+		if (!skipTimer) skipCycle();
 	}
 
 	function startWatching() {
-		adVideos().forEach(muteEl);
-		// Mute new videos the moment they're inserted, before they can play a
-		// frame of audio — the poll loop below is too slow for that alone.
-		observer = new MutationObserver((mutations) => {
-			for (const m of mutations) {
-				for (const node of m.addedNodes) {
-					if (node.nodeName === 'VIDEO') muteEl(node);
-					if (node.querySelectorAll) node.querySelectorAll('video').forEach(muteEl);
-				}
-			}
-		});
+		observer = new MutationObserver(check);
 		observer.observe(document.documentElement, { childList: true, subtree: true });
-		skipCycle();
+		check();
 	}
 
 	window.TravianQoL.register({
