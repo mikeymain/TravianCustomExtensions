@@ -19,7 +19,7 @@ independently — there is no shared build step.
 | [`FarmListPro`](extensions/FarmListPro/) | Farm-list manager with history, classifier and mass-send orchestration. |
 | [`FarmListRequirements`](extensions/FarmListRequirements/) | Plans troop convoys and timing intervals from the rally point. |
 | [`gettertoolssearch`](extensions/gettertoolssearch/) | Filters GetterTools.com results and opens villages on the map. |
-| [`inactiveOpenerV3`](extensions/inactiveOpenerV3/) | Collects every page of InactiveSearch.com results and opens the villages on the map. |
+| [`inactiveOpenerV3`](extensions/inactiveOpenerV3/) | Collects every page of InactiveSearch.com results, adds them to your InactiveSearch farmlist and opens the villages on the map. |
 | [`lazyboy`](extensions/lazyboy/) | Records, verifies and loops browser macros. |
 | [`LootCalc`](extensions/LootCalc/) | Right-click resources to calculate the troops needed to raid them. |
 | [`NextSettlementCalc`](extensions/NextSettlementCalc/) | Predicts settlement time with a Kalman filter over scraped culture-point data. |

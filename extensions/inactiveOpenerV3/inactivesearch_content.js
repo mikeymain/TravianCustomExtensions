@@ -53,23 +53,30 @@ function addControls() {
 	settingsDiv.style.gap = "8px";
 	settingsDiv.style.fontSize = "12px";
 
-	const bgLabel = document.createElement("label");
-	bgLabel.style.display = "flex";
-	bgLabel.style.alignItems = "center";
-	bgLabel.style.gap = "5px";
-	const bgCheckbox = document.createElement("input");
-	bgCheckbox.type = "checkbox";
-	bgCheckbox.checked = true;
-	bgLabel.appendChild(bgCheckbox);
-	bgLabel.appendChild(document.createTextNode("Open in background"));
-	settingsDiv.appendChild(bgLabel);
+	// A checkbox persisted under storageKey, checked by default.
+	const addSetting = (text, storageKey) => {
+		const label = document.createElement("label");
+		label.style.display = "flex";
+		label.style.alignItems = "center";
+		label.style.gap = "5px";
+		const checkbox = document.createElement("input");
+		checkbox.type = "checkbox";
+		checkbox.checked = true;
+		label.appendChild(checkbox);
+		label.appendChild(document.createTextNode(text));
+		settingsDiv.appendChild(label);
 
-	browser.storage.local.get("settingBackground").then((res) => {
-		if (res.settingBackground !== undefined) bgCheckbox.checked = res.settingBackground;
-	});
-	bgCheckbox.addEventListener("change", () => {
-		browser.storage.local.set({ settingBackground: bgCheckbox.checked });
-	});
+		browser.storage.local.get(storageKey).then((res) => {
+			if (res[storageKey] !== undefined) checkbox.checked = res[storageKey];
+		});
+		checkbox.addEventListener("change", () => {
+			browser.storage.local.set({ [storageKey]: checkbox.checked });
+		});
+		return checkbox;
+	};
+
+	const bgCheckbox = addSetting("Open in background", "settingBackground");
+	const farmlistCheckbox = addSetting("Add to farmlist", "settingAddToFarmlist");
 
 	const btnStyle = (bg) => ({
 		flex: "1",
@@ -90,8 +97,11 @@ function addControls() {
 	startBtn.textContent = "Start All Pages";
 	Object.assign(startBtn.style, btnStyle("#2e86de"));
 	startBtn.onclick = () => {
-		browser.storage.local.set({ settingBackground: bgCheckbox.checked });
-		collectAndOpen(bgCheckbox.checked);
+		browser.storage.local.set({
+			settingBackground: bgCheckbox.checked,
+			settingAddToFarmlist: farmlistCheckbox.checked,
+		});
+		collectAndOpen(bgCheckbox.checked, farmlistCheckbox.checked);
 	};
 
 	const stopBtn = document.createElement("button");
@@ -172,8 +182,11 @@ function sortVillagesByPopulation(descending = true) {
 
 // Fetch every results page (the site keeps the active filters server-side, so
 // "?page=N" returns the same filtered search), collect coordinates, then hand
-// the karte.php URLs to the background to open as tabs.
-async function collectAndOpen(openInBackground) {
+// the karte.php URLs to the background to open as tabs. With addToFarmlist the
+// villages are first added to the InactiveSearch farmlist. That happens only
+// after every page is read, in case added villages drop out of the results and
+// shift the later pages.
+async function collectAndOpen(openInBackground, addToFarmlist) {
 	const myRun = ++runId;
 	const serverDomain = getServerDomain();
 	if (!serverDomain) {
@@ -183,6 +196,8 @@ async function collectAndOpen(openInBackground) {
 
 	const seen = new Set();
 	const urls = [];
+	const vids = new Set();
+	let sid = null;
 	const addFrom = (doc) => {
 		let added = 0;
 		for (const { x, y } of scrapeCoords(doc)) {
@@ -192,6 +207,8 @@ async function collectAndOpen(openInBackground) {
 			urls.push(`https://${serverDomain}/karte.php?x=${x}&y=${y}`);
 			added++;
 		}
+		for (const vid of scrapeFarmlistVids(doc)) vids.add(vid);
+		sid ??= doc.querySelector("table.table-inactives")?.dataset.sid ?? null;
 		return added;
 	};
 
@@ -229,8 +246,72 @@ async function collectAndOpen(openInBackground) {
 		return;
 	}
 
+	if (addToFarmlist) {
+		if (vids.size === 0 || !sid) {
+			setStatus("No Add to farmlist buttons found. Are you signed in to InactiveSearch?", "#dc2626");
+			return;
+		}
+		try {
+			if (!(await addVillagesToFarmlist([...vids], sid, myRun))) return;
+		} catch (e) {
+			setStatus(`Add to farmlist failed: ${e.message}`, "#dc2626");
+			return;
+		}
+	}
+
 	setStatus(`Opening ${urls.length} villages from ${pageNum} page(s)...`);
 	browser.runtime.sendMessage({ type: "START_QUEUE", urls, openInBackground });
+}
+
+// Village ids behind each row's "Add to farmlist" button (only rendered when
+// signed in). The site hides the button once a village is on the farmlist.
+function scrapeFarmlistVids(doc) {
+	const out = [];
+	for (const btn of doc.querySelectorAll("table.table-inactives .add-to-farmlist[data-vid]")) {
+		if (btn.classList.contains("hidden") || btn.closest("tr")?.classList.contains("hide-farm")) continue;
+		out.push(btn.getAttribute("data-vid"));
+	}
+	return out;
+}
+
+// Sends the request the site's own "Add to farmlist" button sends (its jQuery
+// handler in /js/app.js), one village at a time, and marks matching rows on
+// this page the way the button does. Returns false if the run was stopped;
+// throws on the first rejected village so a sign-out or farmlist limit is shown.
+async function addVillagesToFarmlist(vids, sid, myRun) {
+	const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+	for (let i = 0; i < vids.length; i++) {
+		if (runId !== myRun) return false;
+		setStatus(`Adding to farmlist: ${i + 1} / ${vids.length}`);
+
+		const res = await fetch(new URL(`/user/farmlists/add-village/${vids[i]}`, location.origin), {
+			method: "POST",
+			credentials: "include",
+			headers: {
+				"X-CSRF-TOKEN": token,
+				"X-Requested-With": "XMLHttpRequest",
+				Accept: "application/json",
+			},
+			body: new URLSearchParams({ sid }),
+		});
+		if (res.status === 401) throw new Error("sign in to InactiveSearch first.");
+		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		const data = await res.json().catch(() => ({}));
+		if (data.status === "error") {
+			const msg = new DOMParser().parseFromString(data.message || "", "text/html").body.textContent.trim();
+			throw new Error(msg || "rejected by the site.");
+		}
+
+		const btn = [...document.querySelectorAll(".add-to-farmlist[data-vid]")].find(
+			(b) => b.getAttribute("data-vid") === vids[i],
+		);
+		if (btn) {
+			btn.classList.add("hidden");
+			btn.closest("tr")?.classList.add("hide-farm");
+		}
+		await new Promise((r) => setTimeout(r, jitter(150)));
+	}
+	return true;
 }
 
 // Read "(x|y)" coordinates from the results table rows.
