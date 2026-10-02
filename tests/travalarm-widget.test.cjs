@@ -51,6 +51,8 @@ test('widget renders alarms, counts down each second and resyncs only on storage
     assert.equal(cards.length, 2);
     const timeA = h.doc.querySelector('.tw-alarm[data-uid="a"] .t');
     const doneB = h.doc.querySelector('.tw-alarm[data-uid="b"] .t');
+    assert.match(timeA.textContent, /^1:0\d$/, 'countdown filled in on first render');
+    assert.equal(doneB.textContent, 'DONE');
     await wait(1100);
     assert.match(timeA.textContent, /^1:0\d$|^0?1:0\d$/);
     assert.equal(doneB.textContent, 'DONE');

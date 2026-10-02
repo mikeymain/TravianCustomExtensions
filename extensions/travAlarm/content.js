@@ -124,7 +124,7 @@ function every(fn, initialMs, repeatMs) {
   setInterval(fn, jitterMs(repeatMs));
 }
 
-function startLoops() {
+function startLoops(firstAlarms) {
   // Alarm state lives in the background, which persists every change to
   // storage — sync on those changes instead of polling. The slow interval is
   // only a safety net (e.g. a silenced alarm passing its finish time).
@@ -137,7 +137,7 @@ function startLoops() {
       syncState();
     }, 50);
   });
-  syncState();
+  syncState(firstAlarms);
   setInterval(syncState, jitterMs(TIMING_INTERVALS.STATE_SYNC));
 
   every(fetchTrainingData, TIMING_INTERVALS.TRAINING_INITIAL, TIMING_INTERVALS.TRAINING_REPEAT);
@@ -182,6 +182,11 @@ function startLoops() {
 
 const { timerWidget, listContainer, toggleBtn, audioBtn } = createWidget();
 loadShortcuts();
+// Request the alarms while the saved UI state loads, so the first render
+// waits on one round trip instead of two.
+const firstAlarms = api.runtime
+  .sendMessage({ type: "GET_ACTIVE_ALARMS" })
+  .catch(() => null);
 Promise.all([restoreSectionState(), restoreVillageColors()]).then(() =>
-  startLoops(),
+  startLoops(firstAlarms),
 );

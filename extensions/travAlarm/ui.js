@@ -268,8 +268,11 @@ api.storage.onChanged.addListener((changes) => {
 // SYNC STATE & UI REFRESH
 // ==========================================
 
-async function syncState() {
-  const res = await api.runtime.sendMessage({ type: "GET_ACTIVE_ALARMS" });
+/** @param {Promise} [prefetched] an already-sent GET_ACTIVE_ALARMS request */
+async function syncState(prefetched) {
+  const res = await (prefetched instanceof Promise
+    ? prefetched
+    : api.runtime.sendMessage({ type: "GET_ACTIVE_ALARMS" }));
   if (!res) return;
 
   const now = Date.now();
@@ -334,6 +337,10 @@ function renderAlarms() {
   });
 
   rebuildUI();
+  // Fill in countdowns now rather than at the next second tick, so new cards
+  // never show their --:-- placeholder.
+  _doneCount = currentAlarms.reduce((n, a) => n + (a.scheduledTime <= now), 0);
+  tick();
 }
 
 const SOUND_CATEGORY_ORDER = [
