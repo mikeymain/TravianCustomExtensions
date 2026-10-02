@@ -97,3 +97,16 @@ test('unticking Add to farmlist only opens the tabs', async () => {
     assert.equal(h.sent[0].type, 'START_QUEUE');
   } finally { h.close(); }
 });
+
+test('finds the list-plus button by its icon when it lacks the add-to-farmlist class', async () => {
+  const iconRow = (x, y, vid) => `<tr data-vid="${vid}"><td class="coords">(${x}|${y})</td>
+    <td class="actions"><button type="button"><svg data-lucide="list-plus" class="lucide lucide-list-plus"></svg></button></td></tr>`;
+  const h = harness({ page1: page(iconRow(1, 2, '201') + iconRow(3, 4, '202')) });
+  try {
+    h.start();
+    await settle();
+    assert.deepEqual(h.posts.map(p => p.url.split('/').pop()), ['201', '202']);
+    assert.ok(h.w.document.querySelector('tr[data-vid="201"]').classList.contains('hide-farm'));
+    assert.equal(h.sent[0].type, 'START_QUEUE');
+  } finally { h.close(); }
+});

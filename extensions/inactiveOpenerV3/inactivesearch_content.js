@@ -263,20 +263,36 @@ async function collectAndOpen(openInBackground, addToFarmlist) {
 	browser.runtime.sendMessage({ type: "START_QUEUE", urls, openInBackground });
 }
 
-// Village ids behind each row's "Add to farmlist" button (only rendered when
-// signed in). The site hides the button once a village is on the farmlist.
+// The "Add to farmlist" button (lucide list-plus icon) on each result row, only
+// rendered when signed in. Matched by its class or by the icon, so a markup
+// change to either still finds it. The site hides it once the village is listed.
+const FARMLIST_BTN_SELECTOR = ".add-to-farmlist, :is(button, a):has(> [data-lucide='list-plus'], > .lucide-list-plus)";
+
+function farmlistButtons(doc) {
+	return [...doc.querySelectorAll("table.table-inactives tbody tr")].flatMap((tr) => {
+		const btn = tr.querySelector(FARMLIST_BTN_SELECTOR);
+		return btn ? [btn] : [];
+	});
+}
+
+const farmlistVid = (btn) =>
+	btn.getAttribute("data-vid") || btn.closest("[data-vid]")?.getAttribute("data-vid") || null;
+
+// Village ids behind every visible list-plus button on the page.
 function scrapeFarmlistVids(doc) {
 	const out = [];
-	for (const btn of doc.querySelectorAll("table.table-inactives .add-to-farmlist[data-vid]")) {
+	for (const btn of farmlistButtons(doc)) {
 		if (btn.classList.contains("hidden") || btn.closest("tr")?.classList.contains("hide-farm")) continue;
-		out.push(btn.getAttribute("data-vid"));
+		const vid = farmlistVid(btn);
+		if (vid) out.push(vid);
 	}
 	return out;
 }
 
-// Sends the request the site's own "Add to farmlist" button sends (its jQuery
-// handler in /js/app.js), one village at a time, and marks matching rows on
-// this page the way the button does. Returns false if the run was stopped;
+// "Clicks" the list-plus button for every collected village, including those on
+// pages that were only fetched: sends the request the site's own button sends
+// (its jQuery handler in /js/app.js), one village at a time, and marks matching
+// rows on this page the way the button does. Returns false if the run was stopped;
 // throws on the first rejected village so a sign-out or farmlist limit is shown.
 async function addVillagesToFarmlist(vids, sid, myRun) {
 	const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
@@ -302,9 +318,7 @@ async function addVillagesToFarmlist(vids, sid, myRun) {
 			throw new Error(msg || "rejected by the site.");
 		}
 
-		const btn = [...document.querySelectorAll(".add-to-farmlist[data-vid]")].find(
-			(b) => b.getAttribute("data-vid") === vids[i],
-		);
+		const btn = farmlistButtons(document).find((b) => farmlistVid(b) === vids[i]);
 		if (btn) {
 			btn.classList.add("hidden");
 			btn.closest("tr")?.classList.add("hide-farm");
