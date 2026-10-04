@@ -15,7 +15,6 @@ independently — there is no shared build step.
 | --- | --- |
 | [`AdventureSorter`](extensions/AdventureSorter/) | Sorts hero adventures by distance, closest first. |
 | [`automerchant`](extensions/automerchant/) | NPC resource helper: troop calculator, ratio distribution, auto tribe detection. |
-| [`CropperFinder`](extensions/CropperFinder/) | Finds 9-crop and 15-crop villages on the map. |
 | [`FarmListPro`](extensions/FarmListPro/) | Farm-list manager with history, classifier and mass-send orchestration. |
 | [`FarmListRequirements`](extensions/FarmListRequirements/) | Plans troop convoys and timing intervals from the rally point. |
 | [`gettertoolssearch`](extensions/gettertoolssearch/) | Filters GetterTools.com results and opens villages on the map. |
