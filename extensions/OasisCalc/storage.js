@@ -73,6 +73,25 @@ function saveDatabase() {
   updateDBCount();
 }
 
+// Oasis bonuses never change, so unlike the DB and scan data they are merged
+// into storage on write instead of loaded first: there is no load race to
+// guard. Saved once per map response rather than debounced — continuous
+// panning kept resetting a debounce, so leaving the map right after a pan
+// lost everything. Writes are chained so back-to-back responses can't each
+// merge into the same stale copy and drop the other's finds.
+let _bonusWrite = Promise.resolve();
+function saveOasisBonuses(batch) {
+  _bonusWrite = _bonusWrite
+    .then(() => browser.storage.local.get(BONUS_KEY))
+    .then((data) => {
+      const stored = data?.[BONUS_KEY] || {};
+      if (Object.keys(batch).every(k => stored[k] === batch[k])) return;
+      return browser.storage.local.set({ [BONUS_KEY]: { ...stored, ...batch } });
+    })
+    .catch(() => {});
+  return _bonusWrite;
+}
+
 function clearDatabase() {
   if (confirm("Delete entire database?")) {
     knownOases.clear();

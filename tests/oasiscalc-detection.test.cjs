@@ -259,3 +259,23 @@ test('discovery merges and persists early results after asynchronous storage res
   const stored = s.writes.find(w => w['sc_ts6.x1.europe.travian.com']);
   assert.equal(stored['sc_ts6.x1.europe.travian.com'].length, 2);
 });
+test('oasis bonuses are saved per map response, merged into storage, without a debounce', async () => {
+  const s = setup();
+  const key = 'ob_ts6.x1.europe.travian.com';
+  // Reads see the latest write, like real storage.
+  s.setRead(async () => ({ [key]: s.writes.filter(w => w[key]).at(-1)?.[key] ?? { '1|1': '2:25' } }));
+  const bonusWrites = () => s.writes.filter(w => w[key]).map(w => ({ ...w[key] }));
+  analyze(s, tile('{a:r1} {a.r1} ‭25%‬<br />{a:r4} {a.r4} 25%<br />{k.animals}' + animals));
+  analyze(s, tile('{a:r4} {a.r4} 50%<br />{k.spieler} X', { position: { x: 26, y: 56 }, title: '{k.bt}' }));
+  analyze(s, tile('{a:r1} {a.r1} 4<br />{a:r4} {a.r4} 6', { position: { x: 27, y: 56 }, title: '{k.vt} {k.f1}' }));
+  // No timer flush needed: each response is written as soon as storage answers.
+  await s.run('_bonusWrite');
+  assert.deepEqual(bonusWrites(), [
+    { '1|1': '2:25', '25|56': '1:25,4:25' },
+    // Chained after the first write, so neither response drops the other's finds.
+    { '1|1': '2:25', '25|56': '1:25,4:25', '26|56': '4:50' },
+  ]);
+  analyze(s, tile('{a:r1} {a.r1} 25%<br />{a:r4} {a.r4} 25%' + animals));
+  await s.run('_bonusWrite');
+  assert.equal(bonusWrites().length, 2, 'an already-saved bonus is not written again');
+});

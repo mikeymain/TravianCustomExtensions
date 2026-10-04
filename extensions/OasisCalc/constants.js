@@ -22,6 +22,8 @@ const SMITHY_KEY = "sm_" + _host;
 // Version 2 stores observed coordinates, not inferred viewport blocks.
 const COVERAGE_KEY = "cv2_" + _host;
 const HERO_SYNC_KEY = "hs_" + _host;
+// { "x|y": "4:50" } — read by farmlist.js on the rally point farm list.
+const BONUS_KEY = "ob_" + _host;
 
 // defI = defense vs infantry, defC = defense vs cavalry (mounted hero counts as cavalry)
 const ANIMAL_STATS = {
@@ -499,6 +501,8 @@ function getRiskThresholds(level) {
 // Global state
 let resultsMap = new Map();
 let knownOases = new Set();
+// Bonuses already queued for saving this session ("x|y" → "4:50").
+let oasisBonuses = new Map();
 let scannedKeys = new Set();
 let sessionScannedOases = new Set();
 // Tombstones prevent async storage restoration from resurrecting cleared targets.

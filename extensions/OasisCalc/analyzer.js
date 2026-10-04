@@ -4,6 +4,7 @@
 
 function analyzeTiles(tiles) {
   let dbUpdated = false;
+  const newBonuses = {};
   // Update mode: only refresh animal data for oases already in the DB.
   // Discovery mode: add every newly-seen oasis to the DB.
   const scanMode = document.getElementById("_vpmode")?.value || "GRID";
@@ -47,6 +48,14 @@ function analyzeTiles(tiles) {
     const observation = inspectOasisTile(tile);
     if (!observation.isOasis) return;
 
+    // Recorded for every oasis seen, in either mode — farmlist.js labels
+    // farm-list targets from these.
+    const bonus = parseOasisBonus(tile);
+    if (bonus && oasisBonuses.get(key) !== bonus) {
+      oasisBonuses.set(key, bonus);
+      newBonuses[key] = bonus;
+    }
+
     // In Update mode, skip oases that aren't already in the DB — the user
     // only wants to refresh animal data for previously-discovered oases.
     if (updateOnly && !knownOases.has(key)) return;
@@ -73,6 +82,7 @@ function analyzeTiles(tiles) {
   });
 
   if (dbUpdated) saveDatabase();
+  if (Object.keys(newBonuses).length) saveOasisBonuses(newBonuses);
   saveScanData();
   _debouncedRender();
 }

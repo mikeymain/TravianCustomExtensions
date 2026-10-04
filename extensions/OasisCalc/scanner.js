@@ -31,6 +31,19 @@ function parseAnimalCount(value) {
   return Number.isSafeInteger(count) && count >= 0 ? count : null;
 }
 
+/**
+ * Oasis resource bonus from a map tile: "{a:r1} {a.r1} 25%<br />{a:r4} {a.r4} 25%"
+ * → "1:25,4:25" (r1 lumber, r2 clay, r3 iron, r4 crop). "" when there is none.
+ * Valley tiles use the same tokens for their field split but without a "%".
+ */
+function parseOasisBonus(tile) {
+  const text = typeof tile.text === "string" ? tile.text : typeof tile.t === "string" ? tile.t : "";
+  const clean = text.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+  const parts = [];
+  for (const m of clean.matchAll(/\{a:r([1-4])\}[^%<]*?(\d+)\s*%/g)) parts.push(`${m[1]}:${m[2]}`);
+  return parts.join(",");
+}
+
 function inspectOasisTile(tile) {
   const text = typeof tile.text === "string" ? tile.text : typeof tile.t === "string" ? tile.t : "";
   const title = typeof tile.title === "string" ? tile.title : "";

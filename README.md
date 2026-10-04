@@ -23,7 +23,7 @@ independently — there is no shared build step.
 | [`lazyboy`](extensions/lazyboy/) | Records, verifies and loops browser macros. |
 | [`LootCalc`](extensions/LootCalc/) | Right-click resources to calculate the troops needed to raid them. |
 | [`NextSettlementCalc`](extensions/NextSettlementCalc/) | Predicts settlement time with a Kalman filter over scraped culture-point data. |
-| [`OasisCalc`](extensions/OasisCalc/) | Oasis scanner and defence calculator. |
+| [`OasisCalc`](extensions/OasisCalc/) | Oasis scanner and defence calculator; labels farm-list oases with their resource bonus. |
 | [`travAlarm`](extensions/travAlarm/) | Alarms for attacks, building completion, troop training and granary state. |
 | [`TravianQoL`](extensions/TravianQoL/) | Small quality-of-life tweaks; each feature toggles independently. |
 | [`TravianRankTracker`](extensions/TravianRankTracker/) | Tracks Top 10 ranks, General stats and village strength. |

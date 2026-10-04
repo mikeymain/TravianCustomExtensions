@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Travian Best Oasis Finder",
-  "version": "69.2",
+  "version": "69.3",
   "description": "Oasis scanner for Travian.",
   "icons": { "48": "icon.png", "128": "icon.png" },
   "permissions": ["storage"],
@@ -34,6 +34,12 @@
         "main.js"
       ],
       "css": ["oasis_finder.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://*.travian.com/build.php*"],
+      "js": ["farmlist.js"],
+      "css": ["farmlist.css"],
       "run_at": "document_idle"
     }
   ]
