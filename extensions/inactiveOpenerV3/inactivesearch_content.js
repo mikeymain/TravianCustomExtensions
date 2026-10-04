@@ -76,7 +76,6 @@ function addControls() {
 	};
 
 	const bgCheckbox = addSetting("Open in background", "settingBackground");
-	const farmlistCheckbox = addSetting("Add to farmlist", "settingAddToFarmlist");
 
 	const btnStyle = (bg) => ({
 		flex: "1",
@@ -99,9 +98,8 @@ function addControls() {
 	startBtn.onclick = () => {
 		browser.storage.local.set({
 			settingBackground: bgCheckbox.checked,
-			settingAddToFarmlist: farmlistCheckbox.checked,
 		});
-		collectAndOpen(bgCheckbox.checked, farmlistCheckbox.checked);
+		collectAndOpen(bgCheckbox.checked);
 	};
 
 	const stopBtn = document.createElement("button");
@@ -182,11 +180,11 @@ function sortVillagesByPopulation(descending = true) {
 
 // Fetch every results page (the site keeps the active filters server-side, so
 // "?page=N" returns the same filtered search), collect coordinates, then hand
-// the karte.php URLs to the background to open as tabs. With addToFarmlist the
-// villages are first added to the InactiveSearch farmlist. That happens only
+// the karte.php URLs to the background to open as tabs. Every village is first
+// added to the InactiveSearch farmlist. That happens only
 // after every page is read, in case added villages drop out of the results and
 // shift the later pages.
-async function collectAndOpen(openInBackground, addToFarmlist) {
+async function collectAndOpen(openInBackground) {
 	const myRun = ++runId;
 	const serverDomain = getServerDomain();
 	if (!serverDomain) {
@@ -198,6 +196,7 @@ async function collectAndOpen(openInBackground, addToFarmlist) {
 	const urls = [];
 	const vids = new Set();
 	let sid = null;
+	let farmlistBtnCount = 0;
 	const addFrom = (doc) => {
 		let added = 0;
 		for (const { x, y } of scrapeCoords(doc)) {
@@ -207,7 +206,9 @@ async function collectAndOpen(openInBackground, addToFarmlist) {
 			urls.push(`https://${serverDomain}/karte.php?x=${x}&y=${y}`);
 			added++;
 		}
-		for (const vid of scrapeFarmlistVids(doc)) vids.add(vid);
+		const buttons = farmlistButtons(doc);
+		farmlistBtnCount += buttons.length;
+		for (const vid of unlistedVids(buttons)) vids.add(vid);
 		sid ??= doc.querySelector("table.table-inactives")?.dataset.sid ?? null;
 		return added;
 	};
@@ -246,17 +247,16 @@ async function collectAndOpen(openInBackground, addToFarmlist) {
 		return;
 	}
 
-	if (addToFarmlist) {
-		if (vids.size === 0 || !sid) {
-			setStatus("No Add to farmlist buttons found. Are you signed in to InactiveSearch?", "#dc2626");
-			return;
-		}
-		try {
-			if (!(await addVillagesToFarmlist([...vids], sid, myRun))) return;
-		} catch (e) {
-			setStatus(`Add to farmlist failed: ${e.message}`, "#dc2626");
-			return;
-		}
+	if (farmlistBtnCount === 0 || !sid) {
+		setStatus("No Add to farmlist buttons found. Are you signed in to InactiveSearch?", "#dc2626");
+		return;
+	}
+	// Villages already on the farmlist have their button hidden and are skipped.
+	try {
+		if (!(await addVillagesToFarmlist([...vids], sid, myRun))) return;
+	} catch (e) {
+		setStatus(`Add to farmlist failed: ${e.message}`, "#dc2626");
+		return;
 	}
 
 	setStatus(`Opening ${urls.length} villages from ${pageNum} page(s)...`);
@@ -266,11 +266,11 @@ async function collectAndOpen(openInBackground, addToFarmlist) {
 // The "Add to farmlist" button (lucide list-plus icon) on each result row, only
 // rendered when signed in. Matched by its class or by the icon, so a markup
 // change to either still finds it. The site hides it once the village is listed.
-const FARMLIST_BTN_SELECTOR = ".add-to-farmlist, :is(button, a):has(> [data-lucide='list-plus'], > .lucide-list-plus)";
-
 function farmlistButtons(doc) {
 	return [...doc.querySelectorAll("table.table-inactives tbody tr")].flatMap((tr) => {
-		const btn = tr.querySelector(FARMLIST_BTN_SELECTOR);
+		const btn =
+			tr.querySelector(".add-to-farmlist") ??
+			tr.querySelector("[data-lucide='list-plus'], .lucide-list-plus")?.parentElement;
 		return btn ? [btn] : [];
 	});
 }
@@ -278,10 +278,10 @@ function farmlistButtons(doc) {
 const farmlistVid = (btn) =>
 	btn.getAttribute("data-vid") || btn.closest("[data-vid]")?.getAttribute("data-vid") || null;
 
-// Village ids behind every visible list-plus button on the page.
-function scrapeFarmlistVids(doc) {
+// Village ids behind the list-plus buttons that are still visible.
+function unlistedVids(buttons) {
 	const out = [];
-	for (const btn of farmlistButtons(doc)) {
+	for (const btn of buttons) {
 		if (btn.classList.contains("hidden") || btn.closest("tr")?.classList.contains("hide-farm")) continue;
 		const vid = farmlistVid(btn);
 		if (vid) out.push(vid);
@@ -289,18 +289,84 @@ function scrapeFarmlistVids(doc) {
 	return out;
 }
 
+const FARMLIST_START_BATCH = 4;
+const FARMLIST_MAX_BATCH = 10;
+const FARMLIST_RETRIES = 5;
+
 // "Clicks" the list-plus button for every collected village, including those on
 // pages that were only fetched: sends the request the site's own button sends
-// (its jQuery handler in /js/app.js), one village at a time, and marks matching
-// rows on this page the way the button does. Returns false if the run was stopped;
-// throws on the first rejected village so a sign-out or farmlist limit is shown.
+// (its jQuery handler in /js/app.js) and marks matching rows on this page the
+// way the button does. Requests go out in concurrent batches that grow by one
+// while the site keeps up; a 503/429 halves the batch, pauses (Retry-After or a
+// growing backoff) and requeues those villages. Returns false if the run was
+// stopped; throws on the first rejected village so a sign-out or farmlist limit
+// is shown.
 async function addVillagesToFarmlist(vids, sid, myRun) {
 	const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-	for (let i = 0; i < vids.length; i++) {
-		if (runId !== myRun) return false;
-		setStatus(`Adding to farmlist: ${i + 1} / ${vids.length}`);
+	const buttons = new Map(farmlistButtons(document).map((b) => [farmlistVid(b), b]));
+	const queue = [...vids];
+	const retries = new Map();
+	let batchSize = FARMLIST_START_BATCH;
+	let busyStreak = 0;
+	let added = 0;
 
-		const res = await fetch(new URL(`/user/farmlists/add-village/${vids[i]}`, location.origin), {
+	while (queue.length) {
+		if (runId !== myRun) return false;
+		setStatus(`Adding to farmlist: ${added} / ${vids.length}`);
+
+		const batch = queue.splice(0, batchSize);
+		const results = await Promise.all(batch.map((vid) => postFarmlistAdd(vid, sid, token)));
+		if (runId !== myRun) return false;
+
+		const busy = [];
+		let retryAfter = 0;
+		let error = null;
+		for (let j = 0; j < batch.length; j++) {
+			const { status, data, retryAfterSec } = results[j];
+			if (status === 503 || status === 429) {
+				const n = (retries.get(batch[j]) ?? 0) + 1;
+				if (n > FARMLIST_RETRIES) error ??= new Error(`HTTP ${status}`);
+				retries.set(batch[j], n);
+				busy.push(batch[j]);
+				retryAfter = Math.max(retryAfter, retryAfterSec);
+			} else if (status === 401) {
+				error ??= new Error("sign in to InactiveSearch first.");
+			} else if (status >= 400) {
+				error ??= new Error(`HTTP ${status}`);
+			} else if (data.status === "error") {
+				const msg = new DOMParser().parseFromString(data.message || "", "text/html").body.textContent.trim();
+				error ??= new Error(msg || "rejected by the site.");
+			} else {
+				const btn = buttons.get(batch[j]);
+				if (btn) {
+					btn.classList.add("hidden");
+					btn.closest("tr")?.classList.add("hide-farm");
+				}
+				added++;
+			}
+		}
+		if (error) throw error;
+
+		if (busy.length === 0) {
+			busyStreak = 0;
+			batchSize = Math.min(FARMLIST_MAX_BATCH, batchSize + 1);
+			continue;
+		}
+		queue.unshift(...busy);
+		batchSize = Math.max(1, Math.floor(batchSize / 2));
+		const waitMs = retryAfter > 0 ? retryAfter * 1000 : jitter(Math.min(1000 * 2 ** busyStreak++, 30000));
+		setStatus(`Site busy, slowing down (${added} / ${vids.length} added)...`, "#e0a800");
+		await new Promise((r) => setTimeout(r, waitMs));
+	}
+	setStatus(`Adding to farmlist: ${added} / ${vids.length}`);
+	return true;
+}
+
+// One add-village POST, reduced to what addVillagesToFarmlist needs. A network
+// error counts as busy so it is retried like a 503.
+async function postFarmlistAdd(vid, sid, token) {
+	try {
+		const res = await fetch(new URL(`/user/farmlists/add-village/${vid}`, location.origin), {
 			method: "POST",
 			credentials: "include",
 			headers: {
@@ -310,22 +376,12 @@ async function addVillagesToFarmlist(vids, sid, myRun) {
 			},
 			body: new URLSearchParams({ sid }),
 		});
-		if (res.status === 401) throw new Error("sign in to InactiveSearch first.");
-		if (!res.ok) throw new Error(`HTTP ${res.status}`);
-		const data = await res.json().catch(() => ({}));
-		if (data.status === "error") {
-			const msg = new DOMParser().parseFromString(data.message || "", "text/html").body.textContent.trim();
-			throw new Error(msg || "rejected by the site.");
-		}
-
-		const btn = farmlistButtons(document).find((b) => farmlistVid(b) === vids[i]);
-		if (btn) {
-			btn.classList.add("hidden");
-			btn.closest("tr")?.classList.add("hide-farm");
-		}
-		await new Promise((r) => setTimeout(r, jitter(150)));
+		const data = res.ok ? await res.json().catch(() => ({})) : {};
+		const retryAfterSec = parseInt(res.headers?.get("Retry-After"), 10) || 0;
+		return { status: res.status, data, retryAfterSec };
+	} catch {
+		return { status: 503, data: {}, retryAfterSec: 0 };
 	}
-	return true;
 }
 
 // Read "(x|y)" coordinates from the results table rows.

@@ -35,8 +35,7 @@ function harness({ page1, pages = {}, farmlist = () => ({ status: 200, body: { s
   vm.runInContext(script, dom.getInternalVMContext());
   const status = () => w.document.getElementById('is-automator-status').textContent;
   const start = () => [...w.document.querySelectorAll('#is-automator-panel button')].find(b => b.textContent === 'Start All Pages').click();
-  const farmBox = () => [...w.document.querySelectorAll('#is-automator-panel label')].find(l => l.textContent === 'Add to farmlist').querySelector('input');
-  return { w, sent, posts, status, start, farmBox, close: () => w.close() };
+  return { w, sent, posts, status, start, close: () => w.close() };
 }
 const settle = () => new Promise(r => setTimeout(r, 300));
 
@@ -46,7 +45,6 @@ test('adds every unlisted village from all pages to the farmlist, then opens the
     pages: { 'page=2': page(row(5, 6, '103')) },
   });
   try {
-    assert.equal(h.farmBox().checked, true);
     h.start();
     await settle();
     assert.deepEqual(h.posts.map(p => p.url), [
@@ -70,7 +68,6 @@ test('stops and shows the site message when a village is rejected', async () => 
   try {
     h.start();
     await settle();
-    assert.equal(h.posts.length, 1);
     assert.equal(h.sent.length, 0);
     assert.match(h.status(), /Farmlist is full/);
   } finally { h.close(); }
@@ -87,10 +84,9 @@ test('asks to sign in when the page has no Add to farmlist buttons', async () =>
   } finally { h.close(); }
 });
 
-test('unticking Add to farmlist only opens the tabs', async () => {
-  const h = harness({ page1: page(row(1, 2, '101')) });
+test('opens the tabs without posting when every village is already on the farmlist', async () => {
+  const h = harness({ page1: page(row(1, 2, '101', true)) });
   try {
-    h.farmBox().checked = false;
     h.start();
     await settle();
     assert.equal(h.posts.length, 0);
@@ -100,7 +96,7 @@ test('unticking Add to farmlist only opens the tabs', async () => {
 
 test('finds the list-plus button by its icon when it lacks the add-to-farmlist class', async () => {
   const iconRow = (x, y, vid) => `<tr data-vid="${vid}"><td class="coords">(${x}|${y})</td>
-    <td class="actions"><button type="button"><svg data-lucide="list-plus" class="lucide lucide-list-plus"></svg></button></td></tr>`;
+    <td class="actions"><div class="has-tooltip"><svg data-lucide="list-plus" class="lucide lucide-list-plus"></svg></div></td></tr>`;
   const h = harness({ page1: page(iconRow(1, 2, '201') + iconRow(3, 4, '202')) });
   try {
     h.start();
@@ -108,5 +104,40 @@ test('finds the list-plus button by its icon when it lacks the add-to-farmlist c
     assert.deepEqual(h.posts.map(p => p.url.split('/').pop()), ['201', '202']);
     assert.ok(h.w.document.querySelector('tr[data-vid="201"]').classList.contains('hide-farm'));
     assert.equal(h.sent[0].type, 'START_QUEUE');
+  } finally { h.close(); }
+});
+
+test('retries a village when the site answers 503, then carries on', async () => {
+  let calls = 0;
+  const h = harness({
+    page1: page(row(1, 2, '101') + row(3, 4, '102')),
+    farmlist: () => (++calls === 1 ? { status: 503, body: {} } : { status: 200, body: { status: 'ok' } }),
+  });
+  try {
+    h.start();
+    await new Promise(r => setTimeout(r, 600));
+    // Both go out in one batch; the busy one is retried after a pause.
+    assert.deepEqual(h.posts.map(p => p.url.split('/').pop()), ['101', '102', '101']);
+    assert.equal(h.sent[0].type, 'START_QUEUE');
+  } finally { h.close(); }
+});
+
+test('sends villages in parallel batches and shrinks the batch when the site is busy', async () => {
+  const vids = Array.from({ length: 12 }, (_, i) => String(300 + i));
+  let busyOnce = true;
+  const h = harness({
+    page1: page(vids.map((v, i) => row(i, i, v)).join('')),
+    farmlist: (u) => (busyOnce && u.endsWith('/306') ? ((busyOnce = false), { status: 503, body: {} }) : { status: 200, body: { status: 'ok' } }),
+  });
+  try {
+    h.start();
+    await new Promise(r => setTimeout(r, 600));
+    const sent = h.posts.map(p => p.url.split('/').pop());
+    // Batches of 4 then 5 (growing); 306 is busy, so it leads the next, halved batch.
+    assert.deepEqual(sent.slice(0, 9), vids.slice(0, 9));
+    assert.equal(sent[9], '306');
+    assert.deepEqual([...new Set(sent)].sort(), vids);
+    assert.equal(h.sent[0].type, 'START_QUEUE');
+    assert.equal(h.sent[0].urls.length, 12);
   } finally { h.close(); }
 });
