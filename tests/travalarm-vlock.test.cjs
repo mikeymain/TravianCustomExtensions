@@ -44,6 +44,21 @@ test("user switch mid-burst wins at pagehide", async () => {
 	release(); await burst;
 	assert.equal(state.server, "2");
 });
+test("ordinary menu links with newdid do not override the village lock restore", async () => {
+	const { w, state } = setup();
+	let release;
+	const burst = w.eval("withVillageLock")(() => new w.Promise((r) => { w.fetch("/x?newdid=3"); release = r; }));
+	await new Promise((r) => setTimeout(r, 10));
+	const menu = w.document.createElement("a");
+	menu.href = "/build.php?gid=16&newdid=2";
+	menu.addEventListener("click", (event) => event.preventDefault());
+	w.document.body.appendChild(menu);
+	menu.click();
+	w.dispatchEvent(new w.Event("pagehide"));
+	assert.deepEqual(state.beacons, ["/dorf1.php?newdid=1"]);
+	release(); await burst;
+	assert.equal(state.server, "1");
+});
 test("no switch → restores original village", async () => {
 	const { w, state } = setup();
 	await w.eval("withVillageLock(() => fetch('/x?newdid=3'))");

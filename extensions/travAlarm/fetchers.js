@@ -258,8 +258,8 @@ function withVillageLock(asyncFn) {
 // ==========================================
 // USER VILLAGE SWITCHES
 // A deliberate switch during a burst must win over the restore. Sidebar entries
-// are `<a href="#">` (the id is only on data-did), so the URL alone cannot
-// reveal a switch; watch clicks as well as navigations carrying `newdid=`.
+// are `<a href="#">` (the id is only on data-did). Restrict detection to those
+// controls because ordinary menu links can also carry `newdid=` for context.
 // ==========================================
 const _villageChannel =
 	typeof BroadcastChannel === "function"
@@ -299,21 +299,14 @@ if (typeof window !== "undefined") {
 			const link = event.target?.closest?.("a");
 			if (!link) return;
 			const entry = link.closest(".villageList .listEntry[data-did]");
+			if (!entry) return;
 			_noteUserSwitch(
-				entry?.getAttribute("data-did") ||
+				entry.getAttribute("data-did") ||
 					(link.getAttribute("href") || "").match(/[?&]newdid=(\d+)/)?.[1],
 			);
 		},
 		true,
 	);
-	try {
-		window.navigation?.addEventListener("navigate", (event) => {
-			const did = event.destination?.url?.match(/[?&]newdid=(\d+)/)?.[1];
-			if (did) _noteUserSwitch(did);
-		});
-	} catch {
-		/* Navigation API unavailable; the click listener still applies. */
-	}
 }
 
 // Safety net: if the page is being unloaded (refresh, navigation, tab close)
