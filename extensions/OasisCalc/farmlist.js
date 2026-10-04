@@ -94,9 +94,15 @@
     return copy.textContent.replace(BIDI, "").trim();
   }
 
+  function rowDistance(row) {
+    const text = row.querySelector("td.distance")?.textContent?.replace(BIDI, "").trim();
+    const value = Number.parseFloat(text?.replace(",", "."));
+    return Number.isFinite(value) ? value : Infinity;
+  }
+
   // Name sort leaves every "Unoccupied oasis" in one block in arbitrary order.
   // Within each run of same-named oases, group by bonus (lumber → clay → iron
-  // → crop, unknown last), keeping the game's order inside each group.
+  // → crop, unknown last), then by distance within each group.
   function groupOases() {
     for (const table of document.querySelectorAll("table.slots")) {
       // The game marks the active sort column with an arrow lacking .inactive.
@@ -116,7 +122,7 @@
         const name = targetName(cell);
         if (name !== runName) flush();
         runName = name;
-        run.push({ row, bonus: bonuses[readKey(cell)] || "" });
+        run.push({ row, bonus: bonuses[readKey(cell)] || "", distance: rowDistance(row) });
       }
       flush();
     }
@@ -127,7 +133,8 @@
       .map((r, i) => ({ ...r, i }))
       .sort((a, b) => {
         if (!a.bonus !== !b.bonus) return a.bonus ? -1 : 1;
-        return a.bonus < b.bonus ? -1 : a.bonus > b.bonus ? 1 : a.i - b.i;
+        if (a.bonus !== b.bonus) return a.bonus < b.bonus ? -1 : 1;
+        return a.distance - b.distance || a.i - b.i;
       });
     if (sorted.every((r, i) => r.i === i)) return;
     const after = run[run.length - 1].row.nextSibling;

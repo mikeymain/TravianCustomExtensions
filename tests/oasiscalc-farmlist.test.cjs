@@ -7,9 +7,9 @@ const { JSDOM } = require('jsdom');
 const script = fs.readFileSync(path.join(__dirname, '../extensions/OasisCalc/farmlist.js'), 'utf8');
 const host = 'ts6.x1.europe.travian.com';
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const row = (label, x, y, pop) => `<tr class="slot"><td class="target"><a href="/karte.php?x=${x}&amp;y=${y}">${label}
+const row = (label, x, y, pop, distance = 0) => `<tr class="slot"><td class="target"><a href="/karte.php?x=${x}&amp;y=${y}">${label}
   <span class="coordinates"><span class="coordinateX">(${x}</span><span class="coordinateY">${y})</span></span></a></td>
-  <td class="population"><span>${pop}</span></td></tr>`;
+  <td class="population"><span>${pop}</span></td><td class="distance">${distance}</td></tr>`;
 const lists = `<div class="buildRallyPointFarmList"><table class="slots"><tbody>
   ${row('Unoccupied oasis', 91, '\u2212' + '66', 0)}
   ${row('Occupied oasis', 93, -72, 0)}
@@ -17,8 +17,8 @@ const lists = `<div class="buildRallyPointFarmList"><table class="slots"><tbody>
   ${row('Some village', 90, -60, 312)}
 </tbody></table></div>`;
 
-function harness(urlPath, stored) {
-  const dom = new JSDOM(`<html><body>${lists}</body></html>`, { url: `https://${host}${urlPath}`, runScripts: 'outside-only' });
+function harness(urlPath, stored, content = lists) {
+  const dom = new JSDOM(`<html><body>${content}</body></html>`, { url: `https://${host}${urlPath}`, runScripts: 'outside-only' });
   const w = dom.window, local = { ...stored }, listeners = [];
   w.chrome = { storage: {
     local: { get: async keys => Object.fromEntries(keys.filter(k => k in local).map(k => [k, local[k]])) },
@@ -110,4 +110,23 @@ test('name sort groups same-named oases by bonus type, only while name sort is a
       assert.deepEqual(order, expected);
     } finally { w.close(); }
   }
+});
+
+test('name sort orders oases by distance within each bonus type', async () => {
+  const arrow = '<svg class="sortingArrow up"></svg>';
+  const content = `<div class="buildRallyPointFarmList"><table class="slots"><thead><tr><th class="target">${arrow}</th></tr></thead><tbody>
+    ${row('Unoccupied oasis', 1, 1, 0, 12.5)}
+    ${row('Unoccupied oasis', 2, 2, 0, 3.25)}
+    ${row('Unoccupied oasis', 3, 3, 0, 8.75)}
+    ${row('Unoccupied oasis', 4, 4, 0, 4.5)}
+  </tbody></table></div>`;
+  const h = harness('/build.php?gid=16&tt=99', { [`ob_${host}`]: {
+    '1|1': '4:50', '2|2': '4:50', '3|3': '1:25', '4|4': '1:25',
+  } }, content);
+  try {
+    await wait(250);
+    const order = [...h.w.document.querySelectorAll('tr.slot td.target a')]
+      .map(a => new URL(a.href).searchParams.get('x'));
+    assert.deepEqual(order, ['4', '3', '2', '1']);
+  } finally { h.close(); }
 });
