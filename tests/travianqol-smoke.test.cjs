@@ -13,7 +13,7 @@ const sidebar = `<div class="villageList"><div class="listEntry"><span class="na
 
 function harness(urlPath, body, stored = {}) {
   const dom = new JSDOM(`<html><body>${body}</body></html>`, { url: `https://ts1.x1.europe.travian.com${urlPath}`, runScripts: 'outside-only' });
-  const w = dom.window, local = { ...stored }, gets = [], sets = [];
+  const w = dom.window, local = { ...stored }, gets = [], sets = [], messages = [];
   Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; } });
   const get = (keys, cb) => {
     gets.push(keys);
@@ -27,12 +27,12 @@ function harness(urlPath, body, stored = {}) {
       local: { get, set: (o, cb) => { sets.push(o); Object.assign(local, o); cb?.(); return Promise.resolve(); } },
       onChanged: { addListener() {} },
     },
-    runtime: { onMessage: { addListener() {} }, sendMessage() {} },
+    runtime: { onMessage: { addListener() {} }, sendMessage(message) { messages.push(message); } },
   };
   w.browser = w.chrome;
   const ctx = dom.getInternalVMContext();
   for (const f of scripts) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
-  return { w, doc: w.document, gets, sets, close: () => w.close() };
+  return { w, doc: w.document, gets, sets, messages, close: () => w.close() };
 }
 
 test('a plain page does not load loot settings', async () => {
@@ -85,5 +85,32 @@ test('loot tooltip loads settings on demand and badges the unit count', async ()
     root.style.visibility = 'visible';
     await wait(30);
     assert.match(root.querySelector('.tlw-tip-line')?.textContent || '', /10 Clubswinger/);
+  } finally { h.close(); }
+});
+
+test('right-clicking a checked farm-list row opens only checked target links', async () => {
+  const farmList = `<div class="buildRallyPointFarmList"><table class="slots"><tbody>
+    <tr class="slot"><td><input type="checkbox" checked></td><td class="target"><a href="/karte.php?x=4&amp;y=5">A</a></td></tr>
+    <tr class="slot"><td><input type="checkbox"></td><td class="target"><a href="/karte.php?x=6&amp;y=7">B</a></td></tr>
+    <tr class="slot"><td><input type="checkbox" checked></td><td class="target"><a href="/karte.php?x=8&amp;y=9">C</a></td></tr>
+  </tbody></table></div>`;
+  const h = harness('/build.php?gid=16&tt=99', farmList);
+  try {
+    await wait(30);
+    const firstRow = h.doc.querySelector('tr.slot');
+    firstRow.dispatchEvent(new h.w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 120 }));
+    const action = h.doc.querySelector('[role="menuitem"]');
+    assert.match(action?.textContent || '', /Open 2 selected targets in tabs/);
+    action.click();
+    assert.equal(h.messages.at(-1)?.action, 'qol_open_tabs');
+    assert.deepEqual(Array.from(h.messages.at(-1)?.urls || []), [
+      'https://ts1.x1.europe.travian.com/karte.php?x=4&y=5',
+      'https://ts1.x1.europe.travian.com/karte.php?x=8&y=9',
+    ]);
+    const unselected = h.doc.querySelectorAll('tr.slot')[1];
+    const contextMenuEvent = new h.w.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    unselected.dispatchEvent(contextMenuEvent);
+    assert.equal(contextMenuEvent.defaultPrevented, false);
+    assert.equal(h.doc.querySelector('[role="menu"]').hidden, true);
   } finally { h.close(); }
 });

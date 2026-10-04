@@ -17,7 +17,12 @@
 	const anchors = new WeakMap();
 	let clickHandler = null;
 	let mousedownHandler = null;
+	let contextmenuHandler = null;
+	let dismissHandler = null;
+	let keydownHandler = null;
+	let scrollHandler = null;
 	let styleEl = null;
+	let menuEl = null;
 
 	// Tiny stylesheet that lightens any row containing a checked target box,
 	// so the current multi-selection is visible at a glance. :has() is used
@@ -37,6 +42,12 @@
 		[class*="raidListEntry"]:has(input[type="checkbox"]:checked) > * {
 			background-color: #4e505c !important;
 		}
+	`;
+	const MENU_CSS = `
+		._tqfl-menu { position: fixed; z-index: 2147483647; min-width: 210px; padding: 4px; border: 1px solid #777; border-radius: 4px; background: #262832; box-shadow: 0 4px 14px #0009; }
+		._tqfl-menu[hidden] { display: none; }
+		._tqfl-menu button { display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: 2px; background: transparent; color: #f4f4f6; text-align: left; cursor: pointer; }
+		._tqfl-menu button:hover, ._tqfl-menu button:focus { background: #4e505c; outline: none; }
 	`;
 
 	// Selector for any farm list container on the page. Used both to find the
@@ -77,6 +88,54 @@
 		// via its delegated change handler and updates state from. Result:
 		// our shift/ctrl-selection sticks across re-renders.
 		cb.click();
+	}
+
+	function selectedTargetLinks(list) {
+		const urls = [];
+		for (const checkbox of getCheckboxes(list)) {
+			if (!checkbox.checked) continue;
+			const row = checkbox.closest('tr, [class*="slotRow"], [class*="raidListEntry"]');
+			const link = row?.querySelector('td.target a[href*="karte.php"], a[href*="karte.php"]');
+			if (!link) continue;
+			try {
+				const url = new URL(link.href, location.href);
+				if (url.origin === location.origin && url.pathname === '/karte.php') urls.push(url.href);
+			} catch { /* malformed target link */ }
+		}
+		return [...new Set(urls)];
+	}
+
+	function hideMenu() {
+		if (menuEl) menuEl.hidden = true;
+	}
+
+	function showMenu(ev, list) {
+		const urls = selectedTargetLinks(list);
+		if (!urls.length) return hideMenu();
+		if (!menuEl) {
+			menuEl = document.createElement('div');
+			menuEl.className = '_tqfl-menu';
+			menuEl.setAttribute('role', 'menu');
+			const action = document.createElement('button');
+			action.type = 'button';
+			action.setAttribute('role', 'menuitem');
+			action.addEventListener('click', () => {
+				const currentList = menuEl._list;
+				const currentUrls = currentList && selectedTargetLinks(currentList);
+				hideMenu();
+				if (currentUrls?.length) chrome.runtime.sendMessage({ action: 'qol_open_tabs', urls: currentUrls });
+			});
+			menuEl.appendChild(action);
+			document.body.appendChild(menuEl);
+		}
+		menuEl._list = list;
+		const action = menuEl.querySelector('button');
+		action.textContent = `Open ${urls.length} selected target${urls.length === 1 ? '' : 's'} in tabs`;
+		menuEl.hidden = false;
+		const rect = menuEl.getBoundingClientRect();
+		menuEl.style.left = `${Math.max(8, Math.min(ev.clientX, window.innerWidth - rect.width - 8))}px`;
+		menuEl.style.top = `${Math.max(8, Math.min(ev.clientY, window.innerHeight - rect.height - 8))}px`;
+		action.focus();
 	}
 
 	function onClick(ev) {
@@ -151,7 +210,7 @@
 	window.TravianQoL.register({
 		id: 'farmlist-multi-select',
 		label: 'Farm list multi-select',
-		description: 'Shift-click to select a range of farm list targets; Ctrl/Cmd-click to toggle one without losing the others.',
+		description: 'Shift-click to select a range, Ctrl/Cmd-click to toggle targets, and right-click a checked row to open selected targets in tabs.',
 		init() {
 			// Only attach on the farm list page. Travian's raid list lives at
 			// build.php?gid=16&tt=99 (rally point → "Send farm list" tab). We
@@ -170,6 +229,24 @@
 			// can preventDefault on the native checkbox toggle.
 			document.addEventListener('click', clickHandler, true);
 
+			contextmenuHandler = (ev) => {
+				const row = ev.target.closest('tr, [class*="slotRow"], [class*="raidListEntry"]');
+				const list = row && findList(row);
+				const checkbox = row?.querySelector('input[type="checkbox"]');
+				if (!list || !checkbox?.checked) return hideMenu();
+				const urls = selectedTargetLinks(list);
+				if (!urls.length) return hideMenu();
+				ev.preventDefault();
+				showMenu(ev, list);
+			};
+			document.addEventListener('contextmenu', contextmenuHandler, true);
+			dismissHandler = (ev) => { if (!menuEl?.contains(ev.target)) hideMenu(); };
+			document.addEventListener('click', dismissHandler, true);
+			keydownHandler = (ev) => { if (ev.key === 'Escape') hideMenu(); };
+			document.addEventListener('keydown', keydownHandler, true);
+			scrollHandler = hideMenu;
+			window.addEventListener('scroll', scrollHandler, true);
+
 			// Shift-click would otherwise extend the browser's text selection
 			// across the rows we're trying to multi-select. Cancelling the
 			// mousedown's default for shift-clicks inside a list suppresses the
@@ -183,7 +260,7 @@
 
 			styleEl = document.createElement('style');
 			styleEl.dataset.travianQol = 'farmlist-multi-select';
-			styleEl.textContent = HIGHLIGHT_CSS;
+			styleEl.textContent = HIGHLIGHT_CSS + MENU_CSS;
 			document.documentElement.appendChild(styleEl);
 		},
 		destroy() {
@@ -195,6 +272,24 @@
 				document.removeEventListener('mousedown', mousedownHandler, true);
 				mousedownHandler = null;
 			}
+			if (contextmenuHandler) {
+				document.removeEventListener('contextmenu', contextmenuHandler, true);
+				contextmenuHandler = null;
+			}
+			if (dismissHandler) {
+				document.removeEventListener('click', dismissHandler, true);
+				dismissHandler = null;
+			}
+			if (keydownHandler) {
+				document.removeEventListener('keydown', keydownHandler, true);
+				keydownHandler = null;
+			}
+			if (scrollHandler) {
+				window.removeEventListener('scroll', scrollHandler, true);
+				scrollHandler = null;
+			}
+			menuEl?.remove();
+			menuEl = null;
 			if (styleEl) {
 				styleEl.remove();
 				styleEl = null;
