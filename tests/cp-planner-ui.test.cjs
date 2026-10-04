@@ -242,3 +242,30 @@ test("raising a focused TH control to 10 immediately enables large parties", asy
 	await p.flush();
 	assert.equal(p.w.document.querySelector(".lc-check").disabled, false);
 });
+test("exporting the forecast log downloads the stored samples", async (t) => {
+	const entries = [{ t: at, reason: "scan", cp: 1000, eta: { parties: at } }];
+	const p = await popup({ [`tsp_log_${url}`]: entries });
+	t.after(p.close);
+	let blob = null,
+		download = null;
+	p.w.URL.createObjectURL = (value) => {
+		blob = value;
+		return "blob:log";
+	};
+	p.w.URL.revokeObjectURL = () => {};
+	p.w.HTMLAnchorElement.prototype.click = function () {
+		download = this.download;
+	};
+	p.w.document.querySelector("#exportLog").click();
+	await p.flush();
+	const file = JSON.parse(await blob.text());
+	assert.equal(file.kind, "tsp-forecast-log");
+	assert.equal(file.server, url);
+	assert.equal(file.entries.length, 1);
+	assert.equal(file.current.totalCp, 1000);
+	assert.match(download, /^cp-forecast-ts12\.x1\.international\.travian\.com-/);
+	assert.equal(
+		p.w.document.querySelector("#targetDate").textContent,
+		"Exported 1 entries",
+	);
+});

@@ -159,3 +159,129 @@ test("legacy escaped village names retain their settings on the first new scan",
 	assert.equal(next.villages[0].townHall, 12);
 	assert.equal(next.villages[0].largeCel, true);
 });
+const snapshot = (overrides = {}) => ({
+	totalCp: 1000,
+	lastUpdate: at,
+	actualDailyCp: 240,
+	speed: 1,
+	villages: [
+		{ id: "1", name: "v", cpProduction: 240, townHall: 1, smallCel: true },
+	],
+	...overrides,
+});
+test("an unchanged CP reading projects production from its first appearance", () => {
+	const hour = 3600000;
+	const read = (previous, hours, totalCp) =>
+		data.mergeScan(previous, {
+			observedAt: at + hours * hour,
+			totalCp,
+			actualDailyCp: 24,
+		});
+	let state = read(undefined, 0, 167);
+	state = read(state, 5, 167);
+	state = read(state, 10, 167);
+	assert.equal(state.lastUpdate, at + 10 * hour, "the reading itself is fresh");
+	assert.equal(state.cpSince, at);
+	const inputs = data.forecastInputs(state, 500, at + 10 * hour);
+	assert.equal(inputs.dt, 10 * 3600);
+	assert.equal(
+		Math.round(data.predictSettlement(inputs).currentCp * 1000) / 1000,
+		177,
+		"167 + 24 CP/day for 10 h",
+	);
+	state = read(state, 11, 178);
+	assert.equal(state.cpSince, at + 11 * hour);
+});
+test("rate history keeps each change and one reading before the window", () => {
+	const dayMs = 86400000;
+	let state;
+	for (const [days, daily] of [
+		[0, 300],
+		[1, 300],
+		[2, 330],
+		[4, 360],
+		[4.5, 390],
+		[5, 390],
+	])
+		state = data.mergeScan(state, {
+			observedAt: at + days * dayMs,
+			totalCp: 1000 + days * 400,
+			actualDailyCp: daily,
+		});
+	assert.deepEqual(JSON.parse(JSON.stringify(state.rateHistory)), [
+		[at + 2 * dayMs, 330],
+		[at + 4 * dayMs, 360],
+		[at + 4.5 * dayMs, 390],
+	]);
+	const inputs = data.forecastInputs(state, 99999, at + 5 * dayMs);
+	// The window opens at day 2 with 330/day: +60 CP/day over 3 days.
+	assert.equal(Math.round(inputs.measuredAccel * 86400 * 86400), 20);
+	const entry = data.forecastEntry(state, 99999, at + 5 * dayMs, "scan");
+	assert.equal(entry.measuredAccelPerDay, 20);
+});
+test("forecast samples record absolute ETAs for every scenario", () => {
+	const entry = data.forecastEntry(snapshot(), 2000, at, "scan", "2.2");
+	assert.equal(entry.cp, 1000);
+	assert.equal(entry.daily, 240);
+	assert.equal(entry.eta.baseline, at + 100 * 3600000);
+	assert.ok(entry.eta.parties < entry.eta.baseline);
+	assert.equal(entry.villages[0].th, 1);
+	assert.equal(entry.villages[0].sc, true);
+	assert.equal(data.forecastEntry({ villages: [] }, 2000, at, "scan"), null);
+	const stalled = snapshot({ actualDailyCp: 0, villages: [] });
+	assert.equal(data.forecastEntry(stalled, 2000, at, "scan").eta.parties, null);
+});
+test("forecast log throttles scans but keeps the target crossing", () => {
+	const entry = (minutes, cp, reason = "scan") =>
+		data.forecastEntry(
+			snapshot({ totalCp: cp, lastUpdate: at + minutes * 60000 }),
+			2000,
+			at + minutes * 60000,
+			reason,
+		);
+	let log = data.appendForecastLog([], entry(0, 1000));
+	log = data.appendForecastLog(log, entry(5, 1001));
+	assert.equal(log.length, 1);
+	log = data.appendForecastLog(log, entry(30, 1005));
+	assert.equal(log.length, 2);
+	assert.equal(log[1].villages, undefined, "unchanged villages are omitted");
+	log = data.appendForecastLog(log, entry(35, 2001));
+	assert.equal(log.length, 3, "first scan at or above the target is logged");
+	log = data.appendForecastLog(log, entry(35, 2001));
+	assert.equal(log.length, 3, "a repeated observation is not logged");
+});
+test("rapid settings edits collapse into one sample", () => {
+	const edit = (minutes, townHall) =>
+		data.forecastEntry(
+			snapshot({
+				villages: [{ id: "1", cpProduction: 240, townHall, smallCel: true }],
+			}),
+			2000,
+			at + minutes * 60000,
+			"settings",
+		);
+	let log = data.appendForecastLog([], edit(0, 1));
+	log = data.appendForecastLog(log, edit(0.5, 2));
+	log = data.appendForecastLog(log, edit(1, 3));
+	assert.equal(log.length, 1);
+	assert.equal(log[0].villages[0].th, 3);
+	log = data.appendForecastLog(log, edit(5, 4));
+	assert.equal(log.length, 2);
+});
+test("trimming the forecast log keeps village settings on the oldest entry", () => {
+	let log = [];
+	for (let i = 0; i < 3005; i++)
+		log = data.appendForecastLog(
+			log,
+			data.forecastEntry(
+				snapshot({ totalCp: 1000 + i, lastUpdate: at + i * 1800000 }),
+				99999,
+				at + i * 1800000,
+				"scan",
+			),
+		);
+	assert.equal(log.length, 3000);
+	assert.equal(log[0].cp, 1005);
+	assert.equal(log[0].villages[0].th, 1);
+	assert.equal(log[1].villages, undefined);
+});

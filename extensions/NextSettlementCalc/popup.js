@@ -4,8 +4,8 @@
 	const {
 		api,
 		CP_REQUIREMENTS,
-		SECS_PER_DAY,
 		predictSettlement,
+		forecastInputs,
 		normalizeSpeed,
 		normalizeTownHall,
 		nonNegative,
@@ -15,6 +15,7 @@
 		formatHMS,
 		storageKey,
 		targetCpKey,
+		logKey,
 		serverOrigin,
 	} = TSP;
 	let server = null,
@@ -304,19 +305,7 @@
 			return;
 		}
 		const target = Number(dom.targetSlot.value);
-		const daily =
-			data.actualDailyCp ??
-			data.villages.reduce((sum, v) => sum + nonNegative(v.cpProduction), 0);
-		const inputs = {
-			totalCp: data.totalCp,
-			passiveRate: nonNegative(daily) / SECS_PER_DAY,
-			passiveAccel: data.passiveAccel,
-			villages: data.villages,
-			speed: data.speed,
-			target,
-			dt: (now - data.lastUpdate) / 1000,
-			now,
-		};
+		const inputs = forecastInputs(data, target, now);
 		const result = predictSettlement(inputs);
 		if (dom.forecastDetails) {
 			const plans = data.villages.some((v) => v.smallCel || v.largeCel);
@@ -406,6 +395,40 @@
 		copyFeedbackUntil = Date.now() + 1500;
 		calculate();
 	}
+	/** Download the forecast history so the model can be checked offline. */
+	async function exportLog() {
+		if (!server) return;
+		const selected = server;
+		const stored = await api.storage.local.get([
+			logKey(selected),
+			storageKey(selected),
+			targetCpKey(selected),
+		]);
+		const entries = stored[logKey(selected)] || [];
+		const file = {
+			kind: "tsp-forecast-log",
+			format: 1,
+			server: selected,
+			exportedAt: Date.now(),
+			extensionVersion: api.runtime.getManifest?.().version,
+			target: stored[targetCpKey(selected)],
+			current: stored[storageKey(selected)],
+			entries,
+		};
+		const url = URL.createObjectURL(
+			new Blob([JSON.stringify(file)], { type: "application/json" }),
+		);
+		const link = make("a");
+		link.href = url;
+		link.download = `cp-forecast-${new URL(selected).hostname}-${new Date().toISOString().slice(0, 10)}.json`;
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(url), 10000);
+		copyFeedback = entries.length
+			? `Exported ${entries.length} entries`
+			: "No log entries yet";
+		copyFeedbackUntil = Date.now() + 1500;
+		calculate();
+	}
 	document.addEventListener("DOMContentLoaded", async () => {
 		for (const id of [
 			"serverSelect",
@@ -417,6 +440,7 @@
 			"totalProdDisplay",
 			"villageList",
 			"alarmToggle",
+			"exportLog",
 			"dateRow",
 			"refreshIndicator",
 			"progressFill",
@@ -482,6 +506,7 @@
 				updateMuteIcon();
 				request("SET_MUTED", { muted }).catch(report);
 			});
+			dom.exportLog.addEventListener("click", () => exportLog().catch(report));
 			dom.dateRow.addEventListener("click", copyTime);
 			dom.dateRow.addEventListener("keydown", (event) => {
 				if (event.key === "Enter" || event.key === " ") {

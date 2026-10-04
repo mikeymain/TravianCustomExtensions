@@ -47,6 +47,10 @@ globalThis.TSP = (() => {
 		 * spurt into infinite growth on a long endgame horizon.
 		 */
 		MAX_GROWTH: 2.5,
+		/** Measure our own production readings over this many recent days. */
+		MEASURED_DAYS: 3,
+		/** A shorter span of readings is not evidence of growth. */
+		MIN_MEASURED_HOURS: 12,
 	};
 
 	// =========================================================================
@@ -251,6 +255,30 @@ globalThis.TSP = (() => {
 		return variance ? Math.max(0, covariance / variance / DAY_SQUARED) : 0;
 	}
 
+	/**
+	 * Production growth the planner observed itself: the change in daily CP
+	 * over the last MEASURED_DAYS. `history` holds [time, daily CP] pairs, each
+	 * the first reading of that rate; `daily` was read at `at`.
+	 */
+	function measuredRateSlope(history, daily, at) {
+		const finite = Number.isFinite;
+		if (!Array.isArray(history) || !finite(daily) || !finite(at)) return 0;
+		const from = at - TREND.MEASURED_DAYS * SECS_PER_DAY * 1000;
+		let start = null;
+		for (const entry of history) {
+			if (!Array.isArray(entry) || !finite(entry[0]) || !finite(entry[1]))
+				continue;
+			if (entry[0] <= from) start = [from, entry[1]];
+			else {
+				start ??= entry;
+				break;
+			}
+		}
+		const span = start ? (at - start[0]) / 1000 : 0;
+		if (span < TREND.MIN_MEASURED_HOURS * SECS_PER_HOUR) return 0;
+		return Math.max(0, (daily - start[1]) / SECS_PER_DAY / span);
+	}
+
 	function passiveGain(v, a, cap, seconds) {
 		if (seconds <= 0) return 0;
 		if (!a) return v * seconds;
@@ -274,18 +302,38 @@ globalThis.TSP = (() => {
 		);
 	}
 
+	/** Seconds from now until the running celebration ends; null when none runs. */
+	function cooldownEnd(village, now, elapsed) {
+		if (Number.isFinite(village.cooldownEndsAt))
+			return village.cooldownEndsAt > 0
+				? (village.cooldownEndsAt - now) / 1000
+				: null;
+		const timer = nonNegative(village.timerSeconds);
+		return timer > 0 ? timer - nonNegative(elapsed) : null;
+	}
+
 	/**
 	 * Current CP includes only observed CP plus estimated passive production.
 	 * Celebration checkboxes form a per-village queue (small before large).
-	 * Active parties paid their CP already; their timers delay the next start.
+	 * Active parties paid their CP already; the next one starts when their
+	 * timer ends, even if it ended after the last village reading. Rewards
+	 * that started before the CP measurement are already part of it.
 	 * Summing scheduled rewards analytically avoids a lossy event-count cutoff.
 	 */
 	function predictSettlement(p = {}) {
 		const total = nonNegative(p.totalCp);
 		const rate = nonNegative(p.passiveRate);
-		// Building history is an optional scenario, never a measured rate change.
-		const accel = p.useGrowthTrend ? nonNegative(p.passiveAccel) : 0;
+		// The main forecast continues the production growth we measured, never
+		// faster than the game's building history. Continuing that history
+		// trend in full is the separate, optimistic scenario.
+		const history = nonNegative(p.passiveAccel);
+		const measured = nonNegative(p.measuredAccel);
+		const trend = Number.isFinite(p.passiveAccel)
+			? Math.min(measured, history)
+			: measured;
+		const accel = p.useGrowthTrend ? Math.max(trend, history) : trend;
 		const elapsed = nonNegative(p.dt);
+		const observed = -elapsed; // the CP measurement, in seconds from now
 		const cap = rate * TREND.MAX_GROWTH;
 		const currentCp = total + rate * elapsed;
 		const velocity = rate;
@@ -313,20 +361,38 @@ globalThis.TSP = (() => {
 					.filter((party) => party.duration > 0);
 				if (!queue.length) return [];
 				const cycle = queue.reduce((sum, party) => sum + party.duration, 0);
-				let offset = cooldownRemaining(village, now, elapsed);
-				return queue.map(({ type, duration }) => {
-					const party = {
-						type,
-						duration: cycle,
-						first: offset,
-						reward: Math.min(
-							nonNegative(village.cpProduction),
-							CEL_CAPS.small / factor,
-						),
-					};
+				const reward = Math.min(
+					nonNegative(village.cpProduction),
+					CEL_CAPS.small / factor,
+				);
+				const end = cooldownEnd(village, now, elapsed);
+				const scheduled = [];
+				// No single celebration lasts longer than `longest`, so a longer
+				// timer includes a queued party. It pays once, when it starts.
+				const longest = Math.max(
+					getCelebrationDuration("small", village.townHall, p.speed),
+					getCelebrationDuration("large", village.townHall, p.speed),
+				);
+				if (end !== null && end > longest + 60) {
+					const last = queue.at(-1);
+					scheduled.push({
+						type: last.type,
+						duration: Infinity,
+						first: end - last.duration,
+						reward,
+					});
+				}
+				let offset = end ?? 0;
+				for (const { type, duration } of queue) {
+					let first = offset;
+					// A party chained to an elapsed cooldown that started before the
+					// CP measurement has paid already, and so has each repeat.
+					if (end !== null && first <= observed)
+						first += (Math.floor((observed - first) / cycle) + 1) * cycle;
+					scheduled.push({ type, duration: cycle, first, reward });
 					offset += duration;
-					return party;
-				});
+				}
+				return scheduled;
 			});
 		const futureCp = (seconds) => {
 			let value = currentCp + passiveGain(velocity, accel, cap, seconds);
@@ -340,9 +406,11 @@ globalThis.TSP = (() => {
 				const rewardCap = Math.min(cap * SECS_PER_DAY, CEL_CAPS.large / factor);
 				const firstReward = Math.min(
 					rewardCap,
-					(velocity + accel * party.first) * SECS_PER_DAY,
+					(velocity + accel * Math.max(0, party.first)) * SECS_PER_DAY,
 				);
-				const step = accel * party.duration * SECS_PER_DAY;
+				const step = Number.isFinite(party.duration)
+					? accel * party.duration * SECS_PER_DAY
+					: 0;
 				const rising =
 					step > 0
 						? Math.min(
@@ -389,6 +457,7 @@ globalThis.TSP = (() => {
 	}
 	const storageKey = (server) => `tsp_data_${server}`;
 	const targetCpKey = (server) => `tsp_target_cp_${server}`;
+	const logKey = (server) => `tsp_log_${server}`;
 	return {
 		api,
 		SECS_PER_DAY,
@@ -399,7 +468,9 @@ globalThis.TSP = (() => {
 		parseGameNumber,
 		extractJson,
 		extractProgression,
+		TREND,
 		computeRateSlope,
+		measuredRateSlope,
 		predictSettlement,
 		formatDuration,
 		formatHMS,
@@ -407,5 +478,6 @@ globalThis.TSP = (() => {
 		cooldownRemaining,
 		storageKey,
 		targetCpKey,
+		logKey,
 	};
 })();

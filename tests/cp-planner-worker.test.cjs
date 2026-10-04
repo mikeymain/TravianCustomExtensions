@@ -98,6 +98,41 @@ test("concurrent scans and edits retain both fresh readings and user settings", 
 	assert.equal(w.data[key].villages[0].townHall, 12);
 	assert.equal(w.data[key].villages[0].largeCel, true);
 });
+test("scans, village edits and target changes are written to the forecast log", async () => {
+	const logKey = `tsp_log_${url}`;
+	const w = await worker({
+		tsp_servers: [url],
+		tsp_last_viewed: url,
+		[targetKey]: 2000,
+		[key]: {
+			totalCp: 1000,
+			lastUpdate: Date.now(),
+			actualDailyCp: 240,
+			villages: [{ id: "1", name: "v", townHall: 1, smallCel: true }],
+		},
+	});
+	await w.send({
+		action: "SAVE_SCAN",
+		url,
+		scan: { hasData: true, totalCp: 1001, observedAt: Date.now() + 1 },
+	});
+	await w.send({
+		action: "UPDATE_VILLAGE",
+		url,
+		id: "1",
+		updates: { townHall: 2 },
+	});
+	await w.send({ action: "SET_TARGET", url, target: 8000 });
+	await w.flush();
+	const log = w.data[logKey];
+	assert.deepEqual(
+		log.map((e) => e.reason),
+		["scan", "settings", "target"],
+	);
+	assert.equal(log[1].villages[0].th, 2);
+	assert.equal(log[2].target, 8000);
+	assert.ok(log.every((e) => Number.isFinite(e.eta.parties)));
+});
 test("login HTML is reported as refresh failure without overwriting data", async () => {
 	const w = await worker(
 		{ tsp_servers: [url], [key]: { totalCp: 123, lastUpdate: 100 } },

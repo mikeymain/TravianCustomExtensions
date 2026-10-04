@@ -1,6 +1,6 @@
 # CP Planner (NextSettlementCalc)
 
-Chrome Manifest V3 extension for forecasting when an account will have enough culture points for a selected village slot. Version 2.2.
+Chrome Manifest V3 extension for forecasting when an account will have enough culture points for a selected village slot. Version 2.3.
 
 ## Forecasts
 
@@ -8,11 +8,15 @@ The main estimate uses the latest measured cumulative CP and daily production. B
 
 `current CP = measured CP + daily production × elapsed seconds / 86400`
 
+Elapsed time counts from when the measured value first appeared. The game can publish CP late: a small account once read 167 CP for 11 hours, then 170. Repeating an unchanged value therefore does not restart the projection.
+
 With no celebration plans, the remaining time is `(target − current CP) / daily production` days. For example, the live snapshot used during verification had 991 CP, 159 CP/day and a 2,000 CP target: approximately 6 days, 8 hours and 18 minutes, matching the game's displayed baseline.
 
 Each village can queue a small party, a large party, or both. When both are selected, Small starts first and Large waits until Small finishes; the two then repeat as a cycle within that village. Villages run their queues independently. An observed cooldown delays the first queued start; without one, the first party starts now. CP is awarded at the start, not at the end. Already active parties have already paid their reward; their cooldowns never produce a second observed reward. The forecast assumes enough resources and that the player starts each queued party when available. It does not start parties in the game.
 
-The popup shows the baseline without future parties alongside the plan. A separate **If building growth continues** estimate uses the recent production-history slope, capped at 2.5 times current production. This is an optimistic scenario, not part of current CP or the main estimate. Unscheduled building upgrades, artwork, tasks, equipment, missed parties and special-world bonuses can change the actual date. The planner updates its baseline on the next successful reading. Village town hall levels must be set to the actual levels.
+When a cooldown ends before the next village reading, the next party is assumed to have started when it ended, not when the forecast runs. If that start precedes the latest CP measurement, the measurement already includes the reward. A timer longer than any single celebration means a party is queued behind the running one; that party pays when the running one ends. Both rules depend on correct town hall levels.
+
+The main estimate also continues production growth the planner has measured itself: the change in daily CP over the last three days, once readings span at least 12 hours. It never grows faster than the game's production-history slope. The popup shows the baseline without future parties alongside the plan. A separate **If building growth continues** estimate continues the full production-history slope. Both growth projections are capped at 2.5 times current production. This history scenario is optimistic and is not part of current CP or the main estimate. Unscheduled building upgrades, artwork, tasks, equipment, missed parties and special-world bonuses can change the actual date. The planner updates its baseline on the next successful reading. Village town hall levels must be set to the actual levels.
 
 The forecast sums repeating future rewards and searches for the first target crossing. It has no 5,000-event cutoff and does not walk every past cooldown. Elapsed hypothetical parties are never added to current CP or used to trigger alarms.
 
@@ -57,6 +61,18 @@ Every five minutes the worker requests a rescan from matching open tabs and fall
 The alarm follows the selected server and target. Initial selection is saved automatically, including single-server installations. The target remains selected after it is reached. Alarm checks use observed CP plus passive extrapolation, never planned rewards or hypothetical growth.
 
 Notifications and dismissal state survive worker suspension. Clicking or closing the notification dismisses that target until it is selected again. Muting stops current sound immediately. Audio plays in one matching game tab; if browser autoplay blocks it, a subsequent user gesture retries while the alarm is active. With no matching game tab, the desktop notification is still available.
+
+## Forecast log
+
+To measure and tune the model, the worker stores forecast samples in `tsp_log_<server>`. A sample is recorded for a fresh CP measurement (at most one every 30 minutes, plus the first measurement at or above the target), for each village edit (stepper clicks within two minutes merge into one sample) and for each target change. Each sample holds the observed CP and timestamp, the production inputs, the history and measured growth (`accelPerDay`, `measuredAccelPerDay`), the target, and absolute ETAs for three scenarios. `parties` is the main forecast. `baseline` is the main forecast without future celebrations. `growth` assumes the history trend continues. Village settings are stored only when they change. The log keeps the newest 3000 samples, roughly two months.
+
+The ⤓ button in the popup downloads the selected server's log as JSON. To summarize it:
+
+```sh
+node scripts/cp-forecast-report.cjs cp-forecast-<server>-<date>.json
+```
+
+For reached targets, the report shows the forecast error (bias and mean absolute error, in hours) grouped by how far ahead the forecast was made. For targets not yet reached, it shows how much each ETA drifted per day; a good forecast stays put. It also lists each settings change, including cooldown changes, with the ETA shift it caused.
 
 ## Development and verification
 

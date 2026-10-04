@@ -11,8 +11,15 @@ Object.assign(
 			normalizeSpeed,
 			normalizeTownHall,
 			nonNegative,
+			predictSettlement,
+			measuredRateSlope,
 			CP_REQUIREMENTS,
+			SECS_PER_DAY,
+			TREND,
 		} = TSP;
+		const LOG_INTERVAL = 30 * 60000; // one scan entry per 30 min
+		const LOG_EDIT_MERGE = 2 * 60000; // stepper clicks collapse into one edit
+		const LOG_MAX = 3000; // ~60 days of scan entries per server
 		const validNumber = (value) =>
 			typeof value === "number" && Number.isFinite(value) && value >= 0;
 		function serverOrigin(value) {
@@ -140,6 +147,16 @@ Object.assign(
 				validNumber(totalCp) || validNumber(actualDailyCp) || !!villages;
 			return scan;
 		}
+		/** [time, daily CP] at each rate change, trimmed to the measured window. */
+		function recordRate(previous, at, daily) {
+			const history = (Array.isArray(previous) ? previous : []).filter(
+				(entry) => Array.isArray(entry) && entry[0] <= at,
+			);
+			if (history.at(-1)?.[1] !== daily) history.push([at, daily]);
+			const from = at - TREND.MEASURED_DAYS * SECS_PER_DAY * 1000;
+			const anchor = history.findLastIndex(([time]) => time <= from);
+			return anchor > 0 ? history.slice(anchor) : history;
+		}
 		function mergeScan(previous = {}, scan) {
 			const next = { ...previous };
 			const oldVillages = (
@@ -162,10 +179,22 @@ Object.assign(
 				validNumber(scan.totalCp) &&
 				observedAt >= nonNegative(previous.lastUpdate)
 			) {
+				// The game can publish CP late, so an unchanged value only shows
+				// it has not moved since it first appeared. Project from there.
+				next.cpSince =
+					scan.totalCp === previous.totalCp && previous.lastUpdate > 0
+						? previous.cpSince || previous.lastUpdate
+						: observedAt;
 				next.totalCp = scan.totalCp;
 				next.lastUpdate = observedAt;
-				if (validNumber(scan.actualDailyCp))
+				if (validNumber(scan.actualDailyCp)) {
 					next.actualDailyCp = scan.actualDailyCp;
+					next.rateHistory = recordRate(
+						previous.rateHistory,
+						observedAt,
+						scan.actualDailyCp,
+					);
+				}
 				if (validNumber(scan.passiveAccel))
 					next.passiveAccel = scan.passiveAccel;
 			} else if (!previous.lastUpdate && validNumber(scan.actualDailyCp))
@@ -223,6 +252,130 @@ Object.assign(
 				}),
 			};
 		}
-		return { serverOrigin, parsePage, mergeScan, updateVillage };
+		function defaultTarget(data) {
+			const thresholds = CP_REQUIREMENTS[normalizeSpeed(data?.speed)];
+			return (
+				thresholds.find((cp) => cp > nonNegative(data?.totalCp)) ||
+				thresholds.at(-1)
+			);
+		}
+		function forecastInputs(data, target, now) {
+			const villages = (data.villages || []).filter(Boolean);
+			const daily =
+				data.actualDailyCp ??
+				villages.reduce((sum, v) => sum + nonNegative(v.cpProduction), 0);
+			return {
+				totalCp: data.totalCp,
+				passiveRate: nonNegative(daily) / SECS_PER_DAY,
+				passiveAccel: data.passiveAccel,
+				measuredAccel: measuredRateSlope(
+					data.rateHistory,
+					data.actualDailyCp,
+					data.lastUpdate,
+				),
+				villages,
+				speed: data.speed,
+				target,
+				dt: (now - (data.cpSince || data.lastUpdate)) / 1000,
+				now,
+			};
+		}
+		/**
+		 * One forecast sample for later accuracy analysis. ETAs are absolute
+		 * timestamps (null = no forecast) so samples taken at different times
+		 * can be compared with the moment the target was actually reached.
+		 */
+		const perDaySquared = (accel) =>
+			Math.round(nonNegative(accel) * SECS_PER_DAY * SECS_PER_DAY * 100) / 100;
+		function forecastEntry(data, target, now, reason, model) {
+			if (!validNumber(data?.totalCp) || !data.lastUpdate) return null;
+			const inputs = forecastInputs(data, target, now);
+			const eta = (options) => {
+				const { seconds } = predictSettlement({ ...inputs, ...options });
+				return target > 0 && Number.isFinite(seconds)
+					? Math.round(now + seconds * 1000)
+					: null;
+			};
+			return {
+				t: now,
+				reason,
+				model,
+				obsAt: data.lastUpdate,
+				cp: data.totalCp,
+				daily: Math.round(inputs.passiveRate * SECS_PER_DAY * 100) / 100,
+				accelPerDay: perDaySquared(data.passiveAccel),
+				measuredAccelPerDay: perDaySquared(inputs.measuredAccel),
+				speed: normalizeSpeed(data.speed),
+				target,
+				eta: {
+					parties: eta({}),
+					baseline: eta({ villages: [] }),
+					growth: eta({ useGrowthTrend: true }),
+				},
+				villages: inputs.villages.map((v) => ({
+					id: String(v.id || v.name),
+					name: v.name,
+					cp: nonNegative(v.cpProduction),
+					th: normalizeTownHall(v.townHall),
+					sc: !!v.smallCel,
+					lc: !!v.largeCel,
+					cd: nonNegative(v.cooldownEndsAt),
+				})),
+			};
+		}
+		const loggedVillages = (log) => log.findLast((e) => e.villages)?.villages;
+		/**
+		 * Append a sample, throttling scans to LOG_INTERVAL (except the scan that
+		 * first reaches the target) and storing villages only when they change.
+		 */
+		function appendForecastLog(previous, entry) {
+			const log = (Array.isArray(previous) ? previous : []).filter(Boolean);
+			if (!entry) return log;
+			let last = log.at(-1);
+			if (
+				entry.reason !== "scan" &&
+				last?.reason === entry.reason &&
+				entry.t - last.t < LOG_EDIT_MERGE
+			) {
+				log.pop();
+				last = log.at(-1);
+			} else if (entry.reason === "scan" && last) {
+				const reached = entry.target > 0 && entry.cp >= entry.target;
+				const crossed = reached && !(last.cp >= entry.target);
+				if (
+					!(entry.obsAt > last.obsAt) ||
+					(!crossed &&
+						entry.target === last.target &&
+						entry.t - last.t < LOG_INTERVAL)
+				)
+					return log;
+			}
+			const { villages, ...rest } = entry;
+			log.push(
+				JSON.stringify(villages) === JSON.stringify(loggedVillages(log))
+					? rest
+					: entry,
+			);
+			const drop = log.length - LOG_MAX;
+			if (drop > 0) {
+				if (!log[drop].villages)
+					log[drop] = {
+						...log[drop],
+						villages: loggedVillages(log.slice(0, drop + 1)),
+					};
+				log.splice(0, drop);
+			}
+			return log;
+		}
+		return {
+			serverOrigin,
+			parsePage,
+			mergeScan,
+			updateVillage,
+			defaultTarget,
+			forecastInputs,
+			forecastEntry,
+			appendForecastLog,
+		};
 	})(),
 );

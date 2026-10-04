@@ -64,21 +64,66 @@ test("elapsed cooldowns do not fabricate rewards in current CP", () => {
 	});
 	assert.equal(result.currentCp, 120);
 });
-test("long cooldowns are not shortened modulo celebration duration", () => {
+test("a timer longer than one celebration pays its queued party at its start", () => {
+	const predict = (target) =>
+		tsp.predictSettlement({
+			totalCp: 0,
+			passiveRate: 0,
+			villages: [
+				{
+					smallCel: true,
+					townHall: 1,
+					cpProduction: 100,
+					timerSeconds: day * 2 + 10,
+				},
+			],
+			target,
+		});
+	assert.equal(Math.round(predict(100).seconds), day + 10);
+	assert.equal(
+		Math.round(predict(200).seconds),
+		day * 2 + 10,
+		"the next planned party still waits for the whole timer",
+	);
+});
+test("a party chained to a cooldown before the CP reading is not paid twice", () => {
+	// Measured 10 min ago, after the cooldown ended 30 min ago: the reward of
+	// the party that started then is already in totalCp.
 	const result = tsp.predictSettlement({
-		totalCp: 0,
+		totalCp: 1000,
 		passiveRate: 0,
+		now,
+		dt: 600,
 		villages: [
 			{
 				smallCel: true,
 				townHall: 1,
 				cpProduction: 100,
-				timerSeconds: day * 2 + 10,
+				cooldownEndsAt: now - 1800000,
 			},
 		],
-		target: 100,
+		target: 1100,
 	});
-	assert.equal(Math.round(result.seconds), day * 2 + 10);
+	assert.equal(Math.round(result.seconds), day - 1800);
+});
+test("a party chained to a cooldown after the CP reading still pays", () => {
+	const result = tsp.predictSettlement({
+		totalCp: 1000,
+		passiveRate: 0,
+		now,
+		dt: 1800,
+		villages: [
+			{
+				smallCel: true,
+				townHall: 1,
+				cpProduction: 100,
+				cooldownEndsAt: now - 600000,
+			},
+		],
+		target: 1100,
+	});
+	assert.equal(result.seconds, 0);
+	assert.equal(result.currentCp, 1000, "it is forecast, not current CP");
 });
 test("predictions include celebrations beyond 5000 events", () => {
 	const result = tsp.predictSettlement({
@@ -143,6 +188,46 @@ test("main forecast does not assume that historical building growth continues", 
 		target: 2000,
 	});
 	assert.ok(Math.abs(result.seconds - ((2000 - 991) / 159) * day) < 0.001);
+});
+test("main forecast continues measured growth, capped by the history trend", () => {
+	const base = { totalCp: 0, passiveRate: 100 / day, target: 110 };
+	// 100 CP/day growing 20 CP/day per day: 100 + 20 / 2 = 110 CP after a day.
+	const measured = tsp.predictSettlement({
+		...base,
+		measuredAccel: 20 / (day * day),
+		passiveAccel: 35 / (day * day),
+	});
+	assert.ok(Math.abs(measured.seconds - day) < 1);
+	const capped = tsp.predictSettlement({
+		...base,
+		measuredAccel: 50 / (day * day),
+		passiveAccel: 20 / (day * day),
+	});
+	assert.ok(Math.abs(capped.seconds - day) < 1);
+	const growth = tsp.predictSettlement({
+		...base,
+		measuredAccel: 20 / (day * day),
+		passiveAccel: 35 / (day * day),
+		useGrowthTrend: true,
+	});
+	assert.ok(growth.seconds < measured.seconds - 1000);
+});
+test("measured growth needs half a day of readings within the window", () => {
+	const at = now + 4 * day * 1000;
+	const perDay2 = (value) => Math.round(value * day * day * 100) / 100;
+	assert.equal(tsp.measuredRateSlope([[at - 6 * 3600000, 400]], 430, at), 0);
+	assert.equal(
+		perDay2(tsp.measuredRateSlope([[at - day * 1000, 400]], 430, at)),
+		30,
+	);
+	// 300/day held from 4 days ago until 12 h ago: the window opens at 300.
+	const history = [
+		[now, 300],
+		[at - 43200000, 400],
+	];
+	assert.equal(perDay2(tsp.measuredRateSlope(history, 390, at)), 30);
+	assert.equal(tsp.measuredRateSlope(history, 200, at), 0);
+	assert.equal(tsp.measuredRateSlope([null, [NaN, 1]], 430, at), 0);
 });
 test("growth is a separate scenario and never fabricates current CP", () => {
 	const base = {

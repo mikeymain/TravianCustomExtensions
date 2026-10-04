@@ -8,11 +8,14 @@ const {
 	updateVillage,
 	storageKey,
 	targetCpKey,
+	logKey,
 	CP_REQUIREMENTS,
 	normalizeSpeed,
 	predictSettlement,
-	SECS_PER_DAY,
-	nonNegative,
+	defaultTarget,
+	forecastInputs,
+	forecastEntry,
+	appendForecastLog,
 } = TSP;
 
 // All read/modify/write operations run here, in order, across every context.
@@ -25,6 +28,30 @@ function serialize(operation) {
 const pendingFetches = new Map();
 const NOTIFICATION_ID = "tsp-alarm-notif";
 const ALARM_KEY = "tsp_alarm_state";
+
+// Forecast history for tuning the model. Call only inside serialize().
+async function recordForecast(origin, reason) {
+	const key = storageKey(origin);
+	const stored = await api.storage.local.get([
+		key,
+		targetCpKey(origin),
+		logKey(origin),
+	]);
+	const data = stored[key];
+	const target = stored[targetCpKey(origin)] || defaultTarget(data);
+	const entry = forecastEntry(
+		data,
+		target,
+		Date.now(),
+		reason,
+		api.runtime.getManifest?.().version,
+	);
+	if (!entry) return;
+	const previous = stored[logKey(origin)] || [];
+	const log = appendForecastLog(previous, entry);
+	if (log.length !== previous.length || log.at(-1) !== previous.at(-1))
+		await api.storage.local.set({ [logKey(origin)]: log });
+}
 
 async function saveScan(origin, scan) {
 	if (!scan?.hasData) return false;
@@ -45,6 +72,7 @@ async function saveScan(origin, scan) {
 				? { tsp_last_viewed: origin }
 				: {}),
 		});
+		await recordForecast(origin, "scan");
 	});
 	return true;
 }
@@ -95,26 +123,13 @@ async function checkAlarmCondition() {
 		if (data?.lastUpdate) {
 			target = stored[targetCpKey(origin)];
 			if (!target) {
-				const thresholds = CP_REQUIREMENTS[normalizeSpeed(data.speed)];
-				target =
-					thresholds.find((cp) => cp > nonNegative(data.totalCp)) ||
-					thresholds.at(-1);
+				target = defaultTarget(data);
 				await api.storage.local.set({ [targetCpKey(origin)]: target });
 			}
 			// Hypothetical celebrations never count as current CP for alarms.
 			const result = predictSettlement({
-				totalCp: data.totalCp,
-				passiveRate:
-					nonNegative(
-						data.actualDailyCp ??
-							(data.villages || []).reduce(
-								(sum, v) => sum + nonNegative(v?.cpProduction),
-								0,
-							),
-					) / SECS_PER_DAY,
-				passiveAccel: data.passiveAccel,
-				dt: (Date.now() - data.lastUpdate) / 1000,
-				target,
+				...forecastInputs(data, target, Date.now()),
+				villages: [],
 			});
 			ready = result.currentCp >= target && state.dismissed[origin] !== target;
 		}
@@ -283,6 +298,7 @@ api.runtime.onMessage.addListener((request, sender, sendResponse) => {
 									request.updates || {},
 								),
 							});
+							await recordForecast(origin, "settings");
 						} else if (request.action === "SET_TARGET") {
 							const target = Number(request.target);
 							if (
@@ -301,6 +317,7 @@ api.runtime.onMessage.addListener((request, sender, sendResponse) => {
 								[targetCpKey(origin)]: target,
 								[ALARM_KEY]: state,
 							});
+							await recordForecast(origin, "target");
 						}
 					}
 					return { success: true };
