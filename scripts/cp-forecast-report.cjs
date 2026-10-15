@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Summarise a CP Planner forecast log exported from the popup (⤓ button).
+ * Summarise a Next Settlement Calc forecast log exported from the popup (⤓ button).
  *
  *   node scripts/cp-forecast-report.cjs cp-forecast-<server>-<date>.json
  *

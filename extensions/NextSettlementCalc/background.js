@@ -22,7 +22,7 @@ const {
 let writes = Promise.resolve();
 function serialize(operation) {
 	const result = writes.then(operation);
-	writes = result.catch((error) => console.warn("CP Planner:", error.message));
+	writes = result.catch((error) => console.warn("Next Settlement Calc:", error.message));
 	return result;
 }
 const pendingFetches = new Map();
@@ -356,7 +356,7 @@ api.alarms.onAlarm.addListener((alarm) => {
 	if (alarm.name === "checkCP") serialize(checkAlarmCondition);
 	if (alarm.name === "autoFetchCP")
 		refreshServers().catch((error) =>
-			console.warn("CP Planner refresh:", error.message),
+			console.warn("Next Settlement Calc refresh:", error.message),
 		);
 });
 api.runtime.onInstalled.addListener(() => ensureAlarms().catch(console.warn));

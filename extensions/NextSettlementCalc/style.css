@@ -1,5 +1,5 @@
 /* =========================================================================
-   Travian CP Planner — Obsidian Glass Theme
+   Travian Next Settlement Calc — Obsidian Glass Theme
    ========================================================================= */
 
 :root {
@@ -93,6 +93,10 @@ body {
 .brand-icon {
 	color: var(--text-secondary);
 	flex-shrink: 0;
+}
+
+.multi-server .brand-title {
+	display: none; /* the server picker needs the room */
 }
 
 .brand-title {

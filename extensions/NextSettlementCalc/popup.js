@@ -37,7 +37,7 @@
 		if (!response?.success)
 			throw new Error(
 				response?.error ||
-					"Could not update CP Planner. Please reload the extension or try again.",
+					"Could not update Next Settlement Calc. Please reload the extension or try again.",
 			);
 		return response;
 	}
@@ -478,6 +478,7 @@
 				}),
 			);
 			dom.serverSelect.style.display = servers.length > 1 ? "block" : "none";
+			dom.serverSelect.parentElement.classList.toggle("multi-server", servers.length > 1);
 			dom.serverSelect.value = server || "";
 			dom.serverSelect.addEventListener("change", (event) =>
 				selectServer(event.target.value).catch(report),
