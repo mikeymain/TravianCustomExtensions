@@ -96,14 +96,14 @@
 			const labelText = document.createElement('span');
 			labelText.textContent = feature.label || feature.id;
 			label.appendChild(labelText);
-			// A small scope tag next to the label. "Hot" means destroy() can
-			// tear the feature down live; "Page" means it needs a page reload
-			// to apply. Derived from whether the module exposes destroy().
-			const tag = document.createElement('span');
-			const isHot = typeof feature.destroy === 'function';
-			tag.className = 'tag ' + (isHot ? 'tag--hot' : 'tag--page');
-			tag.textContent = isHot ? 'Hot-toggle' : 'On refresh';
-			label.appendChild(tag);
+			// Features without destroy() can't be torn down live, so they get a
+			// small "On refresh" tag: toggling them needs a page reload.
+			if (typeof feature.destroy !== 'function') {
+				const tag = document.createElement('span');
+				tag.className = 'tag tag--page';
+				tag.textContent = 'On refresh';
+				label.appendChild(tag);
+			}
 			const desc = document.createElement('div');
 			desc.className = 'desc';
 			desc.textContent = feature.description || '';

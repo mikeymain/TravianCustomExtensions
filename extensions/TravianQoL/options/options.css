@@ -383,11 +383,6 @@ body {
 	border: 1px solid var(--border-subtle);
 	line-height: 1.4;
 }
-.feature .tag--hot {
-	background: var(--emerald-dim);
-	color: var(--emerald);
-	border-color: rgba(52, 211, 153, 0.2);
-}
 .feature .tag--page {
 	background: rgba(96, 165, 250, 0.1);
 	color: var(--blue);
