@@ -346,6 +346,7 @@
 		if (settleTimer) clearTimeout(settleTimer);
 		settleTimer = null;
 		guardNavigation(!!runner);
+		renderPill();
 		trace('ad', kind);
 		if (kind === 'done') {
 			try {
@@ -386,6 +387,7 @@
 		} catch (e) {}
 		ensureStyle();
 		guardNavigation(true);
+		renderPill();
 	}
 
 	function onAdClosed() {
@@ -413,7 +415,7 @@
 	// it instead of starting a second ad. Ad buttons clicked inside the game
 	// frame are always queued (their ad would otherwise play full-screen there).
 	//
-	// Queued ads run in a small "runner" iframe in the bottom-left corner, so
+	// Queued ads run in a small "runner" iframe in the bottom-right corner, so
 	// the page the player is on is never touched. Before starting an item we
 	// fetch its page and check the button is ready (a build's button stays
 	// disabled while the build slots are busy, a bonus box until its bonus is
@@ -524,7 +526,7 @@
 			pill = document.createElement('div');
 			pill.id = PILL_ID;
 			pill.style.cssText =
-				'position:fixed;left:12px;bottom:12px;z-index:2147482000;display:flex;gap:8px;align-items:center;' +
+				'position:fixed;right:12px;bottom:12px;z-index:2147482000;display:flex;gap:8px;align-items:center;' +
 				'padding:6px 10px;border-radius:6px;background:#4a148c;color:#fff;font:600 12px/1.3 Verdana,Arial,sans-serif;' +
 				'box-shadow:0 2px 10px rgba(0,0,0,.4)';
 			const text = document.createElement('span');
@@ -542,8 +544,8 @@
 		const text = pill.firstChild;
 		text.textContent = `Ad queue (${queue.length})${runner ? ' — playing' : ''}`;
 		text.title = queue.map((q, i) => `${i + 1}. ${q.label}`).join('\n');
-		// Sit above the runner frame while it plays.
-		pill.style.bottom = runner ? '220px' : '12px';
+		// Sit above the ad panel (runner frame or parked dialog) while one plays.
+		pill.style.bottom = runner || adActive ? '240px' : '12px';
 	}
 
 	// "+ Queue" next to video-ad buttons in `doc` (the page itself, or
@@ -658,8 +660,8 @@
 		frame.title = 'Queued video ad';
 		frame.setAttribute('scrolling', 'no');
 		frame.style.cssText =
-			'position:fixed;left:12px;bottom:12px;width:720px;height:480px;transform:scale(.4);' +
-			'transform-origin:bottom left;border:3px solid #6a1b9a;border-radius:6px;z-index:2147481000;background:#000';
+			'position:fixed;right:12px;bottom:12px;width:720px;height:480px;transform:scale(.4);' +
+			'transform-origin:bottom right;border:3px solid #6a1b9a;border-radius:6px;z-index:2147481000;background:#000';
 		runner = { item, frame, phase: 'loading', startedAt: Date.now(), endedAt: null, leaseAt: Date.now(), timer: null };
 		frame.addEventListener('load', onRunnerLoad);
 		frame.src = item.path;
