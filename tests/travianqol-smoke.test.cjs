@@ -167,6 +167,7 @@ test('skip-ads runs a ready queued ad in the corner runner frame', async () => {
     const runner = h.doc.getElementById('travianqol-skip-ads-runner');
     assert.ok(runner, 'runner frame opened');
     assert.match(runner.src, /\/build\.php\?id=1$/);
+    assert.equal(runner.getAttribute('scrolling'), 'no', 'no scrollbars in the preview');
   } finally { h.close(); }
 });
 

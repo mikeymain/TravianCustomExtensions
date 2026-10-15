@@ -656,6 +656,7 @@
 		const frame = document.createElement('iframe');
 		frame.id = RUNNER_ID;
 		frame.title = 'Queued video ad';
+		frame.setAttribute('scrolling', 'no');
 		frame.style.cssText =
 			'position:fixed;left:12px;bottom:12px;width:720px;height:480px;transform:scale(.4);' +
 			'transform-origin:bottom left;border:3px solid #6a1b9a;border-radius:6px;z-index:2147481000;background:#000';
@@ -669,7 +670,19 @@
 		trace('running queued ad', item.label);
 	}
 
+	// The preview is small; hide the page's scrollbars (layout is unchanged).
+	const RUNNER_CSS =
+		'html, body, * { scrollbar-width: none !important; } ::-webkit-scrollbar { display: none !important; }';
+
 	function onRunnerLoad() {
+		try {
+			const doc = runner && runner.frame.contentDocument;
+			if (doc) {
+				const style = doc.createElement('style');
+				style.textContent = RUNNER_CSS;
+				(doc.head || doc.documentElement).appendChild(style);
+			}
+		} catch (e) {}
 		if (runner && runner.phase === 'loading') {
 			runner.phase = 'finding';
 			runner.startedAt = Date.now();
