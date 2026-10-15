@@ -22,14 +22,9 @@ async function syncHeroStats(force) {
   }
 
   try {
-    await sleep(800 + Math.random() * 1500);
     const res = await fetch("/api/v1/hero/v2/screen/attributes", {
       credentials: "include",
-      referrer: location.origin + "/hero",
-      headers: {
-        Accept: "application/json",
-        "Accept-Language": navigator.language || "en-US,en;q=0.9",
-      },
+      headers: { Accept: "application/json" },
     });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();

@@ -449,6 +449,7 @@ function _noteNewdidTarget(vid) {
  * @param {number} cooldownMs
  */
 function canFetch(key, cooldownMs) {
+	if (!isPlayerActive()) return false;
 	const f = fetchState[key];
 	if (f.isFetching || Date.now() - f.lastTime < cooldownMs) return false;
 	f.isFetching = true;
@@ -630,6 +631,8 @@ async function fetchTrainingData() {
 // ==========================================
 const STORAGE_THRESHOLD = 3600000; // 1h in ms
 const GRANARY_BURST_MS = 600000; // 10 min between starving-village switch bursts
+const VILLAGE_SWITCH_GAP_MS = 1500; // between consecutive newdid= fetches
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Fetches dorf1 for a given village and returns the "granary empty in" delay
@@ -750,9 +753,8 @@ async function fetchWarehouseData() {
 			});
 
 			// Reading a starving village's "empty in" timer needs a newdid=
-			// switch, so: at most once per GRANARY_BURST_MS across all tabs, the
-			// jitter is spent before switching, and the villages are fetched in
-			// parallel so the server is off the user's village for one round trip.
+			// switch, so: at most once per GRANARY_BURST_MS across all tabs, and
+			// one village at a time, spaced like a player clicking through them.
 			const granaryTsKey = `_twGranaryTs_${serverTag}`;
 			const lastGranary = parseInt(localStorage.getItem(granaryTsKey), 10) || 0;
 			if (starvingRows.length > 0 && Date.now() - lastGranary < GRANARY_BURST_MS) {
@@ -767,9 +769,11 @@ async function fetchWarehouseData() {
 				}
 				await new Promise((r) => setTimeout(r, jitterMs(1500)));
 				await withVillageLock(async () => {
-					const delays = await Promise.all(
-						starvingRows.map(({ vDid }) => fetchGranaryEmptyDelay(vDid)),
-					);
+					const delays = [];
+					for (const [i, { vDid }] of starvingRows.entries()) {
+						if (i > 0) await sleepMs(VILLAGE_SWITCH_GAP_MS);
+						delays.push(await fetchGranaryEmptyDelay(vDid));
+					}
 					starvingRows.forEach(({ vName }, i) => {
 						if (!(delays[i] > 0 && delays[i] < STORAGE_THRESHOLD)) return;
 						const alarmName = `🌾 Granary Empty | ${vName} ${serverTag}`;
@@ -962,7 +966,8 @@ async function checkResourceVillageAttacks() {
 	// Fetch rally point for each attacked village
 	try {
 		await withVillageLock(async () => {
-			for (const vid of villagesToCheck) {
+			for (const [i, vid] of villagesToCheck.entries()) {
+				if (i > 0) await sleepMs(VILLAGE_SWITCH_GAP_MS);
 				if (isFetchingRally) break;
 				const attacks = await fetchAndParseRallyPoint(vid);
 				if (attacks && attacks.length > 0) {
@@ -1044,6 +1049,7 @@ function scanForSidebarAttacksAndFetch() {
 	if (
 		villagesToFetch.size > 0 &&
 		!isFetchingRally &&
+		isPlayerActive() &&
 		now - Math.max(lastRallyFetchTime, persistedRallyTs) > 60000
 	) {
 		lastRallyFetchTime = now;
@@ -1055,17 +1061,18 @@ function scanForSidebarAttacksAndFetch() {
 
 		const fetchOrder = Array.from(villagesToFetch);
 		withVillageLock(async () => {
-			const fetchPromises = fetchOrder.map((idKey) => {
-				const vid = idKey === "CURRENT" ? null : idKey;
-				return fetchAndParseRallyPoint(vid);
-			});
-			const results = await Promise.allSettled(fetchPromises);
+			// One village at a time, spaced like a player clicking through them.
 			const allFetchedAlarms = [];
-			results.forEach((res) => {
-				if (res.status === "fulfilled" && res.value) {
-					allFetchedAlarms.push(...res.value);
+			for (const [i, idKey] of fetchOrder.entries()) {
+				if (i > 0) await sleepMs(VILLAGE_SWITCH_GAP_MS);
+				const vid = idKey === "CURRENT" ? null : idKey;
+				try {
+					const alarms = await fetchAndParseRallyPoint(vid);
+					if (alarms) allFetchedAlarms.push(...alarms);
+				} catch {
+					/* silenced */
 				}
-			});
+			}
 			if (allFetchedAlarms.length > 0) {
 				api.runtime.sendMessage({
 					type: "REFRESH_ALARMS",

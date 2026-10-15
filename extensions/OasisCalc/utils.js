@@ -54,16 +54,7 @@ let _cachedServerType = undefined;
 async function detectServerTypeFromStats() {
   if (_cachedServerType !== undefined) return _cachedServerType;
   try {
-    await sleep(1200 + Math.random() * 1800);
-    const res = await fetch("/statistics/general", {
-      credentials: "include",
-      referrer: location.origin + "/statistics",
-      headers: {
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": navigator.language || "en-US,en;q=0.9",
-      },
-    });
+    const res = await fetch("/statistics/general", { credentials: "include" });
     const html = await res.text();
     const doc = new DOMParser().parseFromString(html, "text/html");
 

@@ -185,29 +185,9 @@ function closeDatabaseView() {
 }
 
 async function fetchVillageTroops(did) {
-  const dorfUrl = did ? `/dorf1.php?newdid=${did}` : "/dorf1.php";
-  // Navigate to village overview first — creates a real referrer chain
-  await sleep(200 + Math.random() * 400);
-  await fetch(dorfUrl, {
-    credentials: "include",
-    referrer: location.href,
-    headers: {
-      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-      "Accept-Language": navigator.language || "en-US,en;q=0.9",
-    },
-  });
-
-  await sleep(500 + Math.random() * 700);
   const base = "/build.php?gid=16&tt=1&filter=3";
   const url = did ? `${base}&newdid=${did}` : base;
-  const res = await fetch(url, {
-    credentials: "include",
-    referrer: location.origin + dorfUrl,
-    headers: {
-      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-      "Accept-Language": navigator.language || "en-US,en;q=0.9",
-    },
-  });
+  const res = await fetch(url, { credentials: "include" });
   const text = await res.text();
   const parser = new DOMParser();
   const doc = parser.parseFromString(text, "text/html");
@@ -256,17 +236,9 @@ async function fetchVillageTroops(did) {
  * @returns {Promise<Object<string, number>|null>} unit id ("u1") → level
  */
 async function fetchVillageSmithy(did) {
-  await sleep(500 + Math.random() * 700);
   const base = "/build.php?gid=13";
   const url = did ? `${base}&newdid=${did}` : base;
-  const res = await fetch(url, {
-    credentials: "include",
-    referrer: location.origin + "/dorf2.php",
-    headers: {
-      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-      "Accept-Language": navigator.language || "en-US,en;q=0.9",
-    },
-  });
+  const res = await fetch(url, { credentials: "include" });
   const text = await res.text();
   const doc = new DOMParser().parseFromString(text, "text/html");
 

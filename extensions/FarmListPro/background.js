@@ -80,15 +80,31 @@ try {
 // whatever routing fits now that protection has ended.
 chrome.alarms.create('flp:bpCheck', { periodInMinutes: 60, when: Date.now() + 5000 });
 
-// Report inbox poll — self-rescheduling with 30–45 s jitter. Chrome's MV3
-// alarm floor is 30 s; anything lower silently clamps. Jitter keeps the
-// cadence from being a flat periodic signature. Quiet hours (02:00–07:00
-// local) gate inside openInboxScrape().
+// Report inbox poll — every 2–3 min, and only while the player is actually at
+// a Travian tab (see isPlayerActive). An unattended browser sends nothing.
 function scheduleNextPoll() {
-	const minutes = 0.5 + Math.random() * 0.25; // 30–45 s
+	const minutes = 2 + Math.random(); // 2–3 min
 	chrome.alarms.create('flp:reportPoll', { delayInMinutes: minutes });
 }
 chrome.alarms.create('flp:reportPoll', { delayInMinutes: 0.5 });
+
+// The player counts as active when a Travian tab is the selected tab of a
+// non-minimized window (it may sit unfocused on another monitor) and the
+// computer has seen input within the last 10 minutes.
+const ACTIVE_IDLE_SECONDS = 600;
+async function isPlayerActive() {
+	try {
+		if ((await chrome.idle.queryState(ACTIVE_IDLE_SECONDS)) !== 'active') return false;
+		const tabs = await chrome.tabs.query({ active: true, url: '*://*.travian.com/*' });
+		for (const tab of tabs) {
+			const win = await chrome.windows.get(tab.windowId);
+			if (win.state !== 'minimized') return true;
+		}
+		return false;
+	} catch {
+		return false;
+	}
+}
 
 
 // The moment we act on a BP expiry: the end of the minute the protection ends
@@ -223,8 +239,8 @@ chrome.alarms.onAlarm.addListener(alarm => {
 // --- Report scraping ---------------------------------------------------------
 //
 // Tab-based scraper. Single concurrent scrape, 15s watchdog per tab, 2-10s
-// jitter between consecutive scrapes. Inbox poll self-reschedules with 4-7
-// min jitter and skips quiet hours (02:00-07:00 local).
+// jitter between consecutive scrapes. Inbox poll self-reschedules every 2-3
+// min, runs only while the player is active, and skips quiet hours (02:00-07:00 local).
 
 let scrapeInProgress = false; // user-initiated requeue queue gate
 let autoFetchInProgress = false; // auto-poll inbox-walk overlap guard
@@ -296,6 +312,7 @@ async function openInboxScrape() {
 	const hour = new Date().getHours();
 	if (hour >= 2 && hour < 7) return;
 	if (autoFetchInProgress) return; // overlap guard, not the scrapeInProgress queue gate
+	if (!(await isPlayerActive())) return;
 	const tab = await findGameTab();
 	if (!tab) return; // no Travian tab open → user is offline; skip
 	const origin = new URL(tab.url).origin;

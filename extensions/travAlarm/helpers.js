@@ -253,6 +253,25 @@ async function restoreVillageColors() {
   }
 }
 
+// Background fetches only run while this tab is visible (e.g. on a second
+// monitor) and the computer is in use. The background publishes the system
+// idle state ("active" | "idle" | "locked") under _w4idle.
+let _systemIdleState = "active";
+try {
+  api.storage.local.get("_w4idle").then((r) => {
+    if (r?._w4idle) _systemIdleState = r._w4idle;
+  });
+  api.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes._w4idle) _systemIdleState = changes._w4idle.newValue;
+  });
+} catch {
+  /* storage unavailable: stay "active" */
+}
+
+function isPlayerActive() {
+  return !document.hidden && _systemIdleState === "active";
+}
+
 function getResourceValue(wrapper, typePrefix) {
   const icon = wrapper.querySelector(`.${typePrefix}, .${typePrefix}Big`);
   if (!icon) return 0;

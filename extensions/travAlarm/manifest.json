@@ -1,13 +1,14 @@
 {
 	"manifest_version": 3,
 	"name": "TravAlarm",
-	"version": "3.25",
+	"version": "3.27",
 	"permissions": [
 		"notifications",
 		"alarms",
 		"storage",
 		"contextMenus",
-		"offscreen"
+		"offscreen",
+		"idle"
 	],
 	"host_permissions": ["*://*.travian.com/*"],
 	"background": {

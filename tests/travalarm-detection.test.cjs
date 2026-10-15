@@ -15,7 +15,7 @@ function harness(html = '') {
   w.chrome = { runtime: { sendMessage: async m => { messages.push(m); } } };
   vm.runInContext(fs.readFileSync(path.join(root, 'state.js'), 'utf8'), dom.getInternalVMContext());
   vm.runInContext(fs.readFileSync(path.join(root, 'fetchers.js'), 'utf8'), dom.getInternalVMContext());
-  w.eval('withVillageLock = async fn => fn();');
+  w.eval('withVillageLock = async fn => fn(); var __active = true; isPlayerActive = () => __active;');
   return { w, messages, fetched, now: () => now, advance(ms) { now += ms; },
     sidebarFetch() { w.__fetch = async id => { fetched.push(id); return []; }; w.eval('fetchAndParseRallyPoint = __fetch'); },
     async parse(html, ok = true) { w.fetch = async () => ({ ok, text: async () => html }); return w.fetchAndParseRallyPoint('42'); },
@@ -44,6 +44,11 @@ test('failed HTTP response cannot produce alarms from an error page', async () =
 test('incoming marker is not suppressed by unrelated hero or tooltip', () => {
   const h = harness('<div class="villageList"><li class="listEntry" data-did="42"><span class="incomingTroops"><svg class="attack"></svg></span><span class="hero-icon"></span></li></div><div class="tippy-content">Adventure to oasis</div>');
   try { h.sidebarFetch(); h.w.scanForSidebarAttacksAndFetch(); assert.deepEqual(h.fetched, ['42']); }
+  finally { h.close(); }
+});
+test('no rally fetch while the player is inactive', () => {
+  const h = harness('<div class="villageList"><li class="listEntry" data-did="42"><span class="incomingTroops"><svg class="attack"></svg></span></li></div>');
+  try { h.sidebarFetch(); h.w.eval('__active = false'); h.w.scanForSidebarAttacksAndFetch(); assert.equal(h.fetched.length, 0); }
   finally { h.close(); }
 });
 test('outbound hero icon alone does not count as incoming', () => {

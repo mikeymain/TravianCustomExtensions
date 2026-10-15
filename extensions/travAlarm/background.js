@@ -37,6 +37,18 @@ const STORAGE_KEYS = {
 };
 const ALARM_TICK = "_w4tick";
 
+// Content scripts can't read chrome.idle, so publish the system idle state to
+// storage. They pause background fetches once nobody has touched the computer
+// for 10 minutes or the screen is locked.
+const IDLE_KEY = "_w4idle";
+const IDLE_SECONDS = 600;
+if (chrome.idle) {
+  const publishIdle = (state) => chrome.storage.local.set({ [IDLE_KEY]: state });
+  chrome.idle.setDetectionInterval(IDLE_SECONDS);
+  chrome.idle.onStateChanged.addListener(publishIdle);
+  chrome.idle.queryState(IDLE_SECONDS, publishIdle);
+}
+
 const DUPLICATE_THRESHOLD_MS = 5000; // two alarms with the same name within 5s = duplicate
 
 // ==========================================
