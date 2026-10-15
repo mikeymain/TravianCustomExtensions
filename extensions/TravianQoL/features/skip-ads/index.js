@@ -426,6 +426,8 @@
 	const QUEUE_POLL_MS = 30000;
 	const RUNNER_TICK_MS = 500;
 	const RUNNER_START_TIMEOUT_MS = 30000;
+	// How long the runner waits for a JS-rendered ad button to appear.
+	const RUNNER_FIND_MS = 10000;
 	const RUNNER_MAX_MS = 10 * 60 * 1000;
 	const MAX_FAILS = 3;
 	const RUNNER_ID = 'travianqol-skip-ads-runner';
@@ -636,11 +638,10 @@
 				trace('queue check failed', e);
 				return kickQueue(QUEUE_POLL_MS);
 			}
-			if (!found) {
-				dropItem(item, 'no longer offered');
-				return kickQueue(1000);
-			}
-			if (!found.src.ready(found.el)) {
+			// Some pages (the adventure list) render their bonus boxes with
+			// JavaScript, so they are missing from the fetched HTML. The runner
+			// loads the page for real and checks again once it has rendered.
+			if (found && !found.src.ready(found.el)) {
 				trace('queued ad not ready yet', item.label);
 				return kickQueue(QUEUE_POLL_MS);
 			}
@@ -669,12 +670,25 @@
 	}
 
 	function onRunnerLoad() {
-		if (!runner || runner.phase !== 'loading') return;
+		if (runner && runner.phase === 'loading') {
+			runner.phase = 'finding';
+			runner.startedAt = Date.now();
+		}
+		runnerFind();
+	}
+
+	// Wait for the item's button to render in the runner, then start the ad.
+	function runnerFind() {
+		if (!runner || runner.phase !== 'finding') return;
 		let found = null;
 		try {
 			found = findSource(runner.frame.contentDocument, runner.item);
 		} catch (e) {}
-		if (!found || !found.src.ready(found.el)) return endRunner('failed');
+		if (!found) {
+			if (Date.now() - runner.startedAt > RUNNER_FIND_MS) endRunner('missing');
+			return;
+		}
+		if (!found.src.ready(found.el)) return endRunner('notready');
 		runner.phase = 'starting';
 		runner.startedAt = Date.now();
 		found.src.trigger(found.el).click();
@@ -691,6 +705,7 @@
 			if (now - runner.startedAt > RUNNER_START_TIMEOUT_MS) endRunner('failed');
 			return;
 		}
+		if (runner.phase === 'finding') return runnerFind();
 		let doc = null;
 		try {
 			doc = runner.frame.contentDocument;
@@ -728,6 +743,10 @@
 			queue = queue.filter((q) => q.id !== item.id);
 			saveQueue();
 			showBanner('done', null, `✓ Queued ad finished: ${item.label}` + (queue.length ? ` — ${queue.length} left` : ''));
+		} else if (result === 'missing') {
+			dropItem(item, 'no longer offered');
+		} else if (result === 'notready') {
+			return kickQueue(QUEUE_POLL_MS);
 		} else {
 			const current = queue.find((q) => q.id === item.id);
 			if (current) {

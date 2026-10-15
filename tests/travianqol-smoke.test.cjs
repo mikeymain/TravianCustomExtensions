@@ -170,6 +170,20 @@ test('skip-ads runs a ready queued ad in the corner runner frame', async () => {
   } finally { h.close(); }
 });
 
+test('skip-ads keeps a queued bonus box missing from the fetched HTML and checks it in the runner', async () => {
+  const item = { id: 'a', path: '/hero/adventures', kind: 'bonus', key: 'adventureDuration', label: 'Reduce adventure duration', fails: 0 };
+  const h = harness('/dorf1.php', '', { 'skipAds.queue.ts1.x1.europe.travian.com': [item] });
+  try {
+    Object.defineProperty(h.doc, 'visibilityState', { value: 'visible' });
+    h.w.fetch = async () => ({ text: async () => '<div id="reactRoot"></div>' });
+    await wait(1300);
+    const runner = h.doc.getElementById('travianqol-skip-ads-runner');
+    assert.ok(runner, 'runner frame opened instead of dropping the item');
+    assert.match(runner.src, /\/hero\/adventures$/);
+    assert.match(h.doc.getElementById('travianqol-skip-ads-queue')?.textContent || '', /Ad queue \(1\)/);
+  } finally { h.close(); }
+});
+
 test('skip-ads keeps waiting on a queued ad that is not ready', async () => {
   const item = { id: 'a', path: '/build.php?id=1', kind: 'build', key: '', label: 'Woodcutter', fails: 0 };
   const h = harness('/dorf1.php', '', { 'skipAds.queue.ts1.x1.europe.travian.com': [item] });
