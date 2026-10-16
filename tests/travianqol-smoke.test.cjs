@@ -119,43 +119,23 @@ test('skip-ads announces a finished ad, and a closed one', async () => {
   } finally { h.close(); }
 });
 
-test('skip-ads queues a video ad clicked while another ad plays', async () => {
+test('skip-ads leaves a video-ad click to the game while another ad plays', async () => {
   const build = '<h1 class="titleInHeader">Woodcutter</h1><button id="vb" class="videoFeatureButton">Construct 25% faster</button>';
   const h = harness('/build.php?id=1', build);
   try {
     let started = 0;
     h.doc.getElementById('vb').addEventListener('click', () => { started++; });
     await wait(300);
-    assert.equal(h.doc.querySelector('.travianqol-skip-ads-queue-btn'), null, 'no + Queue on build pages');
     h.doc.body.insertAdjacentHTML('beforeend', '<div id="videoFeature"><div id="videoArea"><video></video></div></div>');
     await wait(10);
     h.doc.getElementById('vb').click();
-    assert.equal(started, 0, 'second ad not started');
-    const write = h.sets.reverse().find(o => o['skipAds.queue.ts1.x1.europe.travian.com']);
-    const q = write['skipAds.queue.ts1.x1.europe.travian.com'];
-    assert.equal(q.length, 1);
-    assert.equal(q[0].path, '/build.php?id=1');
-    assert.equal(q[0].kind, 'build');
-    assert.match(q[0].label, /Woodcutter/);
-    assert.match(h.doc.getElementById('travianqol-skip-ads-queue')?.textContent || '', /Ad queue \(1\)/);
+    assert.equal(started, 1, 'the game handles the click');
+    assert.equal(h.doc.querySelector('.travianqol-skip-ads-queue-btn'), null, 'no + Queue buttons');
+    assert.ok(!h.sets.some(o => Object.keys(o).some(k => k.startsWith('skipAds.queue'))), 'nothing queued');
   } finally { h.close(); }
 });
 
-test('skip-ads queues a build ad clicked while the builder is busy', async () => {
-  const build = '<h1 class="titleInHeader">Woodcutter</h1><button id="vb" class="videoFeatureButton disabled">Construct 25% faster</button>';
-  const h = harness('/build.php?id=1', build);
-  try {
-    await wait(300);
-    h.doc.getElementById('vb').click();
-    const write = h.sets.reverse().find(o => o['skipAds.queue.ts1.x1.europe.travian.com']);
-    assert.ok(write, 'queue written');
-    const q = write['skipAds.queue.ts1.x1.europe.travian.com'];
-    assert.equal(q.length, 1);
-    assert.equal(q[0].kind, 'build');
-  } finally { h.close(); }
-});
-
-test('skip-ads runs a ready queued ad in the corner runner frame', async () => {
+test('skip-ads never fetches or plays a queue saved by an older version', async () => {
   const item = { id: 'a', path: '/build.php?id=1', kind: 'build', key: '', label: 'Woodcutter', fails: 0 };
   const h = harness('/dorf1.php', '', { 'skipAds.queue.ts1.x1.europe.travian.com': [item] });
   try {
@@ -163,39 +143,9 @@ test('skip-ads runs a ready queued ad in the corner runner frame', async () => {
     Object.defineProperty(h.doc, 'visibilityState', { value: 'visible' });
     h.w.fetch = async (u) => { fetched.push(u); return { text: async () => '<button class="videoFeatureButton">Construct 25% faster</button>' }; };
     await wait(1300);
-    assert.deepEqual(fetched, ['/build.php?id=1']);
-    const runner = h.doc.getElementById('travianqol-skip-ads-runner');
-    assert.ok(runner, 'runner frame opened');
-    assert.match(runner.src, /\/build\.php\?id=1$/);
-    assert.equal(runner.getAttribute('scrolling'), 'no', 'no scrollbars in the preview');
-  } finally { h.close(); }
-});
-
-test('skip-ads keeps a queued bonus box missing from the fetched HTML and checks it in the runner', async () => {
-  const item = { id: 'a', path: '/hero/adventures', kind: 'bonus', key: 'adventureDuration', label: 'Reduce adventure duration', fails: 0 };
-  const h = harness('/dorf1.php', '', { 'skipAds.queue.ts1.x1.europe.travian.com': [item] });
-  try {
-    Object.defineProperty(h.doc, 'visibilityState', { value: 'visible' });
-    h.w.fetch = async () => ({ text: async () => '<div id="reactRoot"></div>' });
-    await wait(1300);
-    const runner = h.doc.getElementById('travianqol-skip-ads-runner');
-    assert.ok(runner, 'runner frame opened instead of dropping the item');
-    assert.match(runner.src, /\/hero\/adventures$/);
-    assert.match(h.doc.getElementById('travianqol-skip-ads-queue')?.textContent || '', /Ad queue \(1\)/);
-  } finally { h.close(); }
-});
-
-test('skip-ads keeps waiting on a queued ad that is not ready', async () => {
-  const item = { id: 'a', path: '/build.php?id=1', kind: 'build', key: '', label: 'Woodcutter', fails: 0 };
-  const h = harness('/dorf1.php', '', { 'skipAds.queue.ts1.x1.europe.travian.com': [item] });
-  try {
-    Object.defineProperty(h.doc, 'visibilityState', { value: 'visible' });
-    const fetched = [];
-    h.w.fetch = async (u) => (fetched.push(u), { text: async () => '<button class="videoFeatureButton disabled" disabled>Construct 25% faster</button>' });
-    await wait(1300);
-    assert.equal(fetched.length, 1, 'checked once');
+    assert.deepEqual(fetched, []);
     assert.equal(h.doc.getElementById('travianqol-skip-ads-runner'), null);
-    assert.match(h.doc.getElementById('travianqol-skip-ads-queue')?.textContent || '', /Ad queue \(1\)/);
+    assert.equal(h.doc.getElementById('travianqol-skip-ads-queue'), null);
   } finally { h.close(); }
 });
 
