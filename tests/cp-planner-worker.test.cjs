@@ -36,10 +36,61 @@ test("muting immediately stops the running alarm", async () => {
 		},
 		{ tabs: [{ id: 1, url }] },
 	);
+	assert.equal(w.offscreen.playing, true);
 	await w.chrome.storage.local.set({ tsp_is_muted: true });
 	await w.flush();
 	assert.equal(w.notifications.size, 0);
-	assert.ok(w.messages.some((m) => m.action === "STOP_ALARM"));
+	assert.equal(w.offscreen.open, false);
+});
+test("a reached target sounds the alarm with no game tab open", async () => {
+	const w = await worker({
+		tsp_servers: [url],
+		tsp_last_viewed: url,
+		[key]: { totalCp: 2100, lastUpdate: Date.now() },
+		[targetKey]: 2000,
+	});
+	assert.equal(w.notifications.size, 1);
+	assert.equal(w.offscreen.playing, true);
+	assert.deepEqual([...w.offscreen.created[0].reasons], ["AUDIO_PLAYBACK"]);
+	assert.ok(!w.messages.some((m) => m.action === "PLAY_ALARM" && !m.runtime));
+});
+test("dismissing stops the sound and a worker restart does not restart it", async () => {
+	const w = await worker({
+		tsp_servers: [url],
+		tsp_last_viewed: url,
+		[key]: { totalCp: 2100, lastUpdate: Date.now() },
+		[targetKey]: 2000,
+	});
+	w.chrome.notifications.onClicked.emit("tsp-alarm-notif");
+	await w.flush();
+	assert.equal(w.offscreen.open, false);
+	const restarted = await worker(w.data);
+	assert.equal(restarted.offscreen.open, false);
+});
+test("a stray alarm sound is stopped once the target is no longer ready", async () => {
+	const w = await worker({
+		tsp_servers: [url],
+		tsp_last_viewed: url,
+		[key]: { totalCp: 100, lastUpdate: Date.now() },
+		[targetKey]: 2000,
+	});
+	// e.g. an earlier closeDocument() failed after the alarm was cleared.
+	w.offscreen.open = w.offscreen.playing = true;
+	w.chrome.alarms.onAlarm.emit({ name: "checkCP" });
+	await w.flush();
+	assert.equal(w.offscreen.open, false);
+});
+test("a worker restart resumes the sound of an undismissed alarm", async () => {
+	const first = await worker({
+		tsp_servers: [url],
+		tsp_last_viewed: url,
+		[key]: { totalCp: 2100, lastUpdate: Date.now() },
+		[targetKey]: 2000,
+	});
+	// A browser restart closes the offscreen document but keeps storage.
+	const restarted = await worker(first.data);
+	assert.equal(restarted.notifications.size, 0);
+	assert.equal(restarted.offscreen.playing, true);
 });
 test("worker wake preserves the CP check, drops the old fetch schedule and does not fetch", async () => {
 	let fetches = 0;

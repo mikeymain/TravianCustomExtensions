@@ -1,6 +1,6 @@
 # Next Settlement Calc (NextSettlementCalc)
 
-Chrome Manifest V3 extension for forecasting when an account will have enough culture points for a selected village slot. Version 2.3.3.
+Chrome Manifest V3 extension for forecasting when an account will have enough culture points for a selected village slot. Version 2.4.0.
 
 ## Forecasts
 
@@ -40,7 +40,8 @@ Sources checked September 2026: [Celebrations and Town Hall](https://support.tra
 | --------------- | ----------------------------------------------------------------------------------------------------- |
 | `shared.js`     | CP thresholds, celebration rules, number/JSON parsing, production trend and prediction math           |
 | `data.js`       | One page parser and immutable snapshot/settings merge functions, shared by all contexts               |
-| `content.js`    | Reads the current page, preserves the observation time of unchanged embedded JSON, relays alarm audio |
+| `content.js`    | Reads the current page, preserves the observation time of unchanged embedded JSON |
+| `offscreen.js`  | Plays the looping alarm sound in an offscreen document |
 | `background.js` | Serializes all server-data edits, fetches CP pages, handles persistent alarms and refresh schedules   |
 | `popup.js`      | Renders data, sends narrow setting edits, protects against late reads after switching servers         |
 
@@ -60,7 +61,7 @@ There is no background refresh schedule. Opening the popup refreshes tracked ser
 
 The alarm follows the selected server and target. Initial selection is saved automatically, including single-server installations. The target remains selected after it is reached. Alarm checks use observed CP plus passive extrapolation, never planned rewards or hypothetical growth.
 
-Notifications and dismissal state survive worker suspension. Clicking or closing the notification dismisses that target until it is selected again. Muting stops current sound immediately. Audio plays in one matching game tab; if browser autoplay blocks it, a subsequent user gesture retries while the alarm is active. With no matching game tab, the desktop notification is still available.
+Notifications and dismissal state survive worker suspension. Clicking or closing the notification dismisses that target until it is selected again. Muting stops current sound immediately. The sound plays from an offscreen document, which the browser's autoplay policy does not block, so it plays without a click and with no game tab open. It resumes after a browser restart until the alarm is dismissed.
 
 ## Forecast log
 

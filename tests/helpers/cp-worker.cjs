@@ -18,6 +18,7 @@ async function worker(initial = {}, options = {}) {
 	const data = structuredClone(initial);
 	const notifications = new Map();
 	const messages = [];
+	const offscreen = { open: false, playing: false, created: [] };
 	const timers = options.alarms || new Map();
 	const chrome = {
 		storage: {
@@ -52,6 +53,30 @@ async function worker(initial = {}, options = {}) {
 			onMessage: event(),
 			onInstalled: event(),
 			onStartup: event(),
+			async getContexts({ contextTypes }) {
+				return contextTypes.includes("OFFSCREEN_DOCUMENT") && offscreen.open
+					? [{ contextType: "OFFSCREEN_DOCUMENT" }]
+					: [];
+			},
+			async sendMessage(message) {
+				messages.push({ runtime: true, ...message });
+				if (message.target !== "nsc-offscreen" || !offscreen.open)
+					throw new Error("Receiving end does not exist.");
+				offscreen.playing = true;
+				return { played: true };
+			},
+		},
+		offscreen: {
+			async createDocument(info) {
+				if (offscreen.open) throw new Error("Only a single offscreen document");
+				offscreen.open = true;
+				offscreen.created.push(info);
+			},
+			async closeDocument() {
+				if (!offscreen.open) throw new Error("No current offscreen document");
+				offscreen.open = false;
+				offscreen.playing = false;
+			},
 		},
 		alarms: {
 			onAlarm: event(),
@@ -127,6 +152,7 @@ async function worker(initial = {}, options = {}) {
 		chrome,
 		notifications,
 		messages,
+		offscreen,
 		context,
 		flush,
 		send,
