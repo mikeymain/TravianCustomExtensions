@@ -27,6 +27,18 @@ test('resource-village attack check keeps running after an early exit', async ()
   } finally { p.close(); }
 });
 
+test('a fetch cooldown survives a page reload and can be reset', () => {
+  const p = page();
+  try {
+    assert.equal(p.w.eval('canFetch("hero", 60000)'), true);
+    // A reload starts with fresh in-memory state; the stored cooldown must hold.
+    p.w.eval('fetchState.hero.isFetching = false; fetchState.hero.lastTime = 0;');
+    assert.equal(p.w.eval('canFetch("hero", 60000)'), false);
+    p.w.eval('fetchState.hero.isFetching = false; resetFetchCooldown("hero");');
+    assert.equal(p.w.eval('canFetch("hero", 60000)'), true);
+  } finally { p.close(); }
+});
+
 test('a warehouse error page cannot clear storage alarms', async () => {
   const p = page();
   try {
