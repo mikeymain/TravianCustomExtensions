@@ -41,13 +41,13 @@ test("muting immediately stops the running alarm", async () => {
 	assert.equal(w.notifications.size, 0);
 	assert.ok(w.messages.some((m) => m.action === "STOP_ALARM"));
 });
-test("worker wake preserves alarm schedules and does not initiate fetches", async () => {
+test("worker wake preserves the CP check, drops the old fetch schedule and does not fetch", async () => {
 	let fetches = 0;
 	const alarms = new Map([
 		["checkCP", { when: 111 }],
 		["autoFetchCP", { when: 222 }],
 	]);
-	await worker(
+	const w = await worker(
 		{ tsp_servers: [url] },
 		{
 			alarms,
@@ -57,8 +57,12 @@ test("worker wake preserves alarm schedules and does not initiate fetches", asyn
 			},
 		},
 	);
+	assert.equal(alarms.get("checkCP").when, 111);
+	assert.equal(alarms.has("autoFetchCP"), false);
+	// An old alarm already queued when the extension updates must not fetch either.
+	w.chrome.alarms.onAlarm.emit({ name: "autoFetchCP" });
+	await w.flush();
 	assert.equal(fetches, 0);
-	assert.equal(alarms.get("autoFetchCP").when, 222);
 });
 test("concurrent scans and edits retain both fresh readings and user settings", async () => {
 	const w = await worker({

@@ -1,6 +1,6 @@
 # Next Settlement Calc (NextSettlementCalc)
 
-Chrome Manifest V3 extension for forecasting when an account will have enough culture points for a selected village slot. Version 2.3.2.
+Chrome Manifest V3 extension for forecasting when an account will have enough culture points for a selected village slot. Version 2.3.3.
 
 ## Forecasts
 
@@ -54,7 +54,7 @@ The worker owns all updates to per-server snapshots. Page scans and popup edits 
 
 Existing `tsp_data_*` and target keys are retained. Legacy relative timers remain readable until a fresh village overview replaces them with absolute deadlines.
 
-Every five minutes the worker requests a rescan from matching open tabs and falls back to the two CP/statistics pages when no fresh CP measurement is available. Opening the popup also refreshes tracked servers; the refresh button updates the selected server. Concurrent fetches for a server are deduplicated, requests time out, and login/empty pages are treated as failures. A worker wake does not itself fetch or reset the refresh schedule. Failed refreshes preserve saved data and show a message.
+There is no background refresh schedule. Opening the popup refreshes tracked servers, and the refresh button updates the selected server; game pages you open are also read as you browse. Concurrent fetches for a server are deduplicated, requests time out, and login/empty pages are treated as failures. A worker wake never fetches. Failed refreshes preserve saved data and show a message.
 
 ## Alarms
 

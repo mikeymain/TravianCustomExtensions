@@ -61,6 +61,9 @@ async function worker(initial = {}, options = {}) {
 			async create(name, info) {
 				timers.set(name, info);
 			},
+			async clear(name) {
+				return timers.delete(name);
+			},
 		},
 		tabs: {
 			async query(_query, cb) {
