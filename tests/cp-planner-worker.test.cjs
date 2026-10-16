@@ -133,6 +133,43 @@ test("scans, village edits and target changes are written to the forecast log", 
 	assert.equal(log[2].target, 8000);
 	assert.ok(log.every((e) => Number.isFinite(e.eta.parties)));
 });
+test("a failed forecast-log write does not fail the scan it records", async () => {
+	const w = await worker({
+		tsp_servers: [url],
+		[key]: { totalCp: 1000, lastUpdate: 1, actualDailyCp: 240 },
+	});
+	const set = w.chrome.storage.local.set;
+	w.chrome.storage.local.set = async (items) => {
+		if (Object.keys(items).some((k) => k.startsWith("tsp_log_")))
+			throw new Error("QUOTA_BYTES quota exceeded");
+		return set(items);
+	};
+	const result = await w.send({
+		action: "SAVE_SCAN",
+		url,
+		scan: { hasData: true, totalCp: 1500, observedAt: 100 },
+	});
+	assert.equal(result.success, true);
+	assert.equal(w.data[key].totalCp, 1500);
+});
+test("a badge failure does not leave a refresh permanently pending", async () => {
+	let fetches = 0;
+	const w = await worker(
+		{ tsp_servers: [url], [key]: { totalCp: 1, lastUpdate: 1 } },
+		{
+			fetch: async () => {
+				fetches++;
+				return { ok: false };
+			},
+		},
+	);
+	w.chrome.action.setBadgeText = async () => {
+		throw new Error("No tab with id");
+	};
+	await w.send({ action: "FORCE_FETCH", url });
+	await w.send({ action: "FORCE_FETCH", url });
+	assert.equal(fetches, 4);
+});
 test("login HTML is reported as refresh failure without overwriting data", async () => {
 	const w = await worker(
 		{ tsp_servers: [url], [key]: { totalCp: 123, lastUpdate: 100 } },

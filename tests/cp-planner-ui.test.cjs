@@ -8,7 +8,7 @@ const url = "https://ts12.x1.international.travian.com";
 const other = "https://ts1.x3.europe.travian.com";
 const key = (server) => `tsp_data_${server}`;
 const at = 1800000000000;
-async function popup(initial = {}) {
+async function popup(initial = {}, options = {}) {
 	const dom = new JSDOM(
 		fs.readFileSync(path.join(root, "popup.html"), "utf8"),
 		{ url: "https://preview.test", runScripts: "outside-only" },
@@ -87,6 +87,8 @@ async function popup(initial = {}) {
 		tabs: { query: async () => [{ url: url + "/dorf1.php" }] },
 		runtime: {
 			async sendMessage(msg) {
+				if (options.fail === msg.action)
+					return { success: false, error: "worker unavailable" };
 				if (msg.action === "SELECT_SERVER")
 					await storage.set({ tsp_last_viewed: msg.url });
 				if (msg.action === "SET_TARGET")
@@ -113,6 +115,7 @@ async function popup(initial = {}) {
 		data,
 		errors,
 		flush,
+		ticks,
 		close: () => w.close(),
 		tick: (ms) => {
 			now += ms;
@@ -127,6 +130,12 @@ async function popup(initial = {}) {
 		},
 	};
 }
+test("a failed server selection still starts the popup clock", async (t) => {
+	const p = await popup({}, { fail: "SELECT_SERVER" });
+	t.after(p.close);
+	assert.equal(p.ticks.length, 1);
+	assert.match(p.w.document.body.textContent, /worker unavailable/);
+});
 test("popup persists the automatically chosen server", async (t) => {
 	const p = await popup();
 	t.after(p.close);

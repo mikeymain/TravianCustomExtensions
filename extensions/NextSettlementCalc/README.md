@@ -1,6 +1,6 @@
 # Next Settlement Calc (NextSettlementCalc)
 
-Chrome Manifest V3 extension for forecasting when an account will have enough culture points for a selected village slot. Version 2.3.1.
+Chrome Manifest V3 extension for forecasting when an account will have enough culture points for a selected village slot. Version 2.3.2.
 
 ## Forecasts
 
