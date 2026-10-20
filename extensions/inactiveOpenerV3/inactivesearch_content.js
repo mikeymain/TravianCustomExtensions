@@ -365,6 +365,8 @@ async function addVillagesToFarmlist(vids, sid, myRun) {
 // One add-village POST, reduced to what addVillagesToFarmlist needs. A network
 // error counts as busy so it is retried like a 503.
 async function postFarmlistAdd(vid, sid, token) {
+	// The id is scraped from the page; anything but digits could change the path.
+	if (!/^\d+$/.test(vid)) return { status: 400, data: {}, retryAfterSec: 0 };
 	try {
 		const res = await fetch(new URL(`/user/farmlists/add-village/${vid}`, location.origin), {
 			method: "POST",
@@ -376,7 +378,9 @@ async function postFarmlistAdd(vid, sid, token) {
 			},
 			body: new URLSearchParams({ sid }),
 		});
-		const data = res.ok ? await res.json().catch(() => ({})) : {};
+		// A non-JSON 200 (e.g. a login page after a redirect) did not add the village.
+		const unexpected = { status: "error", message: "Unexpected response from InactiveSearch." };
+		const data = res.ok ? await res.json().catch(() => unexpected) : {};
 		const retryAfterSec = parseInt(res.headers?.get("Retry-After"), 10) || 0;
 		return { status: res.status, data, retryAfterSec };
 	} catch {
@@ -409,16 +413,22 @@ function findNextHref(doc) {
 	return null;
 }
 
+// A game-server hostname such as ts1.x1.europe.travian.com or ts5.travian.com.br.
+function isTravianHost(host) {
+	return /^(?:[a-z0-9-]+\.)+travian\.(?:[a-z]{2,3}|co\.[a-z]{2}|com\.[a-z]{2})$/i.test(host);
+}
+
 function getServerDomain() {
 	const pathPart = window.location.pathname
 		.split("/")
-		.find((part) => part.includes("travian"));
+		.find((part) => isTravianHost(part));
 	if (pathPart) return pathPart;
 
 	const link = document.querySelector('a.tv-link[href*="travian"]');
 	if (link) {
 		try {
-			return new URL(link.href).hostname;
+			const host = new URL(link.href).hostname;
+			if (isTravianHost(host)) return host;
 		} catch {
 			// malformed href — fall through to return null
 		}

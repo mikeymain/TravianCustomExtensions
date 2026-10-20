@@ -16,6 +16,8 @@ let currentRunId = 0;
 browser.storage.local.get(["queueState"]).then(restoreState);
 
 function restoreState(data) {
+	// A Start/Stop handled before this read finished is newer than storage.
+	if (currentRunId !== 0) return;
 	if (data.queueState) {
 		tabQueue = data.queueState.tabQueue || [];
 		totalVillages = data.queueState.totalVillages || 0;
@@ -46,7 +48,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
 	switch (msg.type) {
 		case "START_QUEUE":
 			cancelRun();
-			tabQueue = msg.urls || [];
+			tabQueue = Array.isArray(msg.urls) ? msg.urls.filter((u) => typeof u === "string") : [];
 			totalVillages = tabQueue.length;
 			processedCount = 0;
 			openInBackground = !!msg.openInBackground;
