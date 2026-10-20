@@ -34,6 +34,9 @@
 
 			const vName = nameNode.textContent.trim();
 			cache[vName] = {};
+			// Save even when every count is 0, so troops that are gone don't stay
+			// cached — but only if the unit columns were recognised.
+			if (colMap.length > 0) updated = true;
 
 			const cells = row.querySelectorAll("td:not(.villageName)");
 			cells.forEach((cell, index) => {

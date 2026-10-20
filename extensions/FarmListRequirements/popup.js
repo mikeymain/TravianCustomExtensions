@@ -380,7 +380,7 @@ document
 			const intervalSeconds =
 				parseInt(document.getElementById("i-mins").value || 0) * 60 +
 				parseInt(document.getElementById("i-secs").value || 0);
-			if (intervalSeconds === 0)
+			if (!(intervalSeconds > 0))
 				return alert("Please enter a valid interval.");
 
 			const data = await loadPageEntries();
@@ -444,6 +444,8 @@ document
 					) {
 						return troopsCache[vName][unitKey];
 					}
+					// The scanner stores only units present, so a scanned village has 0 of the rest.
+					if (troopsCache[vName] && typeof troopsCache[vName] === "object") return 0;
 					if (typeof troopsCache[vName] === "number") {
 						return troopsCache[vName];
 					}
