@@ -1,7 +1,7 @@
 ﻿{
 	"manifest_version": 3,
 	"name": "Travian Loot Calculator",
-	"version": "2.1.1",
+	"version": "2.1.2",
 	"description": "Right-click resources to calculate troops needed to raid them.",
 	"permissions": ["contextMenus", "storage", "activeTab", "scripting"],
 	"background": {
@@ -16,10 +16,18 @@
 			"matches": [
 				"*://*.travian.com/*",
 				"*://*.travian.de/*",
-				"*://*.travian.co.uk/*",
 				"*://*.travian.us/*",
+				"*://*.travian.fr/*",
+				"*://*.travian.it/*",
+				"*://*.travian.cz/*",
+				"*://*.travian.pl/*",
+				"*://*.travian.ru/*",
+				"*://*.travian.tr/*",
+				"*://*.travian.ae/*",
 				"*://*.travian.net/*",
-				"*://*.travian.com/*"
+				"*://*.travian.org/*",
+				"*://*.travian.co.uk/*",
+				"*://*.travian.com.br/*"
 			],
 			"js": ["content.js"],
 			"css": ["styles.css"]

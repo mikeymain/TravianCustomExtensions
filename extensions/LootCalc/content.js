@@ -255,17 +255,22 @@ function sumResourceWrapper(wrapper) {
 }
 
 function extractLostResources(statsTable) {
-	for (const row of statsTable.querySelectorAll("tr")) {
-		const th = row.querySelector("th");
-		if (!th || th.textContent.trim() !== "Resources lost") continue;
+	const rows = [...statsTable.querySelectorAll("tr")].filter(
+		(row) => row.querySelector("th") && !row.classList.contains("tlw-net-row"),
+	);
+	// The label is translated, so outside English fall back to the only row
+	// whose cells show resource amounts.
+	const resourceRows = rows.filter((row) => row.querySelector("td i.resources_medium"));
+	const row =
+		rows.find((r) => r.querySelector("th").textContent.trim() === "Resources lost") ??
+		(resourceRows.length === 1 ? resourceRows[0] : null);
+	if (!row) return { attackerLost: 0, defenderLost: 0 };
 
-		const cells = row.querySelectorAll("td");
-		return {
-			attackerLost: parseValueFromElement(cells[0]?.querySelector(".value")),
-			defenderLost: parseValueFromElement(cells[1]?.querySelector(".value")),
-		};
-	}
-	return { attackerLost: 0, defenderLost: 0 };
+	const cells = row.querySelectorAll("td");
+	return {
+		attackerLost: parseValueFromElement(cells[0]?.querySelector(".value")),
+		defenderLost: parseValueFromElement(cells[1]?.querySelector(".value")),
+	};
 }
 
 function createNetResourcesRow(net, defenderLost) {

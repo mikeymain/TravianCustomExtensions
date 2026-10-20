@@ -89,3 +89,16 @@ test('the context menu handles tabs without the calculator', async () => {
     assert.equal(rejections.length, 0);
   } finally { process.off('unhandledRejection', onRejection); }
 });
+
+test('net resources use the lost-resources row on a non-English report', async () => {
+  const h = content();
+  try {
+    await wait(20);
+    const cell = v => `<td><div class="inlineIcon"><i class="resources_medium"></i><span class="value">${v}</span></div></td>`;
+    h.doc.body.innerHTML = `<table class="combatStatistic"><tbody>
+      <tr><th>Verluste</th><td>12</td><td>3</td></tr>
+      <tr><th>Rohstoffe verloren</th>${cell('300')}${cell('50')}</tr></tbody></table>`;
+    const lost = JSON.parse(JSON.stringify(h.run('extractLostResources(document.querySelector("tbody"))')));
+    assert.deepEqual(lost, { attackerLost: 300, defenderLost: 50 });
+  } finally { h.close(); }
+});
