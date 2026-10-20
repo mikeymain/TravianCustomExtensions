@@ -69,3 +69,41 @@ test('a failed backup download is reported instead of silently ignored', async (
   await new Promise(r => setTimeout(r, 20));
   assert.equal(document.getElementById('last-update').innerText, 'Error: Backup failed');
 });
+
+async function restoreWith(confirmAnswer) {
+  const { document } = parseHTML('<html><body><span id="last-update"></span><input id="file-input" type="file"></body></html>');
+  Object.defineProperty(document.getElementById('last-update'), 'innerText', { value: '', writable: true });
+  const confirms = [];
+  const backup = { serverUrl: origin, [`history_${origin}`]: [{ timestamp: 1000, rankPop: 5 }] };
+  class FileReader { readAsText() { this.onload({ target: { result: JSON.stringify(backup) } }); } }
+  const s = setup([], { document, window: { location: {} }, FileReader,
+    navigator: { locks: { request: async (_name, fn) => fn() } },
+    confirm: m => { confirms.push(m); return confirmAnswer; } });
+  Object.assign(s.store, { [`history_https://ts2.x1.europe.travian.com`]: [{ timestamp: 5 }], velocityMode: true });
+  vm.runInContext(fs.readFileSync(path.join(root, 'utils.js'), 'utf8'), s.context);
+  vm.runInContext(fs.readFileSync(path.join(root, 'popup.js'), 'utf8'), s.context);
+  // Call the change handler directly: linkedom drops event.target, which the handler reads later.
+  const input = document.getElementById('file-input');
+  let onChange;
+  input.addEventListener = (type, fn) => { if (type === 'change') onChange = fn; };
+  s.run('initBackupRestore()');
+  onChange({ target: { files: [{ name: 'b.json' }], value: 'b.json' } });
+  await new Promise(r => setTimeout(r, 20));
+  return { s, confirms, status: document.getElementById('last-update').innerText };
+}
+
+test('a restore that would delete data not in the backup asks first and can be cancelled', async () => {
+  const { s, confirms, status } = await restoreWith(false);
+  assert.equal(confirms.length, 1);
+  assert.match(confirms[0], /2 saved item\(s\), including history for 1 server\(s\)/);
+  assert.equal(status, 'Restore cancelled');
+  assert.ok('history_https://ts2.x1.europe.travian.com' in s.store, 'nothing deleted');
+  assert.equal(s.store[`history_${origin}`], undefined, 'nothing written');
+});
+
+test('confirming the restore replaces the data as before', async () => {
+  const { s, status } = await restoreWith(true);
+  assert.equal(status, '✅ Data Restored!');
+  assert.equal('history_https://ts2.x1.europe.travian.com' in s.store, false);
+  assert.equal(s.store[`history_${origin}`].length, 1);
+});
