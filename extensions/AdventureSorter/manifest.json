@@ -1,16 +1,25 @@
 {
   "manifest_version": 3,
   "name": "Travian Adventure Sorter",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Sorts hero adventures by distance (closest first).",
   "content_scripts": [
     {
       "matches": [
         "*://*.travian.com/hero/adventures*",
         "*://*.travian.de/hero/adventures*",
-        "*://*.travian.co.uk/hero/adventures*",
         "*://*.travian.us/hero/adventures*",
-        "*://*.travian.net/hero/adventures*"
+        "*://*.travian.fr/hero/adventures*",
+        "*://*.travian.it/hero/adventures*",
+        "*://*.travian.cz/hero/adventures*",
+        "*://*.travian.pl/hero/adventures*",
+        "*://*.travian.ru/hero/adventures*",
+        "*://*.travian.tr/hero/adventures*",
+        "*://*.travian.ae/hero/adventures*",
+        "*://*.travian.net/hero/adventures*",
+        "*://*.travian.org/hero/adventures*",
+        "*://*.travian.co.uk/hero/adventures*",
+        "*://*.travian.com.br/hero/adventures*"
       ],
       "js": ["content.js"],
       "css": ["styles.css"],
