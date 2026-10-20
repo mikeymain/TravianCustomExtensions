@@ -551,7 +551,7 @@ function addControls() {
 
 		const settings = {
 			openInBackground: uiBg.checkbox.checked,
-			concurrency: parseInt(inpConc.value) || 3,
+			concurrency: Math.min(15, Math.max(1, parseInt(inpConc.value) || 3)),
 		};
 
 		browser.storage.local.set({
@@ -760,20 +760,23 @@ function isValidLink(link) {
 	return true;
 }
 
+// A game-server hostname such as ts1.x1.europe.travian.com or ts5.travian.com.br.
+function isTravianHost(host) {
+	return /^(?:[a-z0-9-]+\.)+travian\.(?:[a-z]{2,3}|co\.[a-z]{2}|com\.[a-z]{2})$/i.test(host);
+}
+
 function getServerDomain() {
 	const path = window.location.pathname;
 	const parts = path.split("/");
 	for (const part of parts) {
-		if (part.includes("travian")) return part;
+		if (isTravianHost(part)) return part;
 	}
 
-	const link = document.querySelector(
-		'a[href*="travian.com/karte.php"], a[href*="travian.*/karte.php"]',
-	);
+	const link = document.querySelector('a[href*="travian."][href*="/karte.php"]');
 	if (link) {
 		try {
 			const url = new URL(link.href);
-			return url.hostname;
+			if (isTravianHost(url.hostname)) return url.hostname;
 		} catch {}
 	}
 

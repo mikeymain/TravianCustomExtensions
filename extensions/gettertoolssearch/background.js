@@ -17,6 +17,8 @@ let ghostTabs = new Set();
 browser.storage.local.get(["queueState"]).then(restoreState);
 
 function restoreState(data) {
+	// A Start/Stop handled before this read finished is newer than storage.
+	if (currentRunId !== 0) return;
 	if (data.queueState) {
 		tabQueue = data.queueState.tabQueue || [];
 		totalVillages = data.queueState.totalVillages || 0;
@@ -58,7 +60,7 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 			activeTabs.clear();
 			ghostTabs.clear();
 
-			concurrencyLimit = msg.concurrency || 1;
+			concurrencyLimit = Math.min(15, Math.max(1, parseInt(msg.concurrency, 10) || 1));
 			openInBackground = !!msg.openInBackground;
 
 			if (sender.tab?.id) {

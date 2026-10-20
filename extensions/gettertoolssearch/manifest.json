@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Getter Tools Search",
-	"version": "1.0",
+	"version": "1.0.1",
 	"description": "Filters GetterTools.com results and opens villages on the Travian map.",
 	"permissions": ["tabs", "storage", "scripting"],
 
