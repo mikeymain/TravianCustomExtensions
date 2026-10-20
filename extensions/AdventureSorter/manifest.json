@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Travian Adventure Sorter",
-  "version": "1.0",
+  "version": "1.0.1",
   "description": "Sorts hero adventures by distance (closest first).",
   "content_scripts": [
     {
