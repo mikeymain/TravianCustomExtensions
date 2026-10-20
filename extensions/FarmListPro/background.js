@@ -1,8 +1,8 @@
-import { fetchTileDetails } from './lib/tile-details.js';
+import { fetchTileDetails, parseTravianDate } from './lib/tile-details.js';
 import { fetchServerType } from './lib/server-type.js';
 import { parseReport } from './lib/report-parser.js';
 import { classify } from './lib/report-classifier.js';
-import { loadState, saveState, mutate, ensureBranchList, routeTargetIntoLists, makeTarget } from './lib/storage.js';
+import { loadState, mutate, ensureBranchList, routeTargetIntoLists, makeTarget } from './lib/storage.js';
 import { estimateResourcesLostFromUnits } from './lib/troop-data.js';
 import { BRANCHES } from './lib/branch.js';
 import { distance } from './lib/distance.js';
@@ -479,23 +479,13 @@ function applyReportToRaid(raid, parsed, classified, unitCosts, serverType) {
 	raid.lootTotal = parsed.bounty?.sum || 0;
 	raid.troopsLost = { ...(parsed.attackerDead || {}) };
 	raid.resourcesLost = fallbackResourcesLost(parsed, serverType);
+	// Without a "Resources lost" figure, estimate the losses from the dead
+	// troops. troopsLost is keyed by unit id; the old name-keyed unitCosts
+	// lookup never matched one, so losses were always counted as 0.
 	raid.profit = raid.resourcesLost != null
 		? (raid.lootTotal - raid.resourcesLost)
-		: computeProfit(raid.lootTotal, raid.troopsLost, unitCosts);
+		: raid.lootTotal - estimateResourcesLostFromUnits(raid.troopsLost, serverType);
 	raid.heroOnly = !!parsed.heroOnly;
-}
-
-function computeProfit(lootTotal, troopsLost, unitCosts) {
-	if (!unitCosts) return lootTotal || 0;
-	let cost = 0;
-	for (const [k, n] of Object.entries(troopsLost || {})) {
-		// k may be a unit-id (number stringified) or a unit name. Best-effort lookup.
-		const c = unitCosts[k];
-		if (c && typeof c === 'object') {
-			cost += n * ((c.lumber || 0) + (c.clay || 0) + (c.iron || 0) + (c.crop || 0));
-		}
-	}
-	return (lootTotal || 0) - cost;
 }
 
 // Listen for messages from content/content-reports.js.
@@ -518,8 +508,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 				scrapeQueue.push({ reportId: r.reportId, hash: null, host });
 			}
 			if (newRows.length > 0) {
-				st.meta.lastSeenReportId = newRows[0].reportId;
-				await saveState(st, host);
+				// Through mutate(), not a save of the snapshot loaded above, so a
+				// report scraped meanwhile isn't overwritten by stale state.
+				await mutate((s) => { s.meta.lastSeenReportId = newRows[0].reportId; }, host);
 			}
 
 			// Only manage the tab/queue if WE opened it. A user manually browsing
@@ -644,13 +635,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 						scrapedAt: Date.now(),
 						seenAt: prev.seenAt ?? null,
 					};
-					let matchedRaidId = backfillPendingRaid(st, parsed, classified);
-					// Re-scrape path: pendingRaid is gone (deleted on first scrape) but the
-					// report still remembers which raid it linked to. Update that raid
-					// directly so the loot/profit columns refresh from the new parse.
-					if (!matchedRaidId && prev.raidId && st.raids?.[prev.raidId]) {
+					// Re-scrape path first: a report already linked to a raid updates that
+					// raid. Backfilling first let an old report claim (and delete) a newer
+					// pending raid sent to another target.
+					let matchedRaidId = null;
+					if (prev.raidId && st.raids?.[prev.raidId]) {
 						applyReportToRaid(st.raids[prev.raidId], parsed, classified, st.settings.unitCosts, st.settings.serverType);
 						matchedRaidId = prev.raidId;
+					} else {
+						matchedRaidId = backfillPendingRaid(st, parsed, classified);
 					}
 					if (matchedRaidId) st.reports[parsed.reportId].raidId = matchedRaidId;
 					return { matchedRaidId };
@@ -939,44 +932,50 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 			const host = new URL(tab.url).host;
 			let cancelled = false;
 			activeBulkOp = { type: 'fetchAll', cancel: () => { cancelled = true; } };
-			let inboxTab = null;
-			let allIds = [];
+			// Any error must still clear the lock and answer the dashboard, or every
+			// later "Fetch all" reports a bulk operation already running.
 			try {
-				inboxTab = await chrome.tabs.create({ url: `${origin}/report`, active: false });
-				const walked = await walkInbox(inboxTab, origin, {
-					maxPages: 10,
-					lastSeen: null,
-					isCancelled: () => cancelled,
-				});
-				allIds = walked.ids;
+				let inboxTab = null;
+				let allIds = [];
+				try {
+					inboxTab = await chrome.tabs.create({ url: `${origin}/report`, active: false });
+					const walked = await walkInbox(inboxTab, origin, {
+						maxPages: 10,
+						lastSeen: null,
+						isCancelled: () => cancelled,
+					});
+					allIds = walked.ids;
+				} finally {
+					if (inboxTab) chrome.tabs.remove(inboxTab.id).catch(() => {});
+				}
+
+				if (cancelled) {
+					sendResponse({ ok: true, cancelled: true, found: allIds.length, newIds: 0, opened: 0 });
+					return;
+				}
+
+				const st = await loadState(host);
+				const known = new Set(Object.keys(st?.reports || {}));
+				const newIds = allIds.filter(id => !known.has(id));
+
+				if (newIds.length === 0) {
+					sendResponse({ ok: true, found: allIds.length, newIds: 0, opened: 0 });
+					return;
+				}
+
+				let opened = 0;
+				for (const id of newIds) {
+					if (cancelled) break;
+					if (await openScrapeTab(origin, id)) opened++;
+					await sleep(SCRAPE_STAGGER_MS);
+				}
+				sendResponse({ ok: true, cancelled, found: allIds.length, newIds: newIds.length, opened });
+			} catch (e) {
+				console.warn('[FLP] Fetch all failed', e);
+				sendResponse({ ok: false, error: e?.message || String(e) });
 			} finally {
-				if (inboxTab) chrome.tabs.remove(inboxTab.id).catch(() => {});
-			}
-
-			if (cancelled) {
 				activeBulkOp = null;
-				sendResponse({ ok: true, cancelled: true, found: allIds.length, newIds: 0, opened: 0 });
-				return;
 			}
-
-			const st = await loadState(host);
-			const known = new Set(Object.keys(st.reports || {}));
-			const newIds = allIds.filter(id => !known.has(id));
-
-			if (newIds.length === 0) {
-				activeBulkOp = null;
-				sendResponse({ ok: true, found: allIds.length, newIds: 0, opened: 0 });
-				return;
-			}
-
-			let opened = 0;
-			for (const id of newIds) {
-				if (cancelled) break;
-				if (await openScrapeTab(origin, id)) opened++;
-				await sleep(SCRAPE_STAGGER_MS);
-			}
-			activeBulkOp = null;
-			sendResponse({ ok: true, cancelled, found: allIds.length, newIds: newIds.length, opened });
 		})();
 		return true;
 	}
@@ -1069,8 +1068,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 				const tid = msg.targetId;
 				const t = st.targets[tid];
 				if (!t) return;
-				const parsed = Date.parse(msg.untilText.replace(/\./g, '-'));
-				t.bpEndsAt = Number.isFinite(parsed) ? parsed : Date.now() + 7 * 86400000;
+				// Date.parse() can't read Travian's "DD.MM.YY, HH:MM", so every date
+				// used to fall back to the guessed 7 days.
+				const parsed = parseTravianDate(msg.untilText);
+				t.bpEndsAt = parsed ?? Date.now() + 7 * 86400000;
 				if (!t.tags.includes('bp')) t.tags.push('bp');
 				const bpList = Object.values(st.lists).find(
 					l => l.scope === 'global' && l.kind === 'beginnersProtection'

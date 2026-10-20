@@ -9,7 +9,8 @@
 
 	// Scan for error text and BP text
 	const text = document.body.innerText || '';
-	const bpMatch = text.match(/beginner[’']?s protection until ([0-9\/\.: ]+)/i);
+	// The comma is kept: "29.04.26, 04:51" would otherwise lose its time.
+	const bpMatch = text.match(/beginner[’']?s protection until ([0-9\/\.,: ]+)/i);
 	if (bpMatch) {
 		// Target is BP'd; extract coords from URL and notify service worker
 		const x = params.get('x'), y = params.get('y');

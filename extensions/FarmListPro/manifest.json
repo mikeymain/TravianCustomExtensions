@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "FarmList Pro",
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"description": "Standalone farm-list manager with history, classifier, and mass-send orchestration.",
 	"permissions": ["storage", "alarms", "tabs", "scripting", "activeTab", "idle"],
 	"host_permissions": ["*://*.travian.com/*"],

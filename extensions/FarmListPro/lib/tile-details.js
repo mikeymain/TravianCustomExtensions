@@ -4,6 +4,19 @@
 
 import { stripTags, stripBidi } from './html-utils.js';
 
+// Travian dates read "29.04.26, 04:51" (DD.MM.YY, HH:MM; "/" or "-" also
+// accepted). Returns a local-time timestamp, or null when it doesn't parse.
+// Date.parse() can't read this format, so it is parsed by hand.
+export function parseTravianDate(text) {
+	const m = String(text || '').match(/(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2,4})(?:[\s,]+(\d{1,2}):(\d{2}))?/);
+	if (!m) return null;
+	const [, dd, mm, yy, hh, mn] = m;
+	let year = parseInt(yy, 10);
+	if (year < 100) year += 2000; // "26" → 2026
+	const ts = new Date(year, parseInt(mm, 10) - 1, parseInt(dd, 10), hh ? parseInt(hh, 10) : 0, mn ? parseInt(mn, 10) : 0).getTime();
+	return Number.isFinite(ts) ? ts : null;
+}
+
 export async function fetchTileDetails(origin, x, y) {
 	try {
 		const res = await fetch(`${origin}/api/v1/map/tile-details`, {
@@ -63,18 +76,9 @@ function parseTileHtml(html) {
 	if (/\bbeginners?Protection\b|iBeginnersProtection|beginner[’'`]?s?\s+protection/i.test(decoded)) {
 		out.isBp = true;
 		// Travian shows "until 29.04.26, 04:51" → DD.MM.YY, HH:MM. Parse manually.
-		const bpDate = decoded.match(/beginner[’'`]?s?\s+protection[\s\S]{0,60}?until\s+(\d{1,2})[\.\/-](\d{1,2})[\.\/-](\d{2,4})(?:[\s,]+(\d{1,2}):(\d{2}))?/i);
-		if (bpDate) {
-			let [, dd, mm, yy, hh, mn] = bpDate;
-			let year = parseInt(yy, 10);
-			if (year < 100) year += 2000; // "26" → 2026
-			const month = parseInt(mm, 10) - 1;
-			const day = parseInt(dd, 10);
-			const hour = hh ? parseInt(hh, 10) : 0;
-			const minute = mn ? parseInt(mn, 10) : 0;
-			const ts = new Date(year, month, day, hour, minute).getTime();
-			if (Number.isFinite(ts)) out.bpEndsAt = ts;
-		}
+		const until = decoded.match(/beginner[’'`]?s?\s+protection[\s\S]{0,60}?until\s+([\d.\/\-,: ]+)/i);
+		const ts = until ? parseTravianDate(until[1]) : null;
+		if (ts != null) out.bpEndsAt = ts;
 	}
 
 	// Banned players / multi-account bans: send buttons are disabled with an
