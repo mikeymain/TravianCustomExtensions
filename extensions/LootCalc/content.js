@@ -424,7 +424,7 @@ function extractTippyResources(carryImg) {
 }
 
 function injectTippyUnitCount(tippyRoot) {
-	if (autoUnitCap <= 0 || !autoUnitName) return;
+	if (!isAutoEnabled || autoUnitCap <= 0 || !autoUnitName) return;
 	if (tippyRoot.style.visibility !== "visible") return;
 
 	const content = tippyRoot.querySelector(".tippy-content");
@@ -567,10 +567,12 @@ function createTribeSelectOptions() {
 
 function createDebouncer() {
 	let timeout = null;
-	return (callback) => {
+	const debounced = (callback) => {
 		clearTimeout(timeout);
 		timeout = setTimeout(callback, STORAGE_SAVE_DELAY_MS);
 	};
+	debounced.cancel = () => clearTimeout(timeout);
+	return debounced;
 }
 
 // ==========================================
@@ -813,9 +815,12 @@ function wireOverlayEvents(els) {
 		if (shouldDebounce) {
 			debouncedSave(() => browser.storage.local.set(saveObj));
 		} else {
+			// A pending debounced save holds older values; this save supersedes it.
+			debouncedSave.cancel();
 			browser.storage.local.set(saveObj);
 		}
 
+		const unitChanged = autoUnitName !== unitName;
 		isAutoEnabled = enabled;
 		isDebugEnabled = debugOn;
 		autoUnitName = unitName;
@@ -827,7 +832,8 @@ function wireOverlayEvents(els) {
 		}
 
 		const newCap = UNIT_CAP_MAP.get(unitName);
-		if (newCap && autoUnitCap !== newCap) {
+		// Badges show the unit name too, so redraw for a same-capacity unit.
+		if (newCap && (autoUnitCap !== newCap || unitChanged)) {
 			autoUnitCap = newCap;
 			refreshAllBadges();
 		}

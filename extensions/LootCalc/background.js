@@ -15,10 +15,15 @@ browser.runtime.onInstalled.addListener(() => {
 // 2. Handle Right-Click
 browser.contextMenus.onClicked.addListener((info, tab) => {
 	if (info.menuItemId === "calc-troops") {
-		browser.tabs.sendMessage(tab.id, {
-			type: "OPEN_CALCULATOR",
-			selection: info.selectionText,
-		});
+		if (!tab?.id) return;
+		browser.tabs
+			.sendMessage(tab.id, {
+				type: "OPEN_CALCULATOR",
+				selection: info.selectionText,
+			})
+			.catch(() => {
+				console.log("Loot Wizard: Cannot open on this page.");
+			});
 	}
 });
 
