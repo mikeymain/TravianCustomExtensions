@@ -86,3 +86,20 @@ test('the background clamps a message concurrency', () => {
   b.listeners[0]({ type: 'START_QUEUE', urls: [], concurrency: 99 }, {});
   assert.equal(b.run('concurrencyLimit'), 15);
 });
+
+test('result filters are applied before a page is collected', async () => {
+  const h = content('https://www.gettertools.com/ts1.x1.europe.travian.com/42', '<input id="gt-ext-alliance-mode"><table class="orangeTable"><tr><td>(1|2)</td></tr></table>');
+  try {
+    const order = [];
+    h.run('filtersRestored = new Promise(r => { globalThis.__release = r; })');
+    h.w.chrome.storage.local.get = async () => ({ collectionState: { isCollecting: true, collectedUrls: [], settings: {}, pageNum: 1 } });
+    h.w.__order = order;
+    h.run('applyResultFilters = () => __order.push("filter"); const __scrape = scrapeVillagesGlobal; scrapeVillagesGlobal = d => { __order.push("scrape"); return __scrape(d); };');
+    const done = h.run('processCurrentPage()');
+    await wait(10);
+    assert.deepEqual(order, [], 'waits for saved filters');
+    h.run('__release()');
+    await done;
+    assert.deepEqual(order.slice(0, 2), ['filter', 'scrape']);
+  } finally { h.close(); }
+});

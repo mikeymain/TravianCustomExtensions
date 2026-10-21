@@ -4,6 +4,8 @@
 const browser = globalThis.browser ?? chrome; // eslint-disable-line no-undef
 
 let statusDiv = null;
+// Settles once saved filter values are back in the inputs (see injectFilters).
+let filtersRestored = Promise.resolve();
 
 // --- INLINE FILTERS (injected into the native GetterTools form) ---
 
@@ -210,7 +212,7 @@ function injectFilters() {
 	}
 
 	// Restore saved filter values, THEN observe/apply results
-	browser.storage.local
+	filtersRestored = browser.storage.local
 		.get([
 			"gtExtAllianceMode",
 			"gtExtAlliance",
@@ -630,6 +632,10 @@ async function processCurrentPage() {
 	}
 
 	if (statusDiv) statusDiv.innerText = `Scanning Page ${state.pageNum}...`;
+
+	// Hide filtered-out rows before reading the page, so they aren't collected.
+	await filtersRestored.catch(() => {}); // unrestored filters still use the inputs' current values
+	if (document.getElementById("gt-ext-alliance-mode")) applyResultFilters();
 
 	let villages = [];
 	let attempts = 0;
