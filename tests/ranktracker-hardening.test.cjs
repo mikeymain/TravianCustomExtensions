@@ -107,3 +107,30 @@ test('confirming the restore replaces the data as before', async () => {
   assert.equal('history_https://ts2.x1.europe.travian.com' in s.store, false);
   assert.equal(s.store[`history_${origin}`].length, 1);
 });
+
+test('a comparison has no reference point unless one lies within half its window', () => {
+  const { document } = parseHTML('<html><body></body></html>');
+  const s = setup(['utils.js'], { document, window: { location: {} }, navigator: {} });
+  vm.runInContext(fs.readFileSync(path.join(root, 'popup.js'), 'utf8'), s.context);
+  const H = 3600_000, now = 10 * 24 * H;
+  const history = JSON.stringify([{ timestamp: now - 3 * 24 * H }, { timestamp: now }]);
+  // 1h ago: nearest points are 3 days ago and now; neither is within 30 minutes.
+  assert.equal(s.run(`getHistoryPoint(${history}, ${now - H}, ${now})`), null);
+  assert.equal(s.run(`getHistoryPoint(${history}, ${now - 7 * 24 * H}, ${now})`), null);
+  assert.equal(s.run(`getHistoryPoint(${history}, ${now - 3 * 24 * H + H}, ${now - H})?.timestamp`), now - 3 * 24 * H);
+});
+
+test('population carried from an earlier read is kept out of new history points', async () => {
+  const s = setup(['utils.js'], { navigator: { locks: { request: async (_n, fn) => fn() } } });
+  const key = `history_${origin}`;
+  const t1 = Date.now() - 60 * 60_000;
+  await s.run(`saveToHistory({ timestamp: ${t1}, rankPop: 5, valPop: 900, popTimestamp: ${t1} }, chrome, ${JSON.stringify(key)})`);
+  const t2 = Date.now();
+  await s.run(`saveToHistory({ timestamp: ${t2}, rankPop: 4, valPop: 900, popTimestamp: ${t1} }, chrome, ${JSON.stringify(key)})`);
+  const hist = s.store[key];
+  assert.equal(hist.length, 2);
+  assert.equal(hist[0].valPop, 900);
+  assert.equal(hist[1].valPop, undefined);
+  assert.equal(hist[1].rankPop, 4);
+  assert.equal(s.store[`latest_${origin}`].valPop, 900, 'latest still shows it');
+});
