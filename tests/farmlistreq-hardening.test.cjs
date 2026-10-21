@@ -22,7 +22,7 @@ function popup({ villageTroops, villages }) {
   vm.runInContext(fs.readFileSync(path.join(dir, 'popup.js'), 'utf8'), dom.getInternalVMContext());
   const click = id => w.document.getElementById(id).click();
   const results = () => w.document.getElementById('village-results-container').textContent;
-  return { w, alerts, click, results, close: () => w.close() };
+  return { w, ctx: dom.getInternalVMContext(), alerts, click, results, close: () => w.close() };
 }
 
 const villages = { Home: { targets: [{ rtt: 3600, units: { '1-2': 10 } }], maxRttSeconds: 3600 } };
@@ -61,4 +61,20 @@ test('a scan where every village has 0 troops clears the old cached counts', asy
   await wait(20);
   assert.deepEqual(saved, [{ villageTroops: { Home: {} } }]);
   dom.window.close();
+});
+
+test('troops with an unrecognised unit icon are left out and reported', async () => {
+  const slot = `<table><tr class="slot"><td><input type="checkbox" name="selectOne"></td>
+    <td class="distance"><span>5</span></td><td class="troops"><div>
+      <span><i class="unit_small tribe1 t1"></i><span class="value">10</span></span>
+      <span><i class="unit_small heroIcon"></i><span class="value">1</span></span>
+    </div></td></tr></table>`;
+  const h = popup({ villageTroops: {}, villages });
+  try {
+    h.w.document.body.insertAdjacentHTML('beforeend', slot);
+    const res = JSON.parse(JSON.stringify(vm.runInContext('readConvoyData(1, 0)', h.ctx)));
+    assert.equal(res.skippedUnits, 1);
+    const units = Object.values(res.villages)[0].targets[0].units;
+    assert.deepEqual(units, { '1-1': 10 });
+  } finally { h.close(); }
 });

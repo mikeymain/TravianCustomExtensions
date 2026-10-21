@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Travian Convoy Planner",
-	"version": "6.1.1",
+	"version": "6.1.2",
 	"description": "Helps plan troop convoys and timing intervals from the rally point.",
 	"permissions": ["activeTab", "scripting", "storage"],
 	"host_permissions": ["*://*.travian.com/*"],

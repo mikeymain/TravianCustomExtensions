@@ -288,6 +288,7 @@ function readConvoyData(serverSpeed, tsLevel) {
 	const rows = selected.length > 0 ? selected : slots;
 
 	const villages = {};
+	let skippedUnits = 0;
 	const tsBonus = 1 + tsLevel * 0.2;
 
 	rows.forEach((row) => {
@@ -312,19 +313,19 @@ function readConvoyData(serverSpeed, tsLevel) {
 			if (icon && valueEl) {
 				const num = parseInt(valueEl.textContent.replace(/\D/g, ""), 10);
 				if (num > 0) {
-					convoySize += num;
-
 					const tribeMatch = icon.className.match(/tribe(\d+)/);
 					const unitMatch = icon.className.match(/t(\d+)/);
-
-					let tId = 1;
-					let uId = 1;
-					if (tribeMatch && unitMatch) {
-						tId = parseInt(tribeMatch[1], 10);
-						uId = parseInt(unitMatch[1], 10);
-						const spd = SPEEDS[tId]?.[uId] ?? 14;
-						if (spd < slowest) slowest = spd;
+					// Unknown icons are left out (and reported) rather than counted as Legionnaires.
+					if (!tribeMatch || !unitMatch) {
+						skippedUnits += num;
+						return;
 					}
+					convoySize += num;
+
+					const tId = parseInt(tribeMatch[1], 10);
+					const uId = parseInt(unitMatch[1], 10);
+					const spd = SPEEDS[tId]?.[uId] ?? 14;
+					if (spd < slowest) slowest = spd;
 
 					const key = tId + "-" + uId;
 					unitMap[key] = (unitMap[key] || 0) + num;
@@ -363,7 +364,14 @@ function readConvoyData(serverSpeed, tsLevel) {
 	if (Object.keys(villages).length === 0) {
 		return { error: "Could not parse entries." };
 	}
-	return { villages };
+	return { villages, skippedUnits };
+}
+
+// A note above the results when some troop icons weren't recognised.
+function skippedUnitsNote(data) {
+	return data.skippedUnits > 0
+		? `<div class="muted text-warn">${data.skippedUnits} troops with an unrecognised unit icon were left out.</div>`
+		: "";
 }
 
 function formatTime(seconds) {
@@ -385,7 +393,7 @@ document
 
 			const data = await loadPageEntries();
 			const container = document.getElementById("village-results-container");
-			container.innerHTML = "";
+			container.innerHTML = skippedUnitsNote(data);
 
 			for (const [vName, vData] of Object.entries(data.villages)) {
 				let totalTroops = 0;
@@ -433,7 +441,7 @@ document
 			const troopsCache = stored.villageTroops || {};
 
 			const container = document.getElementById("village-results-container");
-			container.innerHTML = "";
+			container.innerHTML = skippedUnitsNote(data);
 
 			for (const [vName, vData] of Object.entries(data.villages)) {
 				const getAvail = (unitKey) => {
