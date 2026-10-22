@@ -5,13 +5,17 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 
-const script = fs.readFileSync(path.join(__dirname, '..', 'extensions', 'AdventureSorter', 'content.js'), 'utf8');
+// The standalone Adventure Sorter was folded into TravianQoL's adventure-sort feature.
+const script = fs.readFileSync(path.join(__dirname, '..', 'extensions', 'TravianQoL', 'features', 'adventure-sort', 'index.js'), 'utf8');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const row = d => `<tr><td class="distance">${d}</td></tr>`;
 
 function load(body) {
   const dom = new JSDOM(`<html><body>${body}</body></html>`, { url: 'https://ts1.x1.europe.travian.com/hero/adventures', runScripts: 'outside-only' });
+  const features = [];
+  dom.window.TravianQoL = { register: feature => features.push(feature) };
   vm.runInContext(script, dom.getInternalVMContext());
+  features[0].init();
   const order = () => [...dom.window.document.querySelectorAll('tbody tr')].map(r => r.textContent);
   return { doc: dom.window.document, order, close: () => dom.window.close() };
 }

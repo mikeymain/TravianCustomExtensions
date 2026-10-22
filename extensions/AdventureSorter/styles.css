@@ -1,5 +1,0 @@
-table.adventureList.adv-sorted th.distance::after {
-  content: " ↑";
-  color: #2a7;
-  font-weight: bold;
-}
