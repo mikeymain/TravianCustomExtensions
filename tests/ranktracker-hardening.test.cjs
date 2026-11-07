@@ -25,6 +25,12 @@ function setup(files, extra = {}) {
   return { run: code => vm.runInContext(code, context), context, store };
 }
 
+// Popup scripts in popup.html order, minus chart/view files these tests do not need.
+const POPUP_FILES = ['utils.js', 'popup/format.js', 'popup/backup.js'];
+function loadPopup(context) {
+  for (const file of POPUP_FILES) vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
+}
+
 const generalPage = data => `<html><body><script>window.x={viewData:${JSON.stringify(data)}}</script></body></html>`;
 
 test('an unparsable production total keeps the JSON production value', async () => {
@@ -56,23 +62,20 @@ test('React data keeps numbers and drops markup or other non-numeric values', ()
 });
 
 test('a failed backup download is reported instead of silently ignored', async () => {
-  const { document } = parseHTML('<html><body><button id="btn-backup"></button><span id="last-update"></span><input id="file-input"></body></html>');
-  // linkedom ignores innerText writes; use a plain property to observe them.
-  Object.defineProperty(document.getElementById('last-update'), 'innerText', { value: '', writable: true });
+  const { document } = parseHTML('<html><body><button id="btn-backup"></button><div id="status"><span id="status-text"></span></div><input id="file-input"></body></html>');
   const s = setup([], { document, window: {}, navigator: {} });
   s.context.chrome.downloads = { download: async () => { throw new Error('denied'); } };
   s.context.URL = { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} };
-  vm.runInContext(fs.readFileSync(path.join(root, 'utils.js'), 'utf8'), s.context);
-  vm.runInContext(fs.readFileSync(path.join(root, 'popup.js'), 'utf8'), s.context);
+  loadPopup(s.context);
   s.run('initBackupRestore()');
   document.getElementById('btn-backup').click();
   await new Promise(r => setTimeout(r, 20));
-  assert.equal(document.getElementById('last-update').innerText, 'Error: Backup failed');
+  assert.equal(document.getElementById('status-text').textContent, 'Backup failed');
+  assert.equal(document.getElementById('status').dataset.state, 'error');
 });
 
 async function restoreWith(confirmAnswer) {
-  const { document } = parseHTML('<html><body><span id="last-update"></span><input id="file-input" type="file"></body></html>');
-  Object.defineProperty(document.getElementById('last-update'), 'innerText', { value: '', writable: true });
+  const { document } = parseHTML('<html><body><div id="status"><span id="status-text"></span></div><input id="file-input" type="file"></body></html>');
   const confirms = [];
   const backup = { serverUrl: origin, [`history_${origin}`]: [{ timestamp: 1000, rankPop: 5 }] };
   class FileReader { readAsText() { this.onload({ target: { result: JSON.stringify(backup) } }); } }
@@ -80,8 +83,7 @@ async function restoreWith(confirmAnswer) {
     navigator: { locks: { request: async (_name, fn) => fn() } },
     confirm: m => { confirms.push(m); return confirmAnswer; } });
   Object.assign(s.store, { [`history_https://ts2.x1.europe.travian.com`]: [{ timestamp: 5 }], velocityMode: true });
-  vm.runInContext(fs.readFileSync(path.join(root, 'utils.js'), 'utf8'), s.context);
-  vm.runInContext(fs.readFileSync(path.join(root, 'popup.js'), 'utf8'), s.context);
+  loadPopup(s.context);
   // Call the change handler directly: linkedom drops event.target, which the handler reads later.
   const input = document.getElementById('file-input');
   let onChange;
@@ -89,7 +91,7 @@ async function restoreWith(confirmAnswer) {
   s.run('initBackupRestore()');
   onChange({ target: { files: [{ name: 'b.json' }], value: 'b.json' } });
   await new Promise(r => setTimeout(r, 20));
-  return { s, confirms, status: document.getElementById('last-update').innerText };
+  return { s, confirms, status: document.getElementById('status-text').textContent };
 }
 
 test('a restore that would delete data not in the backup asks first and can be cancelled', async () => {
@@ -103,7 +105,7 @@ test('a restore that would delete data not in the backup asks first and can be c
 
 test('confirming the restore replaces the data as before', async () => {
   const { s, status } = await restoreWith(true);
-  assert.equal(status, '✅ Data Restored!');
+  assert.equal(status, 'Restored');
   assert.equal('history_https://ts2.x1.europe.travian.com' in s.store, false);
   assert.equal(s.store[`history_${origin}`].length, 1);
 });
@@ -111,7 +113,7 @@ test('confirming the restore replaces the data as before', async () => {
 test('a comparison has no reference point unless one lies within half its window', () => {
   const { document } = parseHTML('<html><body></body></html>');
   const s = setup(['utils.js'], { document, window: { location: {} }, navigator: {} });
-  vm.runInContext(fs.readFileSync(path.join(root, 'popup.js'), 'utf8'), s.context);
+  vm.runInContext(fs.readFileSync(path.join(root, 'popup/format.js'), 'utf8'), s.context);
   const H = 3600_000, now = 10 * 24 * H;
   const history = JSON.stringify([{ timestamp: now - 3 * 24 * H }, { timestamp: now }]);
   // 1h ago: nearest points are 3 days ago and now; neither is within 30 minutes.
