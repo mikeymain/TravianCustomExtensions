@@ -7,20 +7,52 @@ const jitter = (ms) => Math.round(ms * (0.7 + Math.random() * 0.8));
 const MAX_PAGES = 100;
 
 let statusDiv = null;
+let startBtn = null;
 let runId = 0;
 
-function setStatus(text, color = "#2e86de") {
+// Status colours, all >= 4.5:1 on the white panel.
+const COLOR_INFO = "#1a5fa8";
+const COLOR_WARN = "#8a6100";
+const COLOR_SUCCESS = "#2f7d00";
+const COLOR_ERROR = "#b91c1c";
+
+function setStatus(text, color = COLOR_INFO) {
 	if (!statusDiv) return;
 	statusDiv.textContent = text;
 	statusDiv.style.color = color;
 }
 
+// Disable Start while a run is active so it cannot be started twice.
+function setRunning(running) {
+	if (!startBtn) return;
+	startBtn.disabled = running;
+	startBtn.style.opacity = running ? "0.6" : "1";
+	startBtn.style.cursor = running ? "not-allowed" : "pointer";
+}
+
+// Hover, active and focus states for the panel controls.
+function injectStyles() {
+	if (document.getElementById("is-automator-style")) return;
+	const style = document.createElement("style");
+	style.id = "is-automator-style";
+	style.textContent = `
+#is-automator-panel button:hover:not(:disabled) { filter: brightness(0.88); }
+#is-automator-panel button:active:not(:disabled) { filter: brightness(0.76); }
+#is-automator-panel button:focus-visible,
+#is-automator-panel input:focus-visible { outline: 2px solid #1a5fa8; outline-offset: 2px; }
+`;
+	(document.head || document.documentElement).appendChild(style);
+}
+
 // --- UI GENERATION ---
 function addControls() {
 	if (document.getElementById("is-automator-panel")) return;
+	injectStyles();
 
 	const div = document.createElement("div");
 	div.id = "is-automator-panel";
+	div.setAttribute("role", "region");
+	div.setAttribute("aria-label", "InactiveSearch Map Opener");
 
 	Object.assign(div.style, {
 		position: "fixed",
@@ -38,20 +70,75 @@ function addControls() {
 		flexDirection: "column",
 		gap: "10px",
 		minWidth: "250px",
+		maxWidth: "300px",
+		maxHeight: "calc(100vh - 280px)",
+		overflow: "auto",
+		overflowWrap: "anywhere",
+		fontSize: "13px",
+	});
+
+	const header = document.createElement("div");
+	Object.assign(header.style, {
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: "10px",
 	});
 
 	const title = document.createElement("div");
 	title.textContent = "InactiveSearch Map Opener";
 	title.style.fontWeight = "bold";
+	title.style.fontSize = "14px";
+	title.style.flex = "1";
 	title.style.textAlign = "center";
-	div.appendChild(title);
+	header.appendChild(title);
+
+	// Collapse toggle: hides the body so the panel stops covering the table.
+	// State is kept in memory only.
+	const body = document.createElement("div");
+	body.id = "is-automator-body";
+	Object.assign(body.style, {
+		display: "flex",
+		flexDirection: "column",
+		gap: "10px",
+	});
+
+	const toggleBtn = document.createElement("button");
+	toggleBtn.type = "button";
+	toggleBtn.setAttribute("aria-controls", body.id);
+	Object.assign(toggleBtn.style, {
+		minWidth: "24px",
+		minHeight: "24px",
+		padding: "0 6px",
+		backgroundColor: "#fff",
+		color: "#222",
+		border: "1px solid #767676",
+		borderRadius: "4px",
+		fontSize: "14px",
+		lineHeight: "1",
+		cursor: "pointer",
+	});
+	let collapsed = false;
+	const updateToggle = () => {
+		toggleBtn.textContent = collapsed ? "+" : "\u2212";
+		toggleBtn.setAttribute("aria-expanded", String(!collapsed));
+		toggleBtn.setAttribute("aria-label", collapsed ? "Expand panel" : "Collapse panel");
+		body.style.display = collapsed ? "none" : "flex";
+	};
+	toggleBtn.onclick = () => {
+		collapsed = !collapsed;
+		updateToggle();
+	};
+	updateToggle();
+	header.appendChild(toggleBtn);
+	div.appendChild(header);
 
 	// --- Settings ---
 	const settingsDiv = document.createElement("div");
 	settingsDiv.style.display = "flex";
 	settingsDiv.style.flexDirection = "column";
 	settingsDiv.style.gap = "8px";
-	settingsDiv.style.fontSize = "12px";
+	settingsDiv.style.fontSize = "13px";
 
 	// A checkbox persisted under storageKey, checked by default.
 	const addSetting = (text, storageKey) => {
@@ -59,6 +146,7 @@ function addControls() {
 		label.style.display = "flex";
 		label.style.alignItems = "center";
 		label.style.gap = "5px";
+		label.style.minHeight = "24px";
 		const checkbox = document.createElement("input");
 		checkbox.type = "checkbox";
 		checkbox.checked = true;
@@ -84,31 +172,50 @@ function addControls() {
 		color: "white",
 		border: "none",
 		borderRadius: "4px",
+		fontSize: "13px",
 		fontWeight: "bold",
 		cursor: "pointer",
 	});
 
 	const btnContainer = document.createElement("div");
 	btnContainer.style.display = "flex";
-	btnContainer.style.gap = "5px";
+	btnContainer.style.gap = "10px";
 
-	const startBtn = document.createElement("button");
+	startBtn = document.createElement("button");
+	startBtn.type = "button";
 	startBtn.textContent = "Start All Pages";
-	Object.assign(startBtn.style, btnStyle("#2e86de"));
+	Object.assign(startBtn.style, btnStyle("#1f6fb8"));
 	startBtn.onclick = () => {
 		browser.storage.local.set({
 			settingBackground: bgCheckbox.checked,
 		});
-		collectAndOpen(bgCheckbox.checked);
+		const hadFocus = document.activeElement === startBtn;
+		setRunning(true);
+		// Disabling Start drops focus; keep keyboard users on the panel.
+		if (hadFocus) stopBtn.focus();
+		// collectAndOpen bumps runId synchronously; a stale run must not
+		// re-enable Start for a newer one.
+		const run = collectAndOpen(bgCheckbox.checked);
+		const myRun = runId;
+		run.then(
+			(queued) => {
+				if (!queued && runId === myRun) setRunning(false);
+			},
+			() => {
+				if (runId === myRun) setRunning(false);
+			},
+		);
 	};
 
 	const stopBtn = document.createElement("button");
+	stopBtn.type = "button";
 	stopBtn.textContent = "Stop";
-	Object.assign(stopBtn.style, btnStyle("#dc2626"));
+	Object.assign(stopBtn.style, btnStyle("#b91c1c"));
 	stopBtn.onclick = () => {
 		runId++;
 		browser.runtime.sendMessage({ type: "STOP_QUEUE" });
-		setStatus("Stopped.", "#dc2626");
+		setStatus("Stopped.", COLOR_ERROR);
+		setRunning(false);
 	};
 
 	btnContainer.appendChild(startBtn);
@@ -116,6 +223,7 @@ function addControls() {
 
 	// --- Sort by population (reorders the current results page) ---
 	const sortBtn = document.createElement("button");
+	sortBtn.type = "button";
 	let popSortDesc = true;
 	const updateSortLabel = () => {
 		sortBtn.textContent = popSortDesc ? "Sort by Population ↓" : "Sort by Population ↑";
@@ -124,7 +232,7 @@ function addControls() {
 	updateSortLabel();
 	sortBtn.onclick = () => {
 		if (!sortVillagesByPopulation(popSortDesc)) {
-			setStatus("No results table to sort.", "#dc2626");
+			setStatus("No results table to sort.", COLOR_ERROR);
 			return;
 		}
 		popSortDesc = !popSortDesc;
@@ -133,15 +241,17 @@ function addControls() {
 
 	statusDiv = document.createElement("div");
 	statusDiv.id = "is-automator-status";
-	statusDiv.style.marginTop = "10px";
+	statusDiv.setAttribute("role", "status");
+	statusDiv.setAttribute("aria-live", "polite");
 	statusDiv.style.fontWeight = "bold";
 	statusDiv.style.textAlign = "center";
 	statusDiv.style.color = "#555";
 	statusDiv.textContent = "Ready.";
 
-	div.appendChild(settingsDiv);
-	div.appendChild(btnContainer);
-	div.appendChild(sortBtn);
+	body.appendChild(settingsDiv);
+	body.appendChild(btnContainer);
+	body.appendChild(sortBtn);
+	div.appendChild(body);
 	div.appendChild(statusDiv);
 	document.body.appendChild(div);
 }
@@ -188,7 +298,7 @@ async function collectAndOpen(openInBackground) {
 	const myRun = ++runId;
 	const serverDomain = getServerDomain();
 	if (!serverDomain) {
-		setStatus("Could not detect server domain in URL.", "#dc2626");
+		setStatus("Could not detect server domain in URL.", COLOR_ERROR);
 		return;
 	}
 
@@ -235,7 +345,7 @@ async function collectAndOpen(openInBackground) {
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
 			doc = new DOMParser().parseFromString(await res.text(), "text/html");
 		} catch (e) {
-			setStatus(`Failed loading page ${pageNum + 1}: ${e.message}. Opening ${urls.length} found so far.`, "#e0a800");
+			setStatus(`Failed loading page ${pageNum + 1}: ${e.message}. Opening ${urls.length} found so far.`, COLOR_WARN);
 			break;
 		}
 		if (runId !== myRun) return;
@@ -243,24 +353,25 @@ async function collectAndOpen(openInBackground) {
 	}
 
 	if (urls.length === 0) {
-		setStatus("No villages found.", "#dc2626");
+		setStatus("No villages found.", COLOR_ERROR);
 		return;
 	}
 
 	if (farmlistBtnCount === 0 || !sid) {
-		setStatus("No Add to farmlist buttons found. Are you signed in to InactiveSearch?", "#dc2626");
+		setStatus("No Add to farmlist buttons found. Are you signed in to InactiveSearch?", COLOR_ERROR);
 		return;
 	}
 	// Villages already on the farmlist have their button hidden and are skipped.
 	try {
 		if (!(await addVillagesToFarmlist([...vids], sid, myRun))) return;
 	} catch (e) {
-		setStatus(`Add to farmlist failed: ${e.message}`, "#dc2626");
+		setStatus(`Add to farmlist failed: ${e.message}`, COLOR_ERROR);
 		return;
 	}
 
 	setStatus(`Opening ${urls.length} villages from ${pageNum} page(s)...`);
 	browser.runtime.sendMessage({ type: "START_QUEUE", urls, openInBackground });
+	return true;
 }
 
 // The "Add to farmlist" button (lucide list-plus icon) on each result row, only
@@ -355,7 +466,7 @@ async function addVillagesToFarmlist(vids, sid, myRun) {
 		queue.unshift(...busy);
 		batchSize = Math.max(1, Math.floor(batchSize / 2));
 		const waitMs = retryAfter > 0 ? retryAfter * 1000 : jitter(Math.min(1000 * 2 ** busyStreak++, 30000));
-		setStatus(`Site busy, slowing down (${added} / ${vids.length} added)...`, "#e0a800");
+		setStatus(`Site busy, slowing down (${added} / ${vids.length} added)...`, COLOR_WARN);
 		await new Promise((r) => setTimeout(r, waitMs));
 	}
 	setStatus(`Adding to farmlist: ${added} / ${vids.length}`);
@@ -441,7 +552,10 @@ addControls();
 
 browser.runtime.onMessage.addListener((msg) => {
 	if (msg.type === "UPDATE_PROGRESS" && statusDiv) {
-		if (msg.done) setStatus("Done! All villages opened.", "#71d000");
+		if (msg.done) {
+			setStatus("Done! All villages opened.", COLOR_SUCCESS);
+			setRunning(false);
+		}
 		else setStatus(`Opening: ${msg.processed} / ${msg.total}`);
 	}
 });

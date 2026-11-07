@@ -62,6 +62,38 @@ test('a building timer without a value is skipped and keeps its alarm', () => {
   } finally { p.close(); }
 });
 
+test('a master builder row waiting for resources sets no building alarm', () => {
+  const p = page(
+    '<div class="buildingList"><h5>Master builder:</h5><ul>' +
+    '<li><div class="name active">Cropland <span class="lvl">Level 4</span></div>' +
+    '<div class="buildStart">Start of construction in <span class="timer" value="3521">0:58:41</span>.</div></li>' +
+    '<li><div class="name inactive">Woodcutter <span class="lvl">Level 4</span></div></li>' +
+    '</ul></div>',
+    ['state.js', 'helpers.js', 'scanners.js'],
+  );
+  try {
+    assert.equal(p.w.scanBuildings('Home').newBuildings.length, 0);
+  } finally { p.close(); }
+});
+
+test('a same-named build matches the alarm with the closest finish time', () => {
+  const p = page(
+    '<ul class="buildingList"><li>Cranny Level 1<span class="timer" value="15"></span></li></ul>',
+    ['state.js', 'helpers.js', 'scanners.js'],
+  );
+  try {
+    const tag = p.w.eval('serverTag');
+    // The first cranny is about to finish; the second finishes ~15 s later.
+    p.w.eval(`currentAlarms = [
+      { id: 'first', name: 'Cranny lvl 1 (Home) ${tag}', scheduledTime: Date.now() + 2000 },
+      { id: 'second', name: 'Cranny lvl 1 (Home) ${tag} #2', scheduledTime: Date.now() + 17000 },
+    ]`);
+    const result = p.w.scanBuildings('Home');
+    assert.deepEqual([...result.matchedIds], ['second']);
+    assert.equal(result.newBuildings.length, 0);
+  } finally { p.close(); }
+});
+
 test('alarm names render page text literally in the widget card', () => {
   const p = page('', ['state.js', 'icons.js', 'helpers.js', 'ui.js']);
   try {

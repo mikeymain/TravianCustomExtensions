@@ -136,7 +136,7 @@ function startLoops(firstAlarms) {
   let syncTimer = 0;
   api.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || syncTimer) return;
-    if (!changes._w4a && !changes._w4sc_snd && !changes._w4vol) return;
+    if (!changes._w4a && !changes._w4sc_snd && !changes._w4vol && !changes._w4snd_on) return;
     syncTimer = setTimeout(() => {
       syncTimer = 0;
       syncState();
@@ -187,6 +187,9 @@ function startLoops(firstAlarms) {
 
 const { timerWidget, listContainer, toggleBtn, audioBtn } = createWidget();
 loadShortcuts();
+loadWorldTimers().catch((err) =>
+  console.warn("[TravAlarm] world timers unavailable:", err),
+);
 // Request the alarms while the saved UI state loads, so the first render
 // waits on one round trip instead of two.
 const firstAlarms = api.runtime

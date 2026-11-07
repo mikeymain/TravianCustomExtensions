@@ -1,5 +1,57 @@
 # Rank Tracker changelog
 
+## Rank Tracker 5.0.11 — 2026-11-07
+
+- Now: PvE and Robbers are no longer collapsible. Their extra values show beneath the main value as "Resources: …" and "Raiding: …". Only Prod So Far keeps its breakdown.
+
+## Rank Tracker 5.0.10 — 2026-11-07
+
+- Now: when an expanded breakdown would push rows out of view, the table switches to denser rows so every metric stays visible.
+
+## Rank Tracker 5.0.9 — 2026-11-07
+
+- The 1h, 3h, D and W changes no longer show "-" after time with no saved points (browser closed or asleep). A snapshot for the missed time is simulated from the saved points either side of it. Weekly counters that reset in the gap are left out.
+
+## Rank Tracker 5.0.8 — 2026-11-07
+
+- Hovering the Server chip shows how long after the server start you joined.
+
+## Rank Tracker 5.0.7 — 2026-11-07
+
+- Header adds a "Server: …" chip with the time since the server started, read from the statistics page.
+
+## Rank Tracker 5.0.6 — 2026-11-07
+
+- Header chips read "Total players: …" and "Playtime: …"; breakdown labels drop the colon.
+- "Avg rank" label is 2px smaller.
+- Collapsible rows no longer show a box on hover; the row highlight stays.
+- The metrics table fills the panel: rows share spare height when breakdowns are collapsed and the table scrolls when they do not fit.
+
+## Rank Tracker 5.0.5 — 2026-11-07
+
+- Header: History tab renamed to Graph; playtime chip reads "Playtime …"; brand text and server chip removed.
+
+## Rank Tracker 5.0.4 — 2026-11-07
+
+- Robbers breakdown shows Raiding only; the PvE part is removed.
+- Clicking anywhere on a collapsible row expands or collapses it.
+- Breakdown labels end with a colon: "Raiding:".
+
+## Rank Tracker 5.0.3 — 2026-11-07
+
+- PvE, Robbers and Prod So Far rows are collapsible. Expanded rows show a breakdown with its own change columns:
+  PvE → Resources; Robbers → Raiding (excluding PvE) and PvE; Prod So Far → Fields and Bounty.
+- Expanded rows are remembered between popup opens.
+
+## Rank Tracker 5.0.2 — 2026-11-07
+
+- Robbers shows total raided on top and raiding excluding PvE below, labelled "raiding".
+- Prod So Far puts the label before the number: "fields 17,419".
+
+## Rank Tracker 5.0.1 — 2026-11-07
+
+- Prod So Far shows total production on top and field production (total minus bounty) below.
+
 ## Rank Tracker 5.0.0 — 2026-11-07
 
 New popup, rebuilt from scratch. Data collection, history, storage and backups are unchanged; saved data, metric visibility and groups carry over.

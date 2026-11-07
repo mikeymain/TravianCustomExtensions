@@ -5,7 +5,7 @@ const root = path.resolve(__dirname, "../extensions/NextSettlementCalc");
 const shim = `<script>
 (() => {
   const now=Date.now(), url='https://ts12.x1.international.travian.com', other='https://ts1.x3.europe.travian.com';
-  const sample={totalCp:991,actualDailyCp:159,lastUpdate:now,speed:1,passiveAccel:35/(86400*86400),villages:[
+  const sample={totalCp:991,actualDailyCp:159,lastUpdate:now,speed:1,accountStart:now-2*86400000+11640000,worldStart:now-2*86400000,passiveAccel:35/(86400*86400),villages:[
     {id:'65756',name:'v1',cpProduction:159,townHall:1,smallCel:true,largeCel:false,cooldownEndsAt:now+17046000}
   ]};
   const many={totalCp:22840,actualDailyCp:3590,lastUpdate:now,speed:3,villages:Array.from({length:12},(_,i)=>({
@@ -13,6 +13,8 @@ const shim = `<script>
     smallCel:i%3===0,largeCel:i%3===1,cooldownEndsAt:i%4===0?0:now+(i+1)*1200000
   }))};
   const data={tsp_servers:[url,other],tsp_last_viewed:url,['tsp_data_'+url]:sample,['tsp_data_'+other]:many,
+    tsp_eta_history_open:true,
+    ['tsp_log_'+url]:Array.from({length:40},(_,i)=>({t:now-(39-i)*3600000,target:2000,eta:{parties:now+276240000+Math.round((39-i)*2400000*Math.cos(i/5))}})),
     ['tsp_target_cp_'+url]:2000,['tsp_target_cp_'+other]:32900};
   const listeners=[];
   const local={async get(keys){return structuredClone(Object.fromEntries((Array.isArray(keys)?keys:[keys]).filter(k=>k in data).map(k=>[k,data[k]])));},

@@ -17,16 +17,15 @@
 		<header class="topbar">
 			<div class="brand">
 				<svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V13h4v7M10 20V6h4v14M16 20v-9h4v9" /></svg>
-				<span class="brand-name">Ranks</span>
 			</div>
 			<nav class="tabs" role="tablist" aria-label="Views">
 				<button class="tab" id="tab-now" role="tab" type="button" aria-selected="true" aria-controls="view-now">Now</button>
-				<button class="tab" id="tab-hist" role="tab" type="button" aria-selected="false" aria-controls="view-hist">History</button>
+				<button class="tab" id="tab-hist" role="tab" type="button" aria-selected="false" aria-controls="view-hist">Graph</button>
 				<span class="tabs-indicator" aria-hidden="true"></span>
 			</nav>
-			<span class="meta-chip" id="server-host" title="Server"></span>
 			<span class="meta-chip" id="players" title="Active players"></span>
-			<span class="meta-chip" id="playtime" title="Time since server start"></span>
+			<span class="meta-chip" id="playtime" title="Time since you joined"></span>
+			<span class="meta-chip" id="servertime" title="Time since server start"></span>
 			<div class="status" id="status" data-state="idle" role="status" aria-live="polite">
 				<span class="status-dot" aria-hidden="true"></span>
 				<span class="status-text" id="status-text"></span>

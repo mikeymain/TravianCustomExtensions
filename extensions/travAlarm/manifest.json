@@ -1,7 +1,8 @@
 {
 	"manifest_version": 3,
 	"name": "TravAlarm",
-	"version": "3.29",
+	"version": "3.35",
+	"description": "Game timers, custom reminders and notifications for Travian.",
 	"permissions": [
 		"notifications",
 		"alarms",
@@ -29,6 +30,7 @@
 				"helpers.js",
 				"fetchers.js",
 				"scanners.js",
+				"world-timers.js",
 				"ui.js",
 				"content.js"
 			],

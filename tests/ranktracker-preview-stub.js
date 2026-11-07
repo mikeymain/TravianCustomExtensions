@@ -55,6 +55,7 @@
 			[`latest_${origin}`]: latest,
 			[`baseline_${origin}`]: { timestamp: now - 2 * H, data: history[history.length - 5] },
 			[`gameStart_${origin}`]: now - 41 * 24 * H - 5 * H,
+			[`serverStart_${origin}`]: now - 41 * 24 * H - 9 * H,
 			customGroups: { Weekly: ["Attacker of the week", "Defenders of the week", "PvE of the week"] },
 		});
 	}

@@ -9,6 +9,8 @@ covering alerts, planning, map scanning and interface quality-of-life. Each one
 lives in its own directory under [`extensions/`](extensions/) and is loaded
 independently — there is no shared build step.
 
+[Published extension usage guide](docs/USAGE.md)
+
 ## Extensions
 
 | Extension | What it does |
@@ -27,6 +29,8 @@ independently — there is no shared build step.
 
 [`extensions/shared-assets/`](extensions/shared-assets/) holds resource and troop
 sprites used by several of the above.
+
+<a id="install-in-brave-chrome-or-edge"></a>
 
 ## Installing
 

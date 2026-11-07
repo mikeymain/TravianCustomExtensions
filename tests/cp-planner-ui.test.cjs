@@ -107,7 +107,7 @@ async function popup(initial = {}, options = {}) {
 			},
 		},
 	};
-	for (const file of ["shared.js", "data.js", "popup.js"])
+	for (const file of ["shared.js", "data.js", "eta-history.js", "popup.js"])
 		w.eval(fs.readFileSync(path.join(root, file), "utf8"));
 	await flush();
 	return {
@@ -198,33 +198,6 @@ test("cooldown badges update with the live countdown", async (t) => {
 	p.tick(120000);
 	assert.notEqual(p.w.document.querySelector(".timer-tag").textContent, before);
 });
-test("late storage reads cannot replace the newly selected server", async (t) => {
-	const p = await popup({
-		tsp_servers: [url, other],
-		[key(other)]: {
-			totalCp: 222,
-			lastUpdate: at,
-			actualDailyCp: 0,
-			speed: 3,
-			villages: [],
-		},
-	});
-	t.after(p.close);
-	const select = p.w.document.querySelector("#serverSelect");
-	select.value = other;
-	select.dispatchEvent(new p.w.Event("change"));
-	await p.flush();
-	p.delay(url);
-	select.value = url;
-	select.dispatchEvent(new p.w.Event("change"));
-	await p.flush();
-	select.value = other;
-	select.dispatchEvent(new p.w.Event("change"));
-	await p.flush();
-	p.release();
-	await p.flush();
-	assert.equal(p.w.document.querySelector("#cpDisplay").textContent, "222");
-});
 test("focused celebration controls visibly stay mutually exclusive", async (t) => {
 	const p = await popup();
 	t.after(p.close);
@@ -277,4 +250,52 @@ test("exporting the forecast log downloads the stored samples", async (t) => {
 		p.w.document.querySelector("#targetDate").textContent,
 		"Exported 1 entries",
 	);
+});
+test("totals show time from account and server start to the settle moment", async (t) => {
+	const base = {
+		totalCp: 1000,
+		lastUpdate: at,
+		actualDailyCp: 1000,
+		speed: 1,
+		villages: [],
+	};
+	const hidden = await popup({ [key(url)]: base });
+	t.after(hidden.close);
+	assert.equal(hidden.w.document.querySelector("#totalRow").hidden, true);
+	const p = await popup({
+		[key(url)]: {
+			...base,
+			accountStart: at - 86400000,
+			worldStart: at - 2 * 86400000,
+		},
+	});
+	t.after(p.close);
+	const doc = p.w.document;
+	assert.equal(doc.querySelector("#totalRow").hidden, false);
+	assert.match(doc.querySelector("#totalAccount").textContent, /^\d+d \d+h \d+m$/);
+	const days = (id) => Number(doc.querySelector(id).textContent.split("d")[0]);
+	assert.equal(days("#totalServer") - days("#totalAccount"), 1);
+	assert.equal(doc.querySelector("#serverSelect"), null);
+});
+test("ETA history toggles a chart of logged ETAs for the selected target", async (t) => {
+	const log = [0, 1, 2].map((i) => ({
+		t: at - (2 - i) * 3600000,
+		target: 2000,
+		eta: { parties: at + 86400000 - i * 3600000 },
+	}));
+	log.push({ t: at, target: 4000, eta: { parties: at + 9e8 } });
+	const p = await popup({
+		[`tsp_target_cp_${url}`]: 2000,
+		[`tsp_log_${url}`]: log,
+	});
+	t.after(p.close);
+	const doc = p.w.document;
+	assert.equal(doc.querySelector("#etaHistory").hidden, true);
+	doc.querySelector("#etaHistoryToggle").click();
+	await p.flush();
+	assert.equal(doc.querySelector("#etaHistory").hidden, false);
+	assert.equal(doc.querySelector("#etaHistoryToggle").getAttribute("aria-pressed"), "true");
+	assert.equal(doc.querySelectorAll("#etaChart circle").length, 3);
+	assert.equal(doc.querySelector("#etaChange").textContent, "−0d 2h 0m");
+	assert.equal(doc.querySelector("#etaEmpty").hidden, true);
 });

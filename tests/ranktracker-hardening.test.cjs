@@ -136,3 +136,58 @@ test('population carried from an earlier read is kept out of new history points'
   assert.equal(hist[1].rankPop, 4);
   assert.equal(s.store[`latest_${origin}`].valPop, 900, 'latest still shows it');
 });
+
+test('collapsible breakdown rows show raiding, PvE and field deltas and remember expansion', () => {
+  const { document } = parseHTML('<html><body><table><tbody id="weekly-body"></tbody><tbody id="general-body"></tbody></table></body></html>');
+  const saved = {};
+  const localStorage = { getItem: k => saved[k] ?? null, setItem: (k, v) => { saved[k] = String(v); } };
+  const s = setup(['utils.js', 'popup/format.js', 'popup/now-view.js'], { document, localStorage, window: {} });
+  const now = Date.now();
+  const snap = (ts, rob, pve, total, bounty) => ({
+    timestamp: ts, totalPlayers: 1000, valProdSoFar: total, valBounty: bounty, rankProdSoFar: 50,
+    top10: [{ label: 'PvE of the week', rank: 3, val: String(pve) }, { label: 'Robbers of the week', rank: 4, val: String(rob) }],
+  });
+  s.context.history = [snap(now - 3600000, 10000, 20, 50000, 2000)];
+  s.context.data = snap(now, 15000, 25, 60000, 3000);
+  s.run('renderUI(data, history)');
+
+  const weekly = [...document.querySelectorAll('#weekly-body tr.row--part')];
+  assert.deepEqual(weekly.map(r => r.querySelector('.metric-name').textContent), ['Resources', 'Raiding']);
+  assert.ok(weekly.every(r => r.hidden));
+  const raiding = weekly[1];
+  assert.equal(raiding.querySelector('.value-main').textContent, '11,000');
+  // Columns: Open, 1h, 3h, 1d, 7d. 1h raiding gain: 11,000 - 6,800.
+  assert.equal(raiding.querySelectorAll('td.delta')[1].querySelector('.d-rank').title, '+4,200');
+
+  const fields = document.querySelector('#general-body tr.row--part');
+  assert.equal(fields.querySelector('.metric-name').textContent, 'Fields');
+  assert.equal(fields.querySelectorAll('td.delta')[1].querySelector('.d-rank').title, '+9,000');
+
+  const robToggle = [...document.querySelectorAll('#weekly-body .metric-toggle')][1];
+  robToggle.dispatchEvent(new document.defaultView.Event('click', { bubbles: true }));
+  assert.equal(robToggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(raiding.hidden, false);
+  assert.deepEqual(JSON.parse(saved['rankTracker.expandedRows']), ['Robbers of the week']);
+
+  s.run('renderUI(data, history)');
+  const rerendered = [...document.querySelectorAll('#weekly-body tr.row--part')];
+  assert.equal(rerendered[1].hidden, false);
+  assert.equal(rerendered[0].hidden, true);
+
+  const prodRow = document.querySelector('#general-body tr.row--parent');
+  prodRow.querySelector('td.value').dispatchEvent(new document.defaultView.Event('click', { bubbles: true }));
+  assert.equal(document.querySelector('#general-body tr.row--part').hidden, false);
+});
+
+test('server start is read from the statistics timeline and stored once per server', async () => {
+  const s = setup(['utils.js']);
+  const timeline = { serverProgression: { timeLine: { worldProgress: [{ id: 'start', rawData: { time: 1793890800 } }, { id: 'serverEnd', rawData: { time: 1815490800 } }] } } };
+  assert.equal(s.run(`extractReactData(${JSON.stringify(generalPage(timeline))})`).serverStart, 1793890800000);
+  const pages = { '/statistics/general': generalPage({ ...timeline, resourceRank: { production: { perDay: { r1: 24, r2: 24, r3: 24, r4: 24 } } } }) };
+  s.context.fetch = async url => {
+    const body = pages[new URL(url).pathname];
+    return { ok: body != null, status: body ? 200 : 404, text: async () => body ?? '' };
+  };
+  await s.run(`fetchAllEndpoints(${JSON.stringify(origin)}, chrome, "history_${origin}", { saveToHistory: false })`);
+  assert.equal(s.store[`serverStart_${origin}`], 1793890800000);
+});

@@ -48,8 +48,8 @@ async function startPopup() {
 	}
 
 	popupState.activeServerOrigin = serverOrigin;
-	appSetText("server-host", appHostOf(serverOrigin));
 	const storageKey = appHistoryKey(serverOrigin);
+	updatePlaytime(serverOrigin, false).catch(() => {});
 
 	await loadBaseline(serverOrigin);
 
@@ -172,20 +172,39 @@ async function loadFromStorage(storageKey, serverOrigin) {
 }
 
 /**
- * Show time since the server started. Anchors, in order: first system
- * message in the inbox, first-seen time, oldest history entry.
+ * Show time since the server started (statistics timeline) and time since
+ * you joined. Join anchors, in order: first system message in the inbox,
+ * first-seen time, oldest history entry.
+ * `allowFetch` false draws from storage only, so the chip shows at open
+ * instead of waiting for the network refresh and inbox fetch.
  */
-async function updatePlaytime(serverOrigin) {
+async function updatePlaytime(serverOrigin, allowFetch = true) {
 	const el = document.getElementById("playtime");
 	if (!el || !serverOrigin) return;
 
 	const gameStartKey = `gameStart_${serverOrigin}`;
 	const firstSeenKey = `firstSeen_${serverOrigin}`;
+	const serverStartKey = `serverStart_${serverOrigin}`;
 	const histKey = appHistoryKey(serverOrigin);
-	const res = await api.storage.local.get([gameStartKey, firstSeenKey, histKey]);
+	const res = await api.storage.local.get([gameStartKey, firstSeenKey, serverStartKey, histKey]);
+
+	const serverEl = document.getElementById("servertime");
+	const serverStart = res[serverStartKey];
+	const showServer = (joinedAt) => {
+		if (!serverEl) return;
+		const serverElapsed = Date.now() - serverStart;
+		serverEl.textContent = serverStart > 0 && serverElapsed > 0
+			? `Server: ${formatDuration(serverElapsed)} · ${Math.floor(serverElapsed / 3600000)}h`
+			: "";
+		const gap = joinedAt - serverStart;
+		serverEl.title = serverStart > 0 && Number.isFinite(gap)
+			? `Joined ${formatDuration(Math.abs(gap))} ${gap < 0 ? "before" : "after"} server start`
+			: "Time since server start";
+	};
+	showServer(NaN);
 
 	let anchor = res[gameStartKey];
-	if (anchor == null) anchor = await fetchGameStart(serverOrigin, api);
+	if (anchor == null && allowFetch) anchor = await fetchGameStart(serverOrigin, api);
 	if (anchor == null) anchor = res[firstSeenKey];
 	if (anchor == null) {
 		const hist = res[histKey] || [];
@@ -196,8 +215,9 @@ async function updatePlaytime(serverOrigin) {
 		el.textContent = "";
 		return;
 	}
+	showServer(anchor);
 	const elapsed = Date.now() - anchor;
-	el.textContent = `${formatDuration(elapsed)} · ${Math.floor(elapsed / 3600000)}h`;
+	el.textContent = `Playtime: ${formatDuration(elapsed)} · ${Math.floor(elapsed / 3600000)}h`;
 }
 
 /* ── Tabs ────────────────────────────────────────────────────────────── */
@@ -337,13 +357,6 @@ function appHistoryKey(origin) {
 	return `history_${origin}`;
 }
 
-function appHostOf(origin) {
-	try {
-		return new URL(origin).hostname;
-	} catch (_) {
-		return "";
-	}
-}
 
 function appSetText(id, text) {
 	const el = document.getElementById(id);
