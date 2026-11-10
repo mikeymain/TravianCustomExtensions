@@ -671,7 +671,7 @@ function createUI() {
                         <select id="_vpdb-state" class="_vpselect-sm" aria-label="Garrison">
                             <option value="all">All oases</option>
                             <option value="animals">With animals</option>
-                            <option value="nodata">No animal data</option>
+                            <option value="nodata">No animals</option>
                         </select>
                     </div>
                     <div class="_vpdb-toolrow">
