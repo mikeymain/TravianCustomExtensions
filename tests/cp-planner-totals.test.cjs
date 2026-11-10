@@ -68,3 +68,33 @@ test("etaSeries filters by target, drops missing ETAs and downsamples", () => {
 	assert.ok(series.every(([, eta]) => Number.isFinite(eta)));
 	assert.equal(tsp.etaSeries(null, 2000).length, 0);
 });
+
+test("historyPoints filters by range before downsampling; CP/d ignores the target", () => {
+	vm.runInContext(fs.readFileSync(path.join(root, "eta-history.js"), "utf8"), context);
+	const HOUR = 3600000,
+		now = 1800000000000;
+	const log = Array.from({ length: 400 }, (_, i) => ({
+		t: now - (399 - i) * HOUR,
+		target: i < 200 ? 4000 : 2000,
+		daily: 100 + i,
+		eta: { parties: now + i * HOUR, baseline: now + 2 * i * HOUR, growth: null },
+	}));
+	const day = tsp.historyPoints(log, { target: 2000, range: 24 * HOUR, now });
+	assert.equal(day.length, 25);
+	assert.equal(day[0].baseline, now + 2 * 375 * HOUR);
+	assert.equal(day[0].growth, null);
+	const cpd = tsp.historyPoints(log, { target: 2000, mode: "cpd", now });
+	assert.equal(cpd.length, 120);
+	assert.equal(cpd[0].value, 100);
+	assert.equal(tsp.historyPoints(log, { target: 2000, now }).length, 120);
+});
+
+test("trendFit needs three points over six hours and returns the slope", () => {
+	const HOUR = 3600000;
+	const line = [0, 1, 2, 3].map((i) => ({ t: i * 3 * HOUR, value: 1000 + i * 3 * HOUR * 0.5 }));
+	assert.ok(Math.abs(tsp.trendFit(line).slope - 0.5) < 1e-9);
+	assert.equal(tsp.trendFit(line.slice(0, 2)), null);
+	assert.equal(tsp.trendFit(line.map((p) => ({ ...p, t: p.t / 10 }))), null);
+	assert.equal(tsp.nearestIndex(line, 4 * HOUR), 1);
+	assert.equal(tsp.nearestIndex(line, 99 * HOUR), 3);
+});
