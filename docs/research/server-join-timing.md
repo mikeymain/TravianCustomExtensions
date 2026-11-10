@@ -6,11 +6,45 @@ Research date: 2026-11-10. Reference world: **Europe 7, `ts7.x1.europe.travian.c
 
 | Goal | Join | Evidence from Europe 7 |
 | --- | --- | --- |
-| Top 100 / alliance core | **Hour 0 – day 1**, online for the first 12 h | 98 of the top 100 accounts are in the first 20 % of sign-ups |
-| Top 1000 / strong raider | **Within the first ~third of sign-ups**; on a world this size that is the first few days | 983 of the top 1000 are in the first 40 % of sign-ups; after the 60 % mark only 1 |
-| Learning, farming, support account | Any time before registration closes (day 70) | Late spawns land at the map edge among small accounts |
+| Top 100 / alliance core | **Hour 0 – day 1**, online for the first 12 h | 99 of the top 100 joined before Getter-Tools' first snapshot (08/10, day ~1) |
+| Top 1000 | **Day 0–1**; day 2–4 is the last realistic window | 932 of the top 1000 joined day 0–1; 58 on days 2–4; 10 later |
+| Strong mid-table raider (top 3000) | **By day 4** | Rank ~3000 accounts joined median day 4 |
+| Learning / farming account | Any time before day 70 | Day 25+ joiners: median 14 pop, none in top 3000 |
 
-The exact day for "first third of sign-ups" is not known: `map.sql` gives sign-up order, not dates (see Limits). Sign-ups are normally front-loaded, so the real cut-off is likely well before day 10. For the next x1 world, track the player count in the first days to place it.
+Long game: in Europe 7's previous round (Dec 2025 – Jul 2026), 11 of the final top 44 joined on days 1–9 (one on day 9 finished 15th). A late start can still climb over a full 250-day round, mostly through conquest; it cannot win the early race.
+
+### Join day → outcome at day 34 (Europe 7)
+Sign-up dates come from Getter-Tools "Registered since" (sampled every 400 IDs), matched to `map.sql` account IDs.
+
+| Joined | Sign-ups | Still on map | Top 100 | Top 1000 | Top 3000 | Median pop | Has ≥2 villages | Spawn distance (median) | Strong (≥1000-pop accounts') villages within 15 | Small (<100 pop) villages within 15 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Day 0–1 | ~6 200 | 3 200 | 99 | 932 | 1 851 | 814 | 57 % | 77 | 66 | 16 |
+| Day 2 | ~1 200 | 705 | 0 | 17 | 209 | 92 | 29 % | 118 | 40 | 36 |
+| Day 3 | ~1 200 | 747 | 1 | 27 | 181 | 36 | 24 % | 128 | 36 | 44 |
+| Day 4 | ~1 200 | 827 | 0 | 14 | 152 | 32 | 18 % | 136 | 34 | 48 |
+| Day 5–6 | ~1 600 | 1 080 | 0 | 4 | 185 | 21–28 | 15–19 % | 146 | 29 | 53 |
+| Day 7–8 | ~1 200 | 818 | 0 | 5 | 152 | 22 | 19 % | 155 | 24 | 55 |
+| Day 9–12 | ~3 200 | 2 128 | 0 | 1 | 190 | 15–18 | 7–12 % | 168 | 20 | 59 |
+| Day 13–24 | ~2 800 | 2 028 | 0 | 0 | 80 | 17 | 5 % | 185 | 16 | 58 |
+| Day 25+ | ~585 | 550 | 0 | 0 | 0 | 14 | 0 % | 194 | — | — |
+
+Read: about a third of all sign-ups arrive in the first ~day. After that the spawn ring moves out ~10 fields per day, neighbours get weaker and farms smaller.
+
+### Settling pace of the leaders
+Days since world start (Getter-Tools village dates; ±1 day).
+
+| Group (sample) | Joined | 2nd village | 3rd village | 5th village | Villages at day 34 |
+| --- | --- | --- | --- | --- | --- |
+| Top 100 (41) | day 0–1 | day 5 (4–6) | day 11 | day 20 | 8 (7–9) |
+| Rank 950–1000 (29) | day 0–1 | day 9 (6–12) | day 20 | — | 4 |
+| Rank 2950–3000 (27) | day 4 (2–11) | day 28, only 12 of 27 | — | — | 1–2 |
+
+A day-4 joiner settling like a top-100 player would have a 2nd village around day 9 and a 3rd around day 15, still behind the leaders' pace.
+
+### Farms near spawn (Getter-Tools inactive search, ≤2 pop change in 7 days, 20 fields)
+- Map edge (~196 out): 55 inactive villages, median 14 pop, 3 over 100 pop. Many targets, almost no resources in them.
+- Mid ring (~70 out): 27 inactive villages, median 22 pop, 5 over 100 pop.
+- World-wide only 3 869 of 12 084 accounts are active (Getter-Tools, 10/11/2026). Newcomers have fallen to ~14 a day.
 
 Start time: Europe x1 worlds open at 15:00 UTC on a weekday (calendar, Nov–Dec 2026). Pick one where the first 12 hours and the end of your 5-day protection both fall in your free time.
 
@@ -79,8 +113,10 @@ Newest accounts spawn ~196 fields from the centre (the map edge, 401 × 401). Wi
 So a late joiner gets many small accounts nearby (farm candidates, once confirmed inactive) and a handful of established raiders who can attack them when their protection ends.
 
 ### Limits
-- `map.sql` holds no sign-up dates, so the groups above are ordinal. Two anchors only: day 0 = ID ~1, day 34 = ID ~19 185.
-- One snapshot cannot tell inactive accounts from new ones. A second `map.sql` read a day later (unchanged population = inactive) would.
+- Getter-Tools' first snapshot is 08/10, so "day 0–1" covers everyone who registered before it. Dates are ±1 day.
+- Sign-up → day mapping uses one sample per 400 IDs; bucket edges are approximate.
+- The previous-round result uses Getter-Tools' final top 50 (44 with dates). Account sharing or takeovers may affect a few late entries.
+- Comparison world: Europe 1 (x1, started 05.11.2026) had 8 357 sign-ups at day ~4.4, similar to Europe 7 (~8 600 by day 3).
 - Tribe shares count all accounts, including abandoned ones; new accounts may default to Gauls. Two thirds of farm targets are Gauls, whose trapper captures raiding troops.
 
 ## Short answer for any speed
