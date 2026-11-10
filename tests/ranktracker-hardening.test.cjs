@@ -137,11 +137,10 @@ test('population carried from an earlier read is kept out of new history points'
   assert.equal(s.store[`latest_${origin}`].valPop, 900, 'latest still shows it');
 });
 
-test('collapsible breakdown rows show raiding, PvE and field deltas and remember expansion', () => {
+const breakdownSetup = (saved = {}) => {
   const { document } = parseHTML('<html><body><table><tbody id="weekly-body"></tbody><tbody id="general-body"></tbody></table></body></html>');
-  const saved = {};
   const localStorage = { getItem: k => saved[k] ?? null, setItem: (k, v) => { saved[k] = String(v); } };
-  const s = setup(['utils.js', 'popup/format.js', 'popup/now-view.js'], { document, localStorage, window: {} });
+  const s = setup(['utils.js', 'popup/format.js', 'popup/metrics.js', 'popup/now-view.js'], { document, localStorage, window: {} });
   const now = Date.now();
   const snap = (ts, rob, pve, total, bounty) => ({
     timestamp: ts, totalPlayers: 1000, valProdSoFar: total, valBounty: bounty, rankProdSoFar: 50,
@@ -150,33 +149,54 @@ test('collapsible breakdown rows show raiding, PvE and field deltas and remember
   s.context.history = [snap(now - 3600000, 10000, 20, 50000, 2000)];
   s.context.data = snap(now, 15000, 25, 60000, 3000);
   s.run('renderUI(data, history)');
+  return { document, s, saved };
+};
+
+test('Robbers breakdown shows Raiding then Animals; PvE is not collapsible; expansion is remembered', () => {
+  const { document, s, saved } = breakdownSetup();
 
   const weekly = [...document.querySelectorAll('#weekly-body tr.row--part')];
-  assert.deepEqual(weekly.map(r => r.querySelector('.metric-name').textContent), ['Resources', 'Raiding']);
+  assert.deepEqual(weekly.map(r => r.querySelector('.metric-name').textContent), ['Raiding', 'Animals']);
   assert.ok(weekly.every(r => r.hidden));
-  const raiding = weekly[1];
+  const parents = [...document.querySelectorAll('#weekly-body tr.row--parent')];
+  assert.deepEqual(parents.map(r => r.querySelector('.metric-name').textContent), ['Robbers']);
+  // Parts sit directly below the Robbers row, Raiding first.
+  assert.equal(parents[0].nextElementSibling, weekly[0]);
+  assert.equal(weekly[0].nextElementSibling, weekly[1]);
+
+  const [raiding, animals] = weekly;
   assert.equal(raiding.querySelector('.value-main').textContent, '11,000');
   // Columns: Open, 1h, 3h, 1d, 7d. 1h raiding gain: 11,000 - 6,800.
   assert.equal(raiding.querySelectorAll('td.delta')[1].querySelector('.d-rank').title, '+4,200');
+  assert.equal(animals.querySelector('.value-main').textContent, '4,000');
+  // 1h animal resources gain: 4,000 - 3,200.
+  assert.equal(animals.querySelectorAll('td.delta')[1].querySelector('.d-rank').title, '+800');
 
   const fields = document.querySelector('#general-body tr.row--part');
   assert.equal(fields.querySelector('.metric-name').textContent, 'Fields');
   assert.equal(fields.querySelectorAll('td.delta')[1].querySelector('.d-rank').title, '+9,000');
 
-  const robToggle = [...document.querySelectorAll('#weekly-body .metric-toggle')][1];
+  const robToggle = document.querySelector('#weekly-body .metric-toggle');
   robToggle.dispatchEvent(new document.defaultView.Event('click', { bubbles: true }));
   assert.equal(robToggle.getAttribute('aria-expanded'), 'true');
-  assert.equal(raiding.hidden, false);
+  assert.ok(weekly.every(r => !r.hidden));
   assert.deepEqual(JSON.parse(saved['rankTracker.expandedRows']), ['Robbers of the week']);
 
   s.run('renderUI(data, history)');
   const rerendered = [...document.querySelectorAll('#weekly-body tr.row--part')];
-  assert.equal(rerendered[1].hidden, false);
-  assert.equal(rerendered[0].hidden, true);
+  assert.ok(rerendered.every(r => !r.hidden));
 
   const prodRow = document.querySelector('#general-body tr.row--parent');
   prodRow.querySelector('td.value').dispatchEvent(new document.defaultView.Event('click', { bubbles: true }));
   assert.equal(document.querySelector('#general-body tr.row--part').hidden, false);
+});
+
+test('a saved expanded PvE row opens the Robbers row instead', () => {
+  const saved = { 'rankTracker.expandedRows': JSON.stringify(['PvE of the week']) };
+  const { document } = breakdownSetup(saved);
+  const weekly = [...document.querySelectorAll('#weekly-body tr.row--part')];
+  assert.ok(weekly.length === 2 && weekly.every(r => !r.hidden));
+  assert.deepEqual(JSON.parse(saved['rankTracker.expandedRows']), ['Robbers of the week']);
 });
 
 test('server start is read from the statistics timeline and stored once per server', async () => {
