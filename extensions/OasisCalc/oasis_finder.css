@@ -1016,6 +1016,10 @@
 #_vppanel.dens-detail ._vpresult-drawer {
   display: block;
 }
+/* detail drawer shows "xp N"; the badge would repeat it */
+#_vppanel.dens-detail ._vpscore-badge {
+  display: none;
+}
 
 /* ============================ Footer ============================ */
 ._vpfooter {
