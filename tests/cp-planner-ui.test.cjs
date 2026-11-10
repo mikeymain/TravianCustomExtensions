@@ -299,3 +299,57 @@ test("ETA history toggles a chart of logged ETAs for the selected target", async
 	assert.equal(doc.querySelector("#etaChange").textContent, "−0d 2h 0m");
 	assert.equal(doc.querySelector("#etaEmpty").hidden, true);
 });
+test("ETA chart range, series, overlay and hover controls", async (t) => {
+	const HOUR = 3600000;
+	const log = Array.from({ length: 10 }, (_, i) => ({
+		t: at - (9 - i) * 12 * HOUR,
+		target: 2000,
+		cp: 1000 + i,
+		daily: 150 + i,
+		model: i < 5 ? "2.5.0" : "2.6.0",
+		eta: { parties: at + 9e7 - i * HOUR, baseline: at + 1e8, growth: null },
+	}));
+	const p = await popup({
+		[`tsp_target_cp_${url}`]: 2000,
+		[`tsp_log_${url}`]: log,
+		tsp_eta_history_open: true,
+	});
+	t.after(p.close);
+	const doc = p.w.document;
+	const dots = () => doc.querySelectorAll("#etaChart circle").length;
+	assert.equal(dots(), 10);
+	assert.equal(doc.querySelectorAll("#etaChart .eta-marker").length, 1);
+	assert.match(doc.querySelector("#etaTrend").textContent, /^Trend −0d 2h 0m\/d$/);
+	doc.querySelector('[data-range="24h"]').click();
+	await p.flush();
+	assert.equal(dots(), 3);
+	assert.equal(p.data.tsp_eta_chart.range, "24h");
+	doc.querySelector('[data-range="all"]').click();
+	const baseline = doc.querySelector('[data-overlay="baseline"]');
+	assert.equal(baseline.hidden, false);
+	assert.equal(doc.querySelector('[data-overlay="growth"]').hidden, true);
+	baseline.click();
+	await p.flush();
+	assert.equal(doc.querySelectorAll("#etaChart .eta-overlay-line.baseline").length, 1);
+	doc.querySelector('[data-mode="cpd"]').click();
+	await p.flush();
+	assert.equal(baseline.hidden, true);
+	assert.match(doc.querySelector("#etaMax").textContent, /CP\/d$/);
+	assert.equal(doc.querySelector("#etaChange").textContent, "+9 CP/d");
+	const chart = doc.querySelector("#etaChart");
+	chart.getBoundingClientRect = () => ({ left: 0, width: 340, top: 0, height: 96 });
+	const pointer = (type, clientX) => {
+		const event = new p.w.MouseEvent(type, { clientX, bubbles: true });
+		chart.dispatchEvent(event);
+	};
+	pointer("pointermove", 4);
+	assert.equal(doc.querySelector("#etaTip").hidden, false);
+	assert.match(doc.querySelector("#etaTip").textContent, /CP\/d150Version2\.5\.0$/);
+	pointer("pointerdown", 4);
+	pointer("pointermove", 336);
+	pointer("pointerup", 336);
+	assert.match(doc.querySelector("#etaChange").textContent, /^\+9 CP\/d · 4d 12h 0m$/);
+	pointer("pointerleave", 336);
+	assert.equal(doc.querySelector("#etaTip").hidden, true);
+	assert.deepEqual(p.errors, []);
+});
