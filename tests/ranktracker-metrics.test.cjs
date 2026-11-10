@@ -93,12 +93,11 @@ test('raid income per hour averages the past 3 hours only', () => {
   assert.equal(out, 1333);
 });
 
-test('production total parses without DOMParser, as in the service worker', () => {
+test('prod per hour uses gross production per day / 24, as the rank does', () => {
   const run = load();
-  const row = '<table><tbody><tr><td class="vil"><a>V1</a></td><td class="total">999</td></tr>'
-    + '<tr class="sum"><th>Sum</th><td class="lum">400</td><td class="crop">85</td>'
-    + '<td class="total"><span>&#x202d;1,285&#x202c;</span></td></tr></tbody></table>';
-  assert.equal(run(`parseProductionTotal(${JSON.stringify(row)})`), 1285);
-  assert.equal(run(`parseProductionTotal('<div class="sum"><span class="total">n/a</span></div>')`), null);
-  assert.equal(run(`parseProductionTotal('<p>login</p>')`), null);
+  // Older popup snapshots stored the net production page total (1285) in valProd.
+  assert.equal(run('grossProdOf({ pointsProd: 36912, valProd: 1285 })'), 1538);
+  assert.equal(run('grossProdOf({ valProd: 1285 })'), 1285);
+  assert.equal(run('grossProdOf({})'), null);
+  assert.equal(run('prepareHistory([{ timestamp: 0, pointsProd: 36912, valProd: 1285 }])[0].valProd'), 1538);
 });
