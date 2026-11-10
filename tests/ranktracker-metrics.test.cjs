@@ -92,3 +92,13 @@ test('raid income per hour averages the past 3 hours only', () => {
   })()`);
   assert.equal(out, 1333);
 });
+
+test('production total parses without DOMParser, as in the service worker', () => {
+  const run = load();
+  const row = '<table><tbody><tr><td class="vil"><a>V1</a></td><td class="total">999</td></tr>'
+    + '<tr class="sum"><th>Sum</th><td class="lum">400</td><td class="crop">85</td>'
+    + '<td class="total"><span>&#x202d;1,285&#x202c;</span></td></tr></tbody></table>';
+  assert.equal(run(`parseProductionTotal(${JSON.stringify(row)})`), 1285);
+  assert.equal(run(`parseProductionTotal('<div class="sum"><span class="total">n/a</span></div>')`), null);
+  assert.equal(run(`parseProductionTotal('<p>login</p>')`), null);
+});
