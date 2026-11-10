@@ -344,7 +344,7 @@ test("ETA chart range, series, overlay and hover controls", async (t) => {
 	};
 	pointer("pointermove", 4);
 	assert.equal(doc.querySelector("#etaTip").hidden, false);
-	assert.match(doc.querySelector("#etaTip").textContent, /CP\/d150Version2\.5\.0$/);
+	assert.match(doc.querySelector("#etaTip").textContent, /CP\/d150$/);
 	pointer("pointerdown", 4);
 	pointer("pointermove", 336);
 	pointer("pointerup", 336);
@@ -352,4 +352,55 @@ test("ETA chart range, series, overlay and hover controls", async (t) => {
 	pointer("pointerleave", 336);
 	assert.equal(doc.querySelector("#etaTip").hidden, true);
 	assert.deepEqual(p.errors, []);
+});
+test("ETA chart wheel zoom narrows the view and resets on double-click", async (t) => {
+	const HOUR = 3600000;
+	const log = Array.from({ length: 40 }, (_, i) => ({
+		t: at - (39 - i) * HOUR,
+		target: 2000,
+		daily: 150,
+		eta: { parties: at + 9e7 - i * HOUR },
+	}));
+	const p = await popup({
+		[`tsp_target_cp_${url}`]: 2000,
+		[`tsp_log_${url}`]: log,
+		tsp_eta_history_open: true,
+	});
+	t.after(p.close);
+	const doc = p.w.document;
+	const chart = doc.querySelector("#etaChart");
+	chart.getBoundingClientRect = () => ({ left: 0, width: 340, top: 0, height: 96 });
+	const dots = () => chart.querySelectorAll("circle").length;
+	assert.equal(dots(), 40);
+	assert.equal(doc.querySelector("#etaZoomReset").hidden, true);
+	for (let i = 0; i < 3; i++)
+		chart.dispatchEvent(new p.w.WheelEvent("wheel", { clientX: 170, deltaY: -100, cancelable: true }));
+	assert.ok(dots() < 40 && dots() >= 2);
+	assert.equal(doc.querySelector("#etaZoomReset").hidden, false);
+	chart.dispatchEvent(new p.w.WheelEvent("wheel", { clientX: 170, deltaY: 100, shiftKey: true, cancelable: true }));
+	assert.ok(dots() >= 2);
+	chart.dispatchEvent(new p.w.MouseEvent("dblclick", { bubbles: true }));
+	assert.equal(dots(), 40);
+	assert.equal(doc.querySelector("#etaZoomReset").hidden, true);
+	assert.equal(doc.querySelector("#etaPopout").hidden, false);
+	assert.deepEqual(p.errors, []);
+});
+test("ETA chart 8h range keeps only the last eight hours", async (t) => {
+	const HOUR = 3600000;
+	const log = Array.from({ length: 24 }, (_, i) => ({
+		t: at - (23 - i) * HOUR,
+		target: 2000,
+		eta: { parties: at + 9e7 - i * HOUR },
+	}));
+	const p = await popup({
+		[`tsp_target_cp_${url}`]: 2000,
+		[`tsp_log_${url}`]: log,
+		tsp_eta_history_open: true,
+	});
+	t.after(p.close);
+	const doc = p.w.document;
+	doc.querySelector('[data-range="8h"]').click();
+	await p.flush();
+	assert.equal(doc.querySelectorAll("#etaChart circle").length, 9);
+	assert.equal(p.data.tsp_eta_chart.range, "8h");
 });

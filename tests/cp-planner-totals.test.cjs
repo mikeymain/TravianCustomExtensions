@@ -98,3 +98,16 @@ test("trendFit needs three points over six hours and returns the slope", () => {
 	assert.equal(tsp.nearestIndex(line, 4 * HOUR), 1);
 	assert.equal(tsp.nearestIndex(line, 99 * HOUR), 3);
 });
+
+test("robustBounds clips early server-start spikes but keeps normal spread", () => {
+	const HOUR = 3600000;
+	const values = [500, 300, 120, 100, 98, 97, 95, 94].map((h) => h * HOUR);
+	const [min, max] = tsp.robustBounds(values, 60000);
+	assert.equal(min, 94 * HOUR);
+	assert.ok(max < 300 * HOUR && max >= 120 * HOUR);
+	assert.deepEqual([...tsp.robustBounds([1, 2, 3, 100], 1)], [1, 100]);
+	const linear = Array.from({ length: 20 }, (_, i) => i * HOUR);
+	assert.deepEqual([...tsp.robustBounds(linear, 60000)], [0, 19 * HOUR]);
+	const flat = tsp.robustBounds([5, 5, 5, 5, 5, 5], 1);
+	assert.deepEqual([...flat], [4.5, 5.5]);
+});

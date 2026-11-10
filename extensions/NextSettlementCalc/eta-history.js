@@ -5,17 +5,21 @@ Object.assign(
 	(() => {
 		const MAX_POINTS = 120;
 		const SVG_NS = "http://www.w3.org/2000/svg";
-		const WIDTH = 340,
-			HEIGHT = 96,
+		const DEFAULT_WIDTH = 340,
+			DEFAULT_HEIGHT = 96,
 			PAD_X = 4,
 			PAD_Y = 8;
 		const HOUR = 3600000,
 			DAY = 24 * HOUR;
 		/** Selectable sample windows, measured back from now. */
-		const RANGES = { "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, all: Infinity };
+		const RANGES = { "8h": 8 * HOUR, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, all: Infinity };
 		/** Series the chart can plot. CP/d does not depend on the target. */
 		const MODES = ["eta", "cpd"];
 		const OVERLAYS = ["baseline", "growth"];
+		/** Wheel zoom: span multiplier per tick, pan share, narrowest view. */
+		const ZOOM_STEP = 0.8,
+			PAN_STEP = 0.15,
+			MIN_VIEW_SPAN = HOUR;
 		/** A trend needs this many samples spread over at least this long. */
 		const TREND_MIN_POINTS = 3,
 			TREND_MIN_SPAN = 6 * HOUR;
@@ -36,14 +40,24 @@ Object.assign(
 		 * before downsampling so short windows keep their full resolution.
 		 */
 		function historyPoints(log, options = {}) {
-			const { target, mode = "eta", range = Infinity, now = Date.now() } =
-				options;
-			const from = Number.isFinite(range) ? now - range : -Infinity;
+			const {
+				target,
+				mode = "eta",
+				range = Infinity,
+				now = Date.now(),
+				view = null,
+			} = options;
+			const from = Math.max(
+				Number.isFinite(range) ? now - range : -Infinity,
+				view ? view[0] : -Infinity,
+			);
+			const to = view ? view[1] : Infinity;
 			const points = (Array.isArray(log) ? log : [])
 				.filter(
 					(entry) =>
 						Number.isFinite(entry?.t) &&
 						entry.t >= from &&
+						entry.t <= to &&
 						(mode === "cpd"
 							? Number.isFinite(entry.daily)
 							: entry.target === target &&
@@ -82,6 +96,36 @@ Object.assign(
 			if (!den) return null;
 			const slope = num / den;
 			return { slope, at: (t) => meanV + slope * (t - meanT) };
+		}
+
+		/** Tukey fence width, in interquartile ranges, before values clip. */
+		const FENCE_IQR = 1.5,
+			FENCE_MIN_POINTS = 5;
+		const quantile = (sorted, q) => {
+			const pos = (sorted.length - 1) * q,
+				low = Math.floor(pos);
+			return sorted[low] + (sorted[Math.min(low + 1, sorted.length - 1)] - sorted[low]) * (pos - low);
+		};
+		/**
+		 * Y bounds that ignore outliers, such as the huge ETAs logged while a
+		 * new account's production is still tiny. Outliers clip to the edge.
+		 */
+		function robustBounds(values, minSpan) {
+			let min = Math.min(...values),
+				max = Math.max(...values);
+			if (values.length >= FENCE_MIN_POINTS) {
+				const sorted = [...values].sort((a, b) => a - b);
+				const q1 = quantile(sorted, 0.25),
+					q3 = quantile(sorted, 0.75);
+				const iqr = Math.max(q3 - q1, minSpan);
+				min = Math.max(min, q1 - FENCE_IQR * iqr);
+				max = Math.min(max, q3 + FENCE_IQR * iqr);
+			}
+			if (max - min < minSpan) {
+				min -= minSpan / 2;
+				max += minSpan / 2;
+			}
+			return [min, max];
 		}
 
 		/** Index of the point closest in time to `t`. */
@@ -136,6 +180,65 @@ Object.assign(
 					.join(" "),
 			});
 
+		/** Gaussian kernel width as a share of the plotted time span. */
+		const SMOOTH_SIGMA = 0.025;
+		/** Time-weighted Gaussian smoothing of `key`; nulls stay null. */
+		function smoothValues(points, key) {
+			const span = points.at(-1).t - points[0].t;
+			const sigma = span * SMOOTH_SIGMA;
+			return points.map((p) => {
+				if (p[key] === null || !sigma) return p[key];
+				let sum = 0,
+					weight = 0;
+				for (const q of points) {
+					const d = q.t - p.t;
+					if (q[key] === null || Math.abs(d) > 3 * sigma) continue;
+					const w = Math.exp((-d * d) / (2 * sigma * sigma));
+					sum += w * q[key];
+					weight += w;
+				}
+				return sum / weight;
+			});
+		}
+		/** Monotone cubic (Fritsch–Carlson) path: smooth, no overshoot. */
+		function curvePath(className, coords) {
+			const n = coords.length;
+			const dx = [],
+				m = [];
+			for (let i = 0; i < n - 1; i++) {
+				dx.push(coords[i + 1][0] - coords[i][0] || 1e-6);
+				m.push((coords[i + 1][1] - coords[i][1]) / dx[i]);
+			}
+			const tangent = coords.map((_, i) => {
+				if (i === 0) return m[0];
+				if (i === n - 1) return m[n - 2];
+				return m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+			});
+			for (let i = 0; i < n - 1; i++) {
+				if (!m[i]) {
+					tangent[i] = tangent[i + 1] = 0;
+					continue;
+				}
+				const a = tangent[i] / m[i],
+					b = tangent[i + 1] / m[i];
+				const h = a * a + b * b;
+				if (h > 9) {
+					const k = 3 / Math.sqrt(h);
+					tangent[i] = k * a * m[i];
+					tangent[i + 1] = k * b * m[i];
+				}
+			}
+			const f = (v) => v.toFixed(1);
+			let d = `M${f(coords[0][0])},${f(coords[0][1])}`;
+			for (let i = 0; i < n - 1; i++) {
+				const [x0, y0] = coords[i],
+					[x1, y1] = coords[i + 1],
+					h = dx[i] / 3;
+				d += `C${f(x0 + h)},${f(y0 + h * tangent[i])} ${f(x1 - h)},${f(y1 - h * tangent[i + 1])} ${f(x1)},${f(y1)}`;
+			}
+			return svg("path", { class: className, d });
+		}
+
 		/**
 		 * Draw the points into an <svg>. X is when the forecast was made, Y is
 		 * the plotted value (later ETA = higher). Returns null under two points.
@@ -143,25 +246,31 @@ Object.assign(
 		function renderEtaChart(target, points, options = {}) {
 			const overlays = options.overlays || [];
 			target.replaceChildren();
+			// Match the viewBox to the rendered size so dots stay round.
+			const WIDTH = Math.round(target.clientWidth) || DEFAULT_WIDTH,
+				HEIGHT = Math.round(target.clientHeight) || DEFAULT_HEIGHT;
 			target.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
 			if (points.length < 2) return null;
 			const minT = points[0].t,
 				maxT = points.at(-1).t;
 			const values = points.map((p) => p.value);
-			const plotted = [...values];
+			const smooth = { value: smoothValues(points, "value") };
+			for (const key of overlays) smooth[key] = smoothValues(points, key);
+			const plotted = [...smooth.value];
 			for (const key of overlays)
-				for (const p of points) if (p[key] !== null) plotted.push(p[key]);
-			let minV = Math.min(...plotted),
-				maxV = Math.max(...plotted);
-			const minSpan = options.mode === "cpd" ? 1 : 60000;
-			if (maxV - minV < minSpan) {
-				minV -= minSpan / 2;
-				maxV += minSpan / 2;
-			}
+				for (const v of smooth[key]) if (v !== null) plotted.push(v);
+			const [minV, maxV] = robustBounds(
+				plotted,
+				options.mode === "cpd" ? 1 : 60000,
+			);
+			const inside = (v) => v >= minV && v <= maxV;
 			const x = (t) =>
 				PAD_X + ((t - minT) / (maxT - minT || 1)) * (WIDTH - 2 * PAD_X);
 			const y = (v) =>
-				HEIGHT - PAD_Y - ((v - minV) / (maxV - minV)) * (HEIGHT - 2 * PAD_Y);
+				HEIGHT -
+				PAD_Y -
+				((Math.min(maxV, Math.max(minV, v)) - minV) / (maxV - minV)) *
+					(HEIGHT - 2 * PAD_Y);
 			for (const level of [minV, maxV])
 				target.append(
 					svg("line", {
@@ -186,12 +295,15 @@ Object.assign(
 			});
 			for (const key of overlays) {
 				const coords = points
-					.filter((p) => p[key] !== null)
-					.map((p) => [x(p.t), y(p[key])]);
+					.map((p, i) => [x(p.t), smooth[key][i]])
+					.filter(([, v]) => v !== null)
+					.map(([px, v]) => [px, y(v)]);
 				if (coords.length > 1)
-					target.append(polyline(`eta-overlay-line ${key}`, coords));
+					target.append(curvePath(`eta-overlay-line ${key}`, coords));
 			}
-			const trend = trendFit(points);
+			const trend = trendFit(
+				points.filter((_, i) => inside(smooth.value[i])),
+			);
 			if (trend)
 				target.append(
 					polyline("eta-trendline", [
@@ -200,17 +312,17 @@ Object.assign(
 					]),
 				);
 			target.append(
-				polyline(
+				curvePath(
 					"eta-line",
-					points.map((p) => [x(p.t), y(p.value)]),
+					points.map((p, i) => [x(p.t), y(smooth.value[i])]),
 				),
 			);
 			const dots = points.map((p, index) => {
 				const last = index === points.length - 1;
 				const dot = svg("circle", {
-					class: last ? "eta-dot last" : "eta-dot",
+					class: `eta-dot${last ? " last" : ""}${inside(smooth.value[index]) ? "" : " clipped"}`,
 					cx: x(p.t).toFixed(1),
-					cy: y(p.value).toFixed(1),
+					cy: y(smooth.value[index]).toFixed(1),
 					r: last ? 3 : 2,
 				});
 				target.append(dot);
@@ -223,10 +335,14 @@ Object.assign(
 				dots,
 				layer,
 				x,
+				width: WIDTH,
+				height: HEIGHT,
 				minT,
 				maxT,
 				trend,
-				first: values[0],
+				clippedHigh: plotted.some((v) => v > maxV),
+				clippedLow: plotted.some((v) => v < minV),
+				first: values.find(inside) ?? values[0],
 				latest: values.at(-1),
 				min: minV,
 				max: maxV,
@@ -241,10 +357,10 @@ Object.assign(
 			if (!rect.width) return null;
 			return Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
 		}
-		/** The plot's x maps 0–1 onto [PAD_X, WIDTH - PAD_X]. */
+		/** The plot's x maps 0–1 onto [PAD_X, width - PAD_X]. */
 		function fractionToTime(chart, fraction) {
-			const px = fraction * WIDTH;
-			const share = (px - PAD_X) / (WIDTH - 2 * PAD_X);
+			const px = fraction * chart.width;
+			const share = (px - PAD_X) / (chart.width - 2 * PAD_X);
 			return chart.minT + Math.min(1, Math.max(0, share)) * (chart.maxT - chart.minT);
 		}
 
@@ -260,7 +376,9 @@ Object.assign(
 				hover: null,
 				selection: null,
 				dragging: false,
+				view: null,
 			};
+			let extent = null;
 			let chart = null,
 				signature = "",
 				log = [],
@@ -282,6 +400,7 @@ Object.assign(
 			function change(next) {
 				applySettings(next);
 				state.selection = null;
+				state.view = null;
 				signature = "";
 				render();
 				onSettings?.(settings());
@@ -345,17 +464,16 @@ Object.assign(
 			function showTip(point, fraction) {
 				const rows = [tipRow("Sample", shortDate(point.t))];
 				if (state.mode === "eta") {
-					rows.push(tipRow("Planned", shortDate(point.value)));
 					if (point.baseline !== null)
-						rows.push(tipRow("Baseline", shortDate(point.baseline)));
+						rows.push(tipRow("No parties", shortDate(point.baseline)));
+					rows.push(tipRow("With parties", shortDate(point.value)));
 					if (point.growth !== null)
-						rows.push(tipRow("Growth", shortDate(point.growth)));
+						rows.push(tipRow("Parties + growth", shortDate(point.growth)));
 				}
 				if (point.cp !== null)
 					rows.push(tipRow("CP", Math.round(point.cp).toLocaleString()));
 				if (point.daily !== null)
 					rows.push(tipRow("CP/d", oneDecimal(point.daily)));
-				if (point.model) rows.push(tipRow("Version", point.model));
 				dom.etaTip.replaceChildren(...rows);
 				dom.etaTip.style.left = `${(fraction * 100).toFixed(2)}%`;
 				dom.etaTip.classList.toggle("flip", fraction > 0.5);
@@ -368,7 +486,7 @@ Object.assign(
 					x1: chart.x(t),
 					x2: chart.x(t),
 					y1: 0,
-					y2: HEIGHT,
+					y2: chart.height,
 				});
 			}
 			/** Redraw only the hover and selection layer. */
@@ -389,7 +507,7 @@ Object.assign(
 							x: x1,
 							y: 0,
 							width: Math.max(0, x2 - x1),
-							height: HEIGHT,
+							height: chart.height,
 						}),
 						vline("eta-selection-edge", sel.a),
 						vline("eta-selection-edge", sel.b),
@@ -407,17 +525,24 @@ Object.assign(
 				const point = chart.points[index];
 				chart.layer.append(vline("eta-crosshair", point.t));
 				chart.dots[index].classList.add("active");
-				const px = chart.x(point.t) / WIDTH;
+				const px = chart.x(point.t) / chart.width;
 				showTip(point, px);
 			}
 
 			function render() {
-				const points = historyPoints(log, {
+				const query = {
 					target,
 					mode: state.mode,
 					range: RANGES[state.range],
-				});
-				syncChips(points);
+				};
+				const all = historyPoints(log, query);
+				extent = all.length > 1 ? [all[0].t, all.at(-1).t] : null;
+				if (!extent) state.view = null;
+				const points = state.view
+					? historyPoints(log, { ...query, view: state.view })
+					: all;
+				syncChips(all);
+				dom.etaZoomReset.hidden = !state.view;
 				const overlays =
 					state.mode === "eta"
 						? OVERLAYS.filter((key) => state.overlays.has(key))
@@ -426,6 +551,9 @@ Object.assign(
 					target,
 					state.mode,
 					state.range,
+					state.view?.join("-"),
+					dom.etaChart.clientWidth,
+					dom.etaChart.clientHeight,
 					overlays.join(),
 					points.length,
 					points[0]?.t,
@@ -442,8 +570,8 @@ Object.assign(
 				for (const id of ["etaMax", "etaMin", "etaFrom", "etaTo", "etaTrend"])
 					dom[id].textContent = "";
 				if (chart) {
-					dom.etaMax.textContent = formatValue(state.mode, chart.max);
-					dom.etaMin.textContent = formatValue(state.mode, chart.min);
+					dom.etaMax.textContent = `${chart.clippedHigh ? "≥ " : ""}${formatValue(state.mode, chart.max)}`;
+					dom.etaMin.textContent = `${chart.clippedLow ? "≤ " : ""}${formatValue(state.mode, chart.min)}`;
 					dom.etaFrom.textContent = shortDate(chart.firstSample);
 					dom.etaTo.textContent = shortDate(chart.lastSample);
 					if (chart.trend)
@@ -486,6 +614,41 @@ Object.assign(
 				state.hover = null;
 				drawInteraction();
 			});
+			/** Wheel zooms time around the cursor; Shift+wheel pans. */
+			function zoomView(event) {
+				if (event.ctrlKey || event.metaKey || !chart || !extent) return;
+				const fraction = pointerFraction(event, dom.etaChart);
+				if (fraction === null) return;
+				event.preventDefault();
+				const [a, b] = state.view || extent;
+				const span = b - a;
+				let next;
+				if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+					const shift =
+						Math.sign(event.deltaX || event.deltaY) * span * PAN_STEP;
+					next = [a + shift, b + shift];
+					if (next[0] < extent[0]) next = [extent[0], extent[0] + span];
+					if (next[1] > extent[1]) next = [extent[1] - span, extent[1]];
+				} else {
+					const t = fractionToTime(chart, fraction);
+					const factor = event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
+					const width = Math.max(MIN_VIEW_SPAN, span * factor);
+					const share = span ? (t - a) / span : 0.5;
+					next = [t - width * share, t + width * (1 - share)];
+					next = [Math.max(extent[0], next[0]), Math.min(extent[1], next[1])];
+				}
+				state.view =
+					next[0] <= extent[0] && next[1] >= extent[1] ? null : next;
+				render();
+			}
+			const resetView = () => {
+				if (!state.view) return;
+				state.view = null;
+				render();
+			};
+			dom.etaChart.addEventListener("wheel", zoomView, { passive: false });
+			dom.etaChart.addEventListener("dblclick", resetView);
+			dom.etaZoomReset.addEventListener("click", resetView);
 			dom.etaRanges.addEventListener("click", (event) => {
 				const range = event.target.closest("button")?.dataset.range;
 				if (range && range !== state.range) change({ range });
@@ -517,6 +680,10 @@ Object.assign(
 				reset() {
 					signature = "";
 				},
+				resize() {
+					signature = "";
+					render();
+				},
 			};
 		}
 
@@ -525,6 +692,7 @@ Object.assign(
 			historyPoints,
 			etaSeries,
 			trendFit,
+			robustBounds,
 			nearestIndex,
 			renderEtaChart,
 			createEtaHistory,
