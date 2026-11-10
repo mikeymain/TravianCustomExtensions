@@ -345,6 +345,11 @@ test("ETA chart range, series, overlay and hover controls", async (t) => {
 	pointer("pointermove", 4);
 	assert.equal(doc.querySelector("#etaTip").hidden, false);
 	assert.match(doc.querySelector("#etaTip").textContent, /CP\/d150$/);
+	const crosshairX = (clientX) => {
+		pointer("pointermove", clientX);
+		return Number(doc.querySelector("#etaChart .eta-crosshair").getAttribute("x1"));
+	};
+	assert.ok(crosshairX(101) > crosshairX(100), "crosshair follows the cursor between samples");
 	pointer("pointerdown", 4);
 	pointer("pointermove", 336);
 	pointer("pointerup", 336);
