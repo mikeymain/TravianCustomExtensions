@@ -12,6 +12,7 @@ function timers(hostname, cache = {}) {
   const messages = [];
   const ctx = vm.createContext({
     console,
+    serverTag: '[x1]',
     location: { hostname },
     localStorage: { getItem: () => null, setItem() {} },
     api: {
@@ -59,7 +60,7 @@ test('a live cached world skips the calendar lookup', async () => {
   const start = Math.floor(Date.now() / 1000);
   const { ctx, messages } = timers(host, { [host]: { start, speed: 1 } });
   await ctx.loadWorldTimers();
-  assert.equal(messages.length, 0);
+  assert.ok(!messages.some(m => m.type === 'GET_WORLD_START'));
   assert.equal(vm.runInContext('worldProtectionEnd', ctx), start * 1000 + 5 * DAY);
 });
 
@@ -80,4 +81,38 @@ test('calendar lookup matches the host and ignores worlds that have not started'
   );
   assert.equal(await w.context.fetchWorldStart('ts9.x1.asia.travian.com', fakeFetch), null);
   assert.equal(await w.context.fetchWorldStart('evil.example.com', fakeFetch), null);
+});
+
+test('protection end schedules a 45 minute oasis warning and a protection end alarm', async () => {
+  const host = 'ts1.x1.europe.travian.com';
+  const start = Math.floor(Date.now() / 1000);
+  const { ctx, messages } = timers(host, { [host]: { start, speed: 1 } });
+  const before = Date.now();
+  await ctx.loadWorldTimers();
+  const sent = messages.find(m => m.type === 'REFRESH_ALARMS').buildings;
+  const end = start * 1000 + 5 * DAY;
+  assert.deepEqual([...sent.map(a => a.name)], ['⭐ Oasis respawn in 45 min [x1]', "⭐ Beginner's protection ends [x1]"]);
+  assert.ok(sent.every(a => a.customType === 'world'));
+  assert.ok(Math.abs(before + sent[0].delay - (end - 45 * 60000)) < 1000);
+  assert.ok(Math.abs(before + sent[1].delay - end) < 1000);
+});
+
+test('only future world alarms are sent', () => {
+  const { ctx } = timers('ts1.x1.europe.travian.com');
+  const end = 10 * DAY;
+  assert.deepEqual([...ctx.buildWorldAlarms(end, end - 10 * 60000).map(a => a.delay)], [10 * 60000]);
+  assert.equal(ctx.buildWorldAlarms(end, end).length, 0);
+  assert.equal(ctx.buildWorldAlarms(null, 0).length, 0);
+});
+
+test('a repeated world alarm updates in place and keeps a mute', async () => {
+  const w = await worker();
+  const a = { name: "⭐ Beginner's protection ends [x1]", delay: 3600000, customType: 'world' };
+  await w.send({ type: 'REFRESH_ALARMS', buildings: [a] });
+  vm.runInContext('alarms', w.context)[0].silenced = true;
+  await w.send({ type: 'REFRESH_ALARMS', buildings: [{ ...a, delay: 3500000 }] });
+  const list = vm.runInContext('alarms', w.context).filter(x => x.customType === 'world');
+  assert.equal(list.length, 1);
+  assert.equal(list[0].silenced, true);
+  assert.equal(list[0].scheduledTime, w.now() + 3500000);
 });
