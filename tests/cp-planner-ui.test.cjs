@@ -353,3 +353,35 @@ test("ETA chart range, series, overlay and hover controls", async (t) => {
 	assert.equal(doc.querySelector("#etaTip").hidden, true);
 	assert.deepEqual(p.errors, []);
 });
+test("ETA chart wheel zoom narrows the view and resets on double-click", async (t) => {
+	const HOUR = 3600000;
+	const log = Array.from({ length: 40 }, (_, i) => ({
+		t: at - (39 - i) * HOUR,
+		target: 2000,
+		daily: 150,
+		eta: { parties: at + 9e7 - i * HOUR },
+	}));
+	const p = await popup({
+		[`tsp_target_cp_${url}`]: 2000,
+		[`tsp_log_${url}`]: log,
+		tsp_eta_history_open: true,
+	});
+	t.after(p.close);
+	const doc = p.w.document;
+	const chart = doc.querySelector("#etaChart");
+	chart.getBoundingClientRect = () => ({ left: 0, width: 340, top: 0, height: 96 });
+	const dots = () => chart.querySelectorAll("circle").length;
+	assert.equal(dots(), 40);
+	assert.equal(doc.querySelector("#etaZoomReset").hidden, true);
+	for (let i = 0; i < 3; i++)
+		chart.dispatchEvent(new p.w.WheelEvent("wheel", { clientX: 170, deltaY: -100, cancelable: true }));
+	assert.ok(dots() < 40 && dots() >= 2);
+	assert.equal(doc.querySelector("#etaZoomReset").hidden, false);
+	chart.dispatchEvent(new p.w.WheelEvent("wheel", { clientX: 170, deltaY: 100, shiftKey: true, cancelable: true }));
+	assert.ok(dots() >= 2);
+	chart.dispatchEvent(new p.w.MouseEvent("dblclick", { bubbles: true }));
+	assert.equal(dots(), 40);
+	assert.equal(doc.querySelector("#etaZoomReset").hidden, true);
+	assert.equal(doc.querySelector("#etaPopout").hidden, false);
+	assert.deepEqual(p.errors, []);
+});
