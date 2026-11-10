@@ -1,0 +1,66 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '../extensions/TravianRankTracker');
+const FILES = ['utils.js', 'popup/format.js', 'popup/metrics.js', 'popup/now-view.js'];
+const HOUR = 3_600_000;
+
+function load() {
+  const context = vm.createContext({ console, URL, chrome: { storage: { local: {} } } });
+  for (const file of FILES) vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
+  return code => vm.runInContext(code, context);
+}
+
+test('average rank ignores attack and defense ranks', () => {
+  const run = load();
+  const avg = run('calcAvgRank({ rankPop: 10, rankProd: 20, rankCp: 30, rankOff: 1, rankDef: 1 })');
+  assert.equal(avg, 20);
+});
+
+test('average rank uses the remaining ranks when one is missing', () => {
+  const run = load();
+  assert.equal(run('calcAvgRank({ rankPop: 10, rankCp: 30, rankOff: 1 })'), 20);
+  assert.equal(run('calcAvgRank({ rankOff: 1, rankDef: 1 })'), null);
+});
+
+test('rolling 3h gain sums the trailing window with interpolation', () => {
+  const run = load();
+  // 1000 resources per hour, sampled hourly from t=0 to t=6h.
+  const samples = JSON.stringify(Array.from({ length: 7 }, (_, i) => ({ timestamp: i * HOUR, value: i * 1000 })));
+  const out = run(`rollingWindowGain(${samples}, [0, 2 * ${HOUR}, 3 * ${HOUR}, 4.5 * ${HOUR}, 6 * ${HOUR}])`);
+  assert.deepEqual([...out], [null, null, 3000, 3000, 3000]);
+});
+
+test('rolling 3h gain is flat across sparse samples, not spiky', () => {
+  const run = load();
+  // Two samples 6h apart: the gain is spread evenly, never a single spike.
+  const samples = JSON.stringify([{ timestamp: 0, value: 0 }, { timestamp: 6 * HOUR, value: 6000 }]);
+  const out = run(`rollingWindowGain(${samples}, [3 * ${HOUR}, 4 * ${HOUR}, 6 * ${HOUR}, 7 * ${HOUR}, 9 * ${HOUR}])`);
+  assert.deepEqual([...out], [3000, 3000, 3000, 2000, 0]);
+});
+
+test('rolling 3h uses unwrapped totals across a weekly reset', () => {
+  const run = load();
+  const hist = JSON.stringify([
+    { timestamp: 0, valBounty: 9000 },
+    { timestamp: 1 * HOUR, valBounty: 10000 },
+    { timestamp: 2 * HOUR, valBounty: 500 },
+    { timestamp: 3 * HOUR, valBounty: 1500 },
+  ]);
+  const out = run(`(() => {
+    const prepared = prepareHistory(${hist});
+    return withRolling3h(toVelocity(prepared), prepared).map((p) => p.valBounty);
+  })()`);
+  // 0h→3h: +1000, +500 (reset counts from 0), +1000 = 2500.
+  assert.deepEqual([...out], [null, null, null, 2500]);
+});
+
+test('drag compare finds the nearest values inside the selection', () => {
+  const run = load();
+  assert.deepEqual({ ...run('compareEdgeValues([null, 5, null, 8, null], 0, 4)') }, { start: 5, end: 8 });
+  assert.deepEqual({ ...run('compareEdgeValues([3, 3, 3], 0, 2)') }, { start: 3, end: 3 });
+  assert.equal(run('compareEdgeValues([null, 4, null], 0, 2)'), null);
+});
