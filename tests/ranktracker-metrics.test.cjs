@@ -73,9 +73,10 @@ test('prod per hour adds trailing 3h raid income per hour to production', () => 
     const hist = ${hist};
     const data = hist[hist.length - 1];
     const rate = raidRateReader(hist.slice(0, -1), data);
-    return { now: incomeOf(data, rate), early: incomeOf(hist[1], rate), sub: incomeSub(data, rate) };
+    const parts = incomeParts(rate).map((p) => [p.name, p.read(data)]);
+    return { now: incomeOf(data, rate), early: incomeOf(hist[1], rate), parts };
   })()`);
   assert.equal(out.now, 4000);
   assert.equal(out.early, 1000); // window starts before the first sample: production only
-  assert.equal(out.sub, 'Fields 1,000 · Raids 3,000');
+  assert.deepEqual(JSON.parse(JSON.stringify(out.parts)), [['Fields', 1000], ['Raids', 3000]]);
 });
