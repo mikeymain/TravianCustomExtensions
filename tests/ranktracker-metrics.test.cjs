@@ -65,9 +65,9 @@ test('drag compare finds the nearest values inside the selection', () => {
   assert.equal(run('compareEdgeValues([null, 4, null], 0, 2)'), null);
 });
 
-test('prod per hour adds trailing 2h raid income per hour to production', () => {
+test('prod per hour adds trailing 3h raid income per hour to production', () => {
   const run = load();
-  // Bounty grows 3000 every hour: raid income 3000/h over the trailing 2h.
+  // Bounty grows 3000 every hour: raid income 3000/h over the trailing 3h.
   const hist = JSON.stringify(Array.from({ length: 5 }, (_, i) => ({ timestamp: i * HOUR, valProd: 1000, valBounty: i * 3000 })));
   const out = run(`(() => {
     const hist = ${hist};
@@ -81,14 +81,14 @@ test('prod per hour adds trailing 2h raid income per hour to production', () => 
   assert.deepEqual(JSON.parse(JSON.stringify(out.parts)), [['Fields', 1000], ['Raids', 3000]]);
 });
 
-test('raid income per hour averages the past 2 hours only', () => {
+test('raid income per hour averages the past 3 hours only', () => {
   const run = load();
-  // No raids for 2h, then 2000 per hour: 2h window gives 2000/h (a 3h window would give 1333/h).
+  // No raids for 2h, then 2000 per hour: 3h window gives 1333/h (a 2h window would give 2000/h).
   const hist = JSON.stringify([0, 0, 0, 2000, 4000].map((bounty, i) => ({ timestamp: i * HOUR, valProd: 1000, valBounty: bounty })));
   const out = run(`(() => {
     const hist = ${hist};
     const data = hist[hist.length - 1];
     return raidRateReader(hist.slice(0, -1), data)(data);
   })()`);
-  assert.equal(out, 2000);
+  assert.equal(out, 1333);
 });
