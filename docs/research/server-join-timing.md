@@ -1,0 +1,196 @@
+# When to join a Travian: Legends game world
+
+Research date: 2026-11-10. Reference world: **Europe 7, `ts7.x1.europe.travian.com`** (x1, Regular, 3 tribes). Data comes from the world's public `map.sql` dump and its Statistics → General page, both read on day 34.
+
+## Recommendation for an x1 world of this size (~19 000 sign-ups, ~12 000 live accounts)
+
+| Goal | Join | Evidence from Europe 7 |
+| --- | --- | --- |
+| Top 100 / alliance core | **Hour 0 – day 1**, online for the first 12 h | 98 of the top 100 accounts are in the first 20 % of sign-ups |
+| Top 1000 / strong raider | **Within the first ~third of sign-ups**; on a world this size that is the first few days | 983 of the top 1000 are in the first 40 % of sign-ups; after the 60 % mark only 1 |
+| Learning, farming, support account | Any time before registration closes (day 70) | Late spawns land at the map edge among small accounts |
+
+The exact day for "first third of sign-ups" is not known: `map.sql` gives sign-up order, not dates (see Limits). Sign-ups are normally front-loaded, so the real cut-off is likely well before day 10. For the next x1 world, track the player count in the first days to place it.
+
+Start time: Europe x1 worlds open at 15:00 UTC on a weekday (calendar, Nov–Dec 2026). Pick one where the first 12 hours and the end of your 5-day protection both fall in your free time.
+
+## Europe 7 data (day 34)
+
+### World
+| Item | Value |
+| --- | --- |
+| Start | 07.10.2026 (today = day 34) |
+| Registered accounts | 19 188 |
+| Accounts with a village on the map | 12 083 (20 410 villages, 1 341 Natar villages) |
+| Registration closes | ~16.12.2026 (day 70) |
+| Artefacts / construction plans / end | 05.01.2027 / 05.04.2027 / 14.06.2027 |
+| Tribes | Gauls 66 %, Romans 23 %, Teutons 11 % |
+| Alliances | 259; only 3 014 accounts (25 %) are in one. The top 10 have 56–60 members each and run wings (e.g. `9cm¹/²/³`, `ODSL/™/®`). |
+
+### How big players are at day 34
+| Rank | Population | Villages |
+| --- | --- | --- |
+| 1 | 9 067 | 11 |
+| 10 | 6 021 | 9 |
+| 100 | 3 716 | 6 |
+| 500 | 2 166 | 4 |
+| 1 000 | 1 619 | 4 |
+| 2 000 | 902 | 2 |
+| Median account | 38 | 1 |
+
+75 % of accounts have one village; 53 % have under 50 population.
+
+### Join order vs current size
+Accounts split into ten equal groups by account ID. IDs are issued in sign-up order: the newest ID (19 185) matches the registered count (19 188).
+
+| Sign-up group | Median pop | Top 90 % pop | Median villages | Accounts in top 100 | In top 1000 | Median distance from centre |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1st 10 % | 1 609 | 2 976 | 4 | 62 | 596 | 57 |
+| 2nd | 536 | 2 368 | 2 | 36 | 303 | 83 |
+| 3rd | 95 | 1 252 | 1 | 1 | 44 | 110 |
+| 4th | 43 | 1 158 | 1 | 1 | 40 | 127 |
+| 5th | 28 | 755 | 1 | 0 | 11 | 140 |
+| 6th | 22 | 780 | 1 | 0 | 5 | 152 |
+| 7th | 17 | 497 | 1 | 0 | 1 | 163 |
+| 8th–9th | 15–18 | 317–329 | 1 | 0 | 0 | 174+ |
+| Last 10 % | 15 | 176 | 1 | 0 | 0 | ~196 |
+
+Read: the top of the world is decided by who joined first. After the first fifth of sign-ups, a top-100 finish is rare (2 accounts), and later groups spawn steadily further out.
+
+### Where the top accounts spawned
+Spawn village = the account's oldest village still owned (lowest village ID). Distance = straight line from (0|0).
+
+| Group | 10 % | 25 % | Median | 75 % | 90 % | Middle 50 % of x / y |
+| --- | --- | --- | --- | --- | --- | --- |
+| Top 100 | 46 | 60 | 76 | 86 | 91 | x −35…56, y −46…42 |
+| Top 1000 | 39 | 51 | 68 | 85 | 107 | x −49…37, y −37…43 |
+| All accounts | 67 | 110 | 146 | 174 | 188 | — |
+
+- Top 1000 by distance band: 0–24: 1, 25–49: 234, 50–74: 384, 75–99: 255, 100–124: 81, 125–149: 37, 150+: 8.
+- Quadrants (top 1000): NE 279, NW 270, SE 168, SW 283. Top 100: SE 37, NE 26, SW 23, NW 14. No quadrant is required.
+- Top 10 spawns lie 36–104 fields out, e.g. (86|−9), (63|61), (31|−64).
+- Only 176 of the top 1000 still have the spawn village as capital; most moved the capital to a cropper.
+
+### Where a day-34 joiner lands
+Newest accounts spawn ~196 fields from the centre (the map edge, 401 × 401). Within 15 fields of a new village there:
+- 60 accounts; 35 under 50 pop, 6 at 50–149, 9 at 150–599, 10 over 600, 7 over 1 500 (largest 3 490).
+- 10 of the 60 are in an alliance. 0 Natar villages.
+
+So a late joiner gets many small accounts nearby (farm candidates, once confirmed inactive) and a handful of established raiders who can attack them when their protection ends.
+
+### Limits
+- `map.sql` holds no sign-up dates, so the groups above are ordinal. Two anchors only: day 0 = ID ~1, day 34 = ID ~19 185.
+- One snapshot cannot tell inactive accounts from new ones. A second `map.sql` read a day later (unchanged population = inactive) would.
+- Tribe shares count all accounts, including abandoned ones; new accounts may default to Gauls. Two thirds of farm targets are Gauls, whose trapper captures raiding troops.
+
+## Short answer for any speed
+
+| Playstyle | Join when | x1 | x2 | x3 | x5 | x10 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Top-ranking settler / alliance core | Within 1 hour of start | h0–1 | h0–1 | h0–1 | h0–1 | h0–1 |
+| Raider ("second wave") | Shortly before the world's nature protection ends (oases refill; your own protection then runs while first-wave farms appear) | day 4–5 | day 2–3 | day 2–3 | day 1.5–2 | day 0.7–1 |
+| Defender / support / casual | Early, but timing matters less | day 0–3 | day 0–2 | day 0–2 | day 0–1 | h0–12 |
+| Last join for a competitive account (heuristic, see below) | ~20 % of registration window | ~day 14 | ~day 7 | ~day 6 | ~day 3 | ~day 1.5 |
+| Hard limit: registration closes | — | day 70 | day 35 | day 28 | day 15 | day 7 |
+
+Time of day: be online at the start hour and for the following 6–12 hours. International and Europe worlds start at 15:00–17:00 UTC on weekdays (calendar, Nov–Dec 2026). Pick a world whose start falls on a day before your free days.
+
+## Fixed timeline per speed (official)
+
+Source: [Game Versions and Speed](https://support.travian.com/en/articles/20-game-versions-and-speed), [Beginner's Protection](https://support.travian.com/en/articles/12-beginner-s-protection).
+
+| Event | x1 | x2 | x3 | x5 | x10 |
+| --- | --- | --- | --- | --- | --- |
+| Beginner's protection (base + one optional extension) | 5 + 3 d | 3 + 3 d | 3 + 3 d | 2 + 2 d | 1 + 1 d |
+| World starting protection ends; oasis animals respawn* | day 5 | day 3 | day 3 | day 2 | day 1 |
+| Travian Plus / resource bonus duration | 7 d | 3 d | 3 d | 3 d | 3 d |
+| 2nd village CP requirement | 2000 | 800 | 500 | 300 | 200 |
+| Item tier 2 appears | day 70 | day 35 | day 23.3 | day 14 | day 7 |
+| Registration closes | day 70 | day 35 | day 28 | day 15 | day 7 |
+| Artefacts | day 90 | day 45 | day 30 | day 18 | day 9 |
+| Construction plans (Natars start WW) | day 180 | day 90 | day 60 | day 36 | day 18 |
+| Natar WW finishes | day 250 | day 160 | day 95 | day 71 | day 35.5 |
+| Vacation days | 15 | 8 | 5 | 3 | 2 |
+
+\* [Oasis](https://support.travian.com/en/articles/48-oasis): once the world's starting nature protection ends (3 days on x2), animals return to empty oases within minutes. This is the world's protection, not the player's. TravAlarm's `world-timers.js` uses the base protection days above for the same moment.
+
+The calendar's two date columns match the artefact and construction-plan days (for example Europe 1, x1, start 5 Nov → 3 Feb and 4 May).
+
+## Variables
+
+### 1. Beginner's protection (current rules)
+- Every account gets it, whenever it registers. It lasts a fixed time from **your** registration, plus one optional extension. It cannot be skipped or ended early.
+- While protected you cannot attack, raid or scout players, and nobody can hit you. You **can** attack Natars and unoccupied oases.
+- Effect on timing: join time does not change how much protection you get, only which phase of the world it overlaps. Every account spends its first 5 days (x1) unable to raid players, so a late joiner cannot use protection to farm unprotected players. The 2010 Champions guide's argument ("you are protected while others are not") no longer applies to player raids; it still applies to oasis clearing with the hero.
+- Do not confuse this with the world's starting nature protection (next section). That one is a single date for the whole world; the raider row in the short answer refers to it.
+
+### 2. Oases and animals
+- During the world's starting protection, cleared oases stay empty. After it ends, animals respawn quickly.
+- Joining around world protection end means nearby oases are refilling while you still have your own protection: hero XP and resources from animals without player risk. Joining at hour 0 means competing with every neighbour's hero for the first clear.
+
+### 3. Second-village race (settling competition)
+- Every hour of delay is an hour behind in the race for good 2nd/3rd village spots (croppers, oasis clusters). The Champions guide calls a 4-day delay a serious handicap in a 10–16 day race (x1, 2010 rules; modern starts are faster).
+- Settling needs the CP in the table above. CP scales with speed, so on fast worlds the race finishes in days.
+- Advanced Start (only on some worlds): first village with all fields at level 5, six settlers and CP for two more villages. On such a world the early race is compressed and a late start loses less. [Advanced Start](https://support.travian.com/en/articles/203-advanced-start). Check the world details for whether it is enabled.
+
+### 4. Spawn location and map density
+- New players spawn in the quadrant they choose; "Recommended" is the least crowded at registration. [First steps](https://support.travian.com/en/articles/142-first-steps-in-the-game)
+- Spawning fills outward: later players spawn further from the centre. The Champions guide reports a 3-hour delay spawning around (30|30). Further out means fewer active day-1 neighbours and a higher share of new or casual players (future farms), but longer distances to the alliance core and the centre.
+- On Annual Special worlds, spawning follows a fixed region order per quarter ([Unofficial Travian](https://unofficialtravian.com/2025/10/special-servers-regions-and-population/)), so join time decides which region you land in.
+
+### 5. Farm availability
+- Day 0 until first-wave protection ends: almost no player farms; everyone is protected and active.
+- After first-wave protection ends (x1 day 5–8): inactive and weak accounts appear; raiders profit most.
+- Mid-registration window: many inactives near late-spawn areas. A late raider starts among them.
+
+### 6. Alliance recruiting
+- No official source. Community practice: alliances form in the first days and recruit through the registration window. Joining on day 0–3 gives the most choice; late joiners usually end up in wings or academies. Treat this as unverified.
+
+### 7. Gold, Plus and bonuses
+- Plus and the +25 % resource bonuses are time-based (7 d on x1, 3 d otherwise). Their value per day is highest in the first 1–2 weeks of **your** account, when the economy drives all growth. Join day does not change their value; buy them when you can play actively.
+- No source found for starter packages varying by join date.
+
+### 8. Speed
+- Faster worlds compress every window above. On x5/x10 a one-day delay equals 5–10 days on x1.
+- Registration closes much earlier on fast worlds (day 15 on x5, day 7 on x10).
+
+### 9. Map size vs player count
+- Player count could not be determined (see top). Dense worlds make the hour-0 rush and the settling race harder and give more farms later. Sparse worlds give a late raider fewer farms and a settler more free land.
+- RankTracker's stored history is the local source for this; the world's statistics page also lists player counts.
+
+### 10. Weekday and time zone
+- Calendar starts (Nov–Dec 2026): Europe 15:00 UTC, International 16:00 UTC, America 17:00 UTC, Arabics 13:00 UTC, Asia 09:00 UTC. Mostly weekdays.
+- The first 6–12 hours and the moment your beginner's protection ends are the two times you must be online. Pick a world where both fall in your free time. Use the optional protection extension if its end falls during sleep or work.
+
+### 11. Tribe choice
+- Raiding tribes (Teutons, Huns) gain most from a later start among farms; settler/defensive tribes (Gauls, Egyptians, Romans) gain most from an hour-0 start. Community consensus, not an official source. Tribe overview: [The Tribes and Their Advantages](https://support.travian.com/articles/3).
+
+## Source conflicts
+
+| Source | Advice | Date / caveat |
+| --- | --- | --- |
+| Travian support, "First steps" | Join the newest world within 1 hour of start | Current, official |
+| Travian Champions, "First 72 Hours" | Raiders can benefit from a day ~4 start | 2010; protection rules have changed |
+| Travian Fandom wiki, "Beginner's Guide" | New players: 6–12 weeks after start, avoid x3 | Undated, likely old x1 rules |
+
+Read the conflict by playstyle: hour 0 for competitive play, a short delay for raiding, a late start only for a learning account.
+
+## Heuristic used for "last competitive join"
+
+The ~20 % of the registration window cut-off is a judgement, not a sourced number: after it, the first wave's second-village race is over and good spots near the centre are taken. Move it later on Advanced Start worlds and earlier on dense worlds.
+
+## Open items
+- Map sign-up order to dates: record the player count daily during the first week of the next x1 world.
+- Second `map.sql` snapshot of Europe 7 to count inactive accounts.
+
+## Sources
+- https://ts7.x1.europe.travian.com/map.sql and Statistics → General (read 2026-11-10, day 34)
+- https://support.travian.com/en/articles/20-game-versions-and-speed
+- https://support.travian.com/en/articles/12-beginner-s-protection
+- https://support.travian.com/en/articles/48-oasis
+- https://support.travian.com/en/articles/142-first-steps-in-the-game
+- https://support.travian.com/en/articles/203-advanced-start
+- https://www.travian.com/international/calendar (read 2026-11-10)
+- https://travianchampions.wordpress.com/strategy-guides-tips/the-first-72-hours-guide/ (2010)
+- https://travian.fandom.com/wiki/Beginner%27s_Guide (undated)
+- https://unofficialtravian.com/2025/10/special-servers-regions-and-population/
