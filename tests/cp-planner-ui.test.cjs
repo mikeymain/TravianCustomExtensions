@@ -344,7 +344,7 @@ test("ETA chart range, series, overlay and hover controls", async (t) => {
 	};
 	pointer("pointermove", 4);
 	assert.equal(doc.querySelector("#etaTip").hidden, false);
-	assert.match(doc.querySelector("#etaTip").textContent, /CP\/d150Version2\.5\.0$/);
+	assert.match(doc.querySelector("#etaTip").textContent, /CP\/d150$/);
 	pointer("pointerdown", 4);
 	pointer("pointermove", 336);
 	pointer("pointerup", 336);
