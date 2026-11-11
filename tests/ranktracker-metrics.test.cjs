@@ -14,16 +14,25 @@ function load() {
   return code => vm.runInContext(code, context);
 }
 
-test('average rank ignores attack and defense ranks', () => {
+test('average rank uses all General ranks plus PvE and Robbers', () => {
   const run = load();
-  const avg = run('calcAvgRank({ rankPop: 10, rankProd: 20, rankCp: 30, rankOff: 1, rankDef: 1 })');
-  assert.equal(avg, 20);
+  const avg = run('calcAvgRank({ rankPop: 10, rankProd: 20, rankProdSoFar: 30, rankCp: 40, rankCpSoFar: 50, rankOff: 60, rankDef: 70, rankPve: 80, rankRob: 90, rankPvp: 1, rankDefTop: 1 })');
+  assert.equal(avg, 50); // weekly Attack (rankPvp) and Defense (rankDefTop) do not count
+  // PvE and Robbers fall back to the Top 10 entries when the flat keys are missing.
+  assert.equal(run(`calcAvgRank({ rankPop: 10, top10: [{ label: 'PvE of the week', rank: 30 }, { label: 'Robbers of the week', rank: 50 }] })`), 30);
+});
+
+test('average rank change compares only ranks both snapshots hold', () => {
+  const run = load();
+  // The reference lacks weekly ranks (background snapshot); only Population counts.
+  assert.equal(run('avgRankChange({ rankPop: 10, rankPve: 500 }, { rankPop: 15 })'), -5);
+  assert.equal(run('avgRankChange({ rankPop: 10 }, {})'), null);
 });
 
 test('average rank uses the remaining ranks when one is missing', () => {
   const run = load();
-  assert.equal(run('calcAvgRank({ rankPop: 10, rankCp: 30, rankOff: 1 })'), 20);
-  assert.equal(run('calcAvgRank({ rankOff: 1, rankDef: 1 })'), null);
+  assert.equal(run('calcAvgRank({ rankPop: 10, rankCp: 30, rankOff: 50 })'), 30);
+  assert.equal(run('calcAvgRank({ rankPvp: 1, rankDefTop: 1 })'), null);
 });
 
 test('rolling 3h gain sums the trailing window with interpolation', () => {
