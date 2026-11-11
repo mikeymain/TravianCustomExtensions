@@ -279,3 +279,29 @@ test('oasis bonuses are saved per map response, merged into storage, without a d
   await s.run('_bonusWrite');
   assert.equal(bonusWrites().length, 2, 'an already-saved bonus is not written again');
 });
+
+// Real Europe free-oasis tooltips (2026-11-11): an empty oasis keeps the full
+// tooltip (coordinates, distance, bonus, last raid) but has no {k.animals} section.
+const fullTooltip = body => '\u202d<span class="coordinates coordinatesWrapper"><span class="coordinateX">(25</span>' +
+  '<span class="coordinatePipe">|</span><span class="coordinateY">56)</span></span>\u202c' +
+  '<span class="tileDistance">{k.distance} [[DISTANCE]]</span><br />{a:r2} {a.r2} 25%<br />' + body +
+  '{b:ri1} 10.11.26, 13:44 {b.ri1}<br />{b:bi1} 13/75';
+const liveAnimals = '{k.animals}<br /><div class="inlineIcon tooltipUnit" title=""><i class="unit u31"></i><span class="value ">7</span></div><br />';
+test('a full free-oasis tooltip without an animals section clears the garrison', () => {
+  const s = setup(); analyze(s, tile(fullTooltip(liveAnimals)));
+  assert.equal(s.run('resultsMap.get("25|56")?.animals[0].count'), 7);
+  analyze(s, tile(fullTooltip('')));
+  assert.equal(s.run('resultsMap.has("25|56")'), false);
+  assert.equal(s.run('knownOases.has("25|56")'), true);
+});
+test('a tooltip with an animals header but no readable units stays unknown', () => {
+  const s = setup(); analyze(s, tile(fullTooltip(liveAnimals)));
+  analyze(s, tile(fullTooltip('{k.animals} ?<br />')));
+  assert.equal(s.run('resultsMap.get("25|56")?.animals[0].count'), 7);
+});
+test('a bonus-only or empty tile without the full tooltip stays unknown', () => {
+  const s = setup(); analyze(s, tile(fullTooltip(liveAnimals)));
+  analyze(s, tile('{a:r2} {a.r2} 25%'));
+  analyze(s, tile(''));
+  assert.equal(s.run('resultsMap.get("25|56")?.animals[0].count'), 7);
+});
