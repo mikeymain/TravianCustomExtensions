@@ -8,6 +8,32 @@ const root = path.join(__dirname, '../extensions/TravianRankTracker');
 const FILES = ['utils.js', 'popup/format.js', 'popup/metrics.js', 'popup/now-view.js'];
 const HOUR = 3_600_000;
 
+test('graph raid averages include and exclude animals over a full trailing 3h', () => {
+  const run = load();
+  const hist = JSON.stringify([
+    { timestamp: 0, valRob: 9000, valPve: 10 },
+    { timestamp: HOUR, valRob: 10000, valPve: 12 },
+    { timestamp: 2 * HOUR, valRob: 500, valPve: 1 },
+    { timestamp: 3 * HOUR, valRob: 1500, valPve: 3 },
+  ]);
+  const out = run(`(() => {
+    const prepared = prepareHistory(${hist});
+    return withRaidHourly(prepared, prepared).map(p => [p.valRaidHourly, p.valRaidHourlyExcludingPve]);
+  })()`);
+  assert.deepEqual(JSON.parse(JSON.stringify(out)), [[null, null], [null, null], [null, null], [833, 567]]);
+  assert.equal(run('withRaidHourly([{timestamp: 0}], [])[0].valRaidHourly'), null);
+  const modes = run(`(() => {
+    const prepared = prepareHistory(${hist});
+    const times = [{timestamp: 3 * ${HOUR}}];
+    return [withRaidHourly(times, prepared), withRaidHourly(withRolling3h(toVelocity(times), prepared), prepared)]
+      .map(points => [points[0].valRaidHourly, points[0].valRaidHourlyExcludingPve]);
+  })()`);
+  assert.deepEqual(JSON.parse(JSON.stringify(modes)), [[833, 567], [833, 567]]);
+  assert.equal(run(`withRaidHourly([{timestamp: 3 * ${HOUR}}], prepareHistory([
+    {timestamp: 0, valRob: 0}, {timestamp: 3 * ${HOUR}, valRob: 3000}
+  ]))[0].valRaidHourlyExcludingPve`), null);
+});
+
 function load() {
   const context = vm.createContext({ console, URL, chrome: { storage: { local: {} } } });
   for (const file of FILES) vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
