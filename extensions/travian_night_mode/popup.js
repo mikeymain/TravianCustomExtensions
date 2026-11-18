@@ -1,5 +1,5 @@
 // Travian Dark Mod — popup controller.
-// Night-mode toggle + a custom dark HSV color picker (the native <input type=color>
+// Dark Mod toggle + a custom dark HSV color picker (the native <input type=color>
 // dialog can't be themed) with savable favorite colors. Loads state on open;
 // persists & broadcasts to open Travian tabs on change.
 
@@ -22,6 +22,8 @@ const DEFAULT_SWATCH = "#71d000";
 // Favorites: stored as an array of hex strings; seeded once with the signature
 // purple so the strip isn't empty on first run.
 const FAV_KEY = "favoriteColors";
+const NIGHT_KEY = "nightMode";
+const COLOR_KEY = "purpleButtonColor";
 const MAX_FAVS = 12;
 const SEED_FAVS = ["#7e31e4"];
 
@@ -165,7 +167,7 @@ function setFromHex(hex) {
 // Persist the current color as the chosen button color and push it to tabs.
 function persistCurrent() {
 	const hex = currentHex();
-	save({ purpleButtonColor: hex });
+	save({ [COLOR_KEY]: hex });
 	broadcast({ buttonColor: hex });
 }
 
@@ -281,7 +283,7 @@ function addCurrentFavorite() {
 	const hex = currentHex().toLowerCase();
 	if (favorites.length >= MAX_FAVS) return;
 	if (favorites.some((c) => c.toLowerCase() === hex)) return;
-	favorites.push(hex);
+	favorites = [...favorites, hex];
 	saveFavorites();
 	renderFavorites();
 }
@@ -296,7 +298,7 @@ function removeFavorite(hex) {
 
 toggle.addEventListener("change", () => {
 	const isNight = toggle.checked;
-	save({ nightMode: isNight });
+	save({ [NIGHT_KEY]: isNight });
 	broadcast({ nightMode: isNight });
 });
 
@@ -304,18 +306,18 @@ resetColor.addEventListener("click", () => {
 	// Show the native-green swatch in the picker, but store/broadcast the sentinel
 	// so the content script drops the override entirely (vanilla buttons).
 	setFromHex(DEFAULT_SWATCH);
-	save({ purpleButtonColor: DEFAULT_STATE });
+	save({ [COLOR_KEY]: DEFAULT_STATE });
 	broadcast({ buttonColor: DEFAULT_STATE });
 });
 
 // ── Initial load ──────────────────────────────────────────────────────────────
 
 chrome.storage.local
-	.get({ nightMode: true, purpleButtonColor: DEFAULT_STATE, [FAV_KEY]: null })
+	.get({ [NIGHT_KEY]: true, [COLOR_KEY]: DEFAULT_STATE, [FAV_KEY]: null })
 	.then((res) => {
-		toggle.checked = res.nightMode !== false;
+		toggle.checked = res[NIGHT_KEY] !== false;
 		// An unreadable stored color shows the default swatch, not black.
-		if (res.purpleButtonColor === DEFAULT_STATE || !setFromHex(res.purpleButtonColor)) {
+		if (res[COLOR_KEY] === DEFAULT_STATE || !setFromHex(res[COLOR_KEY])) {
 			setFromHex(DEFAULT_SWATCH);
 		}
 		// Drop anything in the favorites list that isn't a #rrggbb color, so one
