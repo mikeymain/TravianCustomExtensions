@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
+const { themeStyle, buttonStyle, buttonColor } = require('./helpers/nightmode-styles.cjs');
 
 const script = fs.readFileSync(path.join(__dirname, '..', 'extensions', 'travian_night_mode', 'content.js'), 'utf8');
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -24,7 +25,7 @@ test('forces the night theme on a body parsed after document_start and keeps it 
   const h = harness();
   try {
     await tick();
-    assert.ok(h.doc.getElementById('travian-night-mode'));
+    assert.ok(themeStyle(h.doc));
     h.doc.documentElement.appendChild(h.doc.createElement('body'));
     await tick();
     assert.equal(h.doc.body.getAttribute('data-theme'), 'night');
@@ -40,7 +41,7 @@ test('toggling off restores the light theme, drops the styles and stops enforcin
     h.doc.documentElement.appendChild(h.doc.createElement('body'));
     await tick();
     h.send({ nightMode: false });
-    assert.equal(h.doc.getElementById('travian-night-mode'), null);
+    assert.equal(themeStyle(h.doc), null);
     assert.equal(h.doc.body.getAttribute('data-theme'), 'default');
     h.doc.body.setAttribute('data-theme', 'default');
     await tick();
@@ -52,14 +53,14 @@ test('button color is opt-in and color changes only touch the CSS variable', asy
   const h = harness({ purpleButtonColor: '#7e31e4' });
   try {
     await tick();
-    const style = h.doc.getElementById('travian-night-mode-buttons');
+    const style = buttonStyle(h.doc);
     assert.ok(style);
-    assert.equal(h.doc.documentElement.style.getPropertyValue('--nm-btn-purple'), '#7e31e4');
+    assert.equal(buttonColor(h.doc), '#7e31e4');
     h.send({ buttonColor: '#123456' });
-    assert.equal(h.doc.getElementById('travian-night-mode-buttons'), style);
-    assert.equal(h.doc.documentElement.style.getPropertyValue('--nm-btn-purple'), '#123456');
+    assert.equal(buttonStyle(h.doc), style);
+    assert.equal(buttonColor(h.doc), '#123456');
     h.send({ buttonColor: 'default' });
-    assert.equal(h.doc.getElementById('travian-night-mode-buttons'), null);
+    assert.equal(buttonStyle(h.doc), null);
   } finally { h.close(); }
 });
 
@@ -67,6 +68,16 @@ test('stays off when disabled in storage', async () => {
   const h = harness({ nightMode: false });
   try {
     await tick();
-    assert.equal(h.doc.getElementById('travian-night-mode'), null);
+    assert.equal(themeStyle(h.doc), null);
+  } finally { h.close(); }
+});
+
+test('injected styles carry no extension-named id', async () => {
+  const h = harness({ purpleButtonColor: '#7e31e4' });
+  try {
+    await tick();
+    assert.ok(themeStyle(h.doc));
+    assert.ok(buttonStyle(h.doc));
+    assert.equal(h.doc.querySelector('[id*="night-mode"], [id*="dark-mod"]'), null);
   } finally { h.close(); }
 });
