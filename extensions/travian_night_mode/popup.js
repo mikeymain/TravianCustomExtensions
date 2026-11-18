@@ -249,12 +249,14 @@ function renderFavorites() {
 		swatch.className = "fav-swatch";
 		swatch.style.backgroundColor = hex;
 		swatch.title = hex.toUpperCase();
+		swatch.setAttribute("aria-label", hex.toUpperCase());
 		swatch.addEventListener("click", () => applyColor(hex));
 
 		const remove = document.createElement("span");
 		remove.className = "fav-remove";
 		remove.textContent = "×";
 		remove.title = "Remove";
+		remove.setAttribute("aria-hidden", "true");
 		remove.addEventListener("click", (e) => {
 			e.stopPropagation();
 			removeFavorite(hex);
@@ -270,6 +272,7 @@ function renderFavorites() {
 		add.className = "fav-add";
 		add.textContent = "+";
 		add.title = "Save current color";
+		add.setAttribute("aria-label", "Save current color");
 		add.addEventListener("click", addCurrentFavorite);
 		favRow.appendChild(add);
 	}
@@ -329,4 +332,5 @@ chrome.storage.local
 		if (res[FAV_KEY] === null) saveFavorites();
 		renderFavorites();
 	})
-	.catch((error) => console.error("Travian Dark Mod: could not load settings", error));
+	.catch((error) => console.error("Travian Dark Mod: could not load settings", error))
+	.finally(() => requestAnimationFrame(() => document.body.classList.remove("loading")));
