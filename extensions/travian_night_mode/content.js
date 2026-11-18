@@ -2451,7 +2451,7 @@ function runtimeVarsCss() {
 	if (currentButtonColor !== defaultButtonColor) decls.push(`--nm-btn-purple: ${currentButtonColor};`);
 	const base = gpackBase();
 	if (base) {
-		const url = (base + ICON_BUTTON_IMG).replace(/["\\n]/g, "");
+		const url = (base + ICON_BUTTON_IMG).replace(/["\\\r\n]/g, "");
 		decls.push(`--nm-icon-btn-img: url("${url}");`);
 	}
 	return `:root { ${decls.join(" ")} }`;
@@ -2513,7 +2513,10 @@ function setNightMode(isEnabled) {
 		startThemeObserver();
 	} else {
 		stopThemeObserver();
-		document.body?.setAttribute(themeAttribute, originalTheme ?? themeValues.light);
+		// Only restore a theme this script captured (and therefore overrode).
+		if (originalTheme !== undefined) {
+			document.body?.setAttribute(themeAttribute, originalTheme ?? themeValues.light);
+		}
 		removeCSS();
 	}
 }

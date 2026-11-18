@@ -44,9 +44,19 @@ const TRAVIAN_URL_PATTERNS = [
 // Broadcast a message to every open Travian tab so changes apply without a refresh.
 // Tabs without the content script yet pick up the stored preference on load.
 function broadcast(message) {
-	chrome.tabs.query({ url: TRAVIAN_URL_PATTERNS }).then((tabs) => {
-		for (const tab of tabs) chrome.tabs.sendMessage(tab.id, message).catch(() => {});
-	});
+	chrome.tabs
+		.query({ url: TRAVIAN_URL_PATTERNS })
+		.then((tabs) => {
+			for (const tab of tabs) chrome.tabs.sendMessage(tab.id, message).catch(() => {});
+		})
+		.catch((error) => console.error("Travian Dark Mod: could not reach Travian tabs", error));
+}
+
+// Persists settings; a failed write is logged instead of becoming an unhandled rejection.
+function save(items) {
+	chrome.storage.local
+		.set(items)
+		.catch((error) => console.error("Travian Dark Mod: could not save settings", error));
 }
 
 // Live preview while dragging or typing: at most one broadcast per frame.
@@ -155,7 +165,7 @@ function setFromHex(hex) {
 // Persist the current color as the chosen button color and push it to tabs.
 function persistCurrent() {
 	const hex = currentHex();
-	chrome.storage.local.set({ purpleButtonColor: hex });
+	save({ purpleButtonColor: hex });
 	broadcast({ buttonColor: hex });
 }
 
@@ -264,7 +274,7 @@ function renderFavorites() {
 }
 
 function saveFavorites() {
-	chrome.storage.local.set({ [FAV_KEY]: favorites });
+	save({ [FAV_KEY]: favorites });
 }
 
 function addCurrentFavorite() {
@@ -286,7 +296,7 @@ function removeFavorite(hex) {
 
 toggle.addEventListener("change", () => {
 	const isNight = toggle.checked;
-	chrome.storage.local.set({ nightMode: isNight });
+	save({ nightMode: isNight });
 	broadcast({ nightMode: isNight });
 });
 
@@ -294,7 +304,7 @@ resetColor.addEventListener("click", () => {
 	// Show the native-green swatch in the picker, but store/broadcast the sentinel
 	// so the content script drops the override entirely (vanilla buttons).
 	setFromHex(DEFAULT_SWATCH);
-	chrome.storage.local.set({ purpleButtonColor: DEFAULT_STATE });
+	save({ purpleButtonColor: DEFAULT_STATE });
 	broadcast({ buttonColor: DEFAULT_STATE });
 });
 
