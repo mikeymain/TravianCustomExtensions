@@ -4,13 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
-const { themeStyle, buttonStyle, buttonColor } = require('./helpers/nightmode-styles.cjs');
+const { themeStyle, buttonColor, varsStyle, iconButtonImg } = require('./helpers/nightmode-styles.cjs');
 
 const script = fs.readFileSync(path.join(__dirname, '..', 'extensions', 'travian_night_mode', 'content.js'), 'utf8');
 const tick = () => new Promise(r => setTimeout(r, 0));
 
-function harness(stored = {}, { bodyTheme = null, failGet = false } = {}) {
-  const dom = new JSDOM('<html><head></head><body></body></html>', { url: 'https://ts1.x1.europe.travian.com/dorf1.php', runScripts: 'outside-only' });
+function harness(stored = {}, { bodyTheme = null, failGet = false, head = '' } = {}) {
+  const dom = new JSDOM(`<html><head>${head}</head><body></body></html>`, { url: 'https://ts1.x1.europe.travian.com/dorf1.php', runScripts: 'outside-only' });
   const w = dom.window, doc = w.document, changeListeners = [], warnings = [];
   if (bodyTheme) doc.body.setAttribute('data-theme', bodyTheme);
   w.console.warn = (...a) => warnings.push(a);
@@ -76,5 +76,33 @@ test('a failed settings read is logged and falls back to the default', async () 
     await tick(); await tick();
     assert.ok(themeStyle(h.doc));
     assert.ok(h.warnings.some(a => /could not read settings/.test(String(a[0]))));
+  } finally { h.close(); }
+});
+
+const GPACK = 'https://cdn.legends.travian.com/gpack/507.2/';
+
+test('the icon button image follows the game gpack URL unchanged', async () => {
+  const h = harness({}, { head: `<link rel="stylesheet" href="${GPACK}main.css">` });
+  try {
+    await tick();
+    assert.equal(iconButtonImg(h.doc), `url("${GPACK}img_ltr/legacy/components/button/buttonSmall.png")`);
+  } finally { h.close(); }
+});
+
+test('without a gpack tag the icon button image variable is not set', async () => {
+  const h = harness();
+  try {
+    await tick();
+    assert.ok(varsStyle(h.doc));
+    assert.equal(iconButtonImg(h.doc), '');
+  } finally { h.close(); }
+});
+
+test("a load with the theme switched off leaves the game's own theme alone", async () => {
+  const h = harness({ nightMode: false }, { bodyTheme: 'night' });
+  try {
+    await tick();
+    assert.equal(h.doc.body.getAttribute('data-theme'), 'night');
+    assert.equal(themeStyle(h.doc), null);
   } finally { h.close(); }
 });

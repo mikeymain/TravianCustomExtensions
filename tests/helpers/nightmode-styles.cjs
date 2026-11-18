@@ -7,13 +7,16 @@ const themeStyle = doc => styles(doc).find(s => s.textContent.includes('--nm-hue
 
 const buttonStyle = doc => styles(doc).find(s => s.textContent.includes('.buttonFramed.round.green:before')) ?? null;
 
-// Value of --nm-btn-purple in the runtime-variables <style>, or '' when unset.
-function buttonColor(doc) {
-  for (const s of styles(doc)) {
-    const m = s.textContent.match(/^:root \{.*--nm-btn-purple: ([^;]+);/);
-    if (m) return m[1];
-  }
-  return '';
+// The runtime-variables <style> (button color, gpack asset URL), or null.
+const varsStyle = doc => styles(doc).find(s => s.textContent.startsWith(':root {')) ?? null;
+
+// Value of a custom property in the runtime-variables <style>, or '' when unset.
+function runtimeVar(doc, name) {
+  const text = varsStyle(doc)?.textContent ?? '';
+  return text.match(new RegExp(`${name}: ([^;]+);`))?.[1] ?? '';
 }
 
-module.exports = { themeStyle, buttonStyle, buttonColor };
+const buttonColor = doc => runtimeVar(doc, '--nm-btn-purple');
+const iconButtonImg = doc => runtimeVar(doc, '--nm-icon-btn-img');
+
+module.exports = { themeStyle, buttonStyle, varsStyle, buttonColor, iconButtonImg };
