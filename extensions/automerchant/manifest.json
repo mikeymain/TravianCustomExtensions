@@ -1,10 +1,15 @@
 {
 	"manifest_version": 3,
-	"name": "Travian NPC AutoMerchant",
-	"version": "3.1.3",
-	"description": "NPC resource helper with troop calculator, ratio distribution, and auto-tribe detection for Travian.",
+	"name": "Travian NPC Calculator",
+	"version": "3.2.22",
+	"description": "See how many troops you can train with the Travian NPC Merchant. Calculate resource splits and plan hero resource transfers.",
 	"author": "Miguel Rocha",
-	"icons": { "48": "icon.png", "128": "icon.png" },
+	"icons": {
+		"16": "icon16.png",
+		"32": "icon32.png",
+		"48": "icon.png",
+		"128": "icon128.png"
+	},
 	"permissions": ["storage"],
 	"content_scripts": [
 		{
@@ -16,6 +21,8 @@
 				"resource-parser.js",
 				"observers.js",
 				"hero-puller.js",
+				"npc-lock.js",
+				"slider-drag.js",
 				"ui.js",
 				"main.js"
 			],
@@ -24,7 +31,7 @@
 		},
 		{
 			"matches": ["*://*.travian.com/*"],
-			"js": ["page-lock.js", "hero-bridge.js"],
+			"js": ["hero-bridge.js"],
 			"world": "MAIN",
 			"run_at": "document_end"
 		}

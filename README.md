@@ -15,17 +15,18 @@ independently — there is no shared build step.
 
 | Extension | What it does |
 | --- | --- |
-| [`automerchant`](extensions/automerchant/) | NPC resource helper: troop calculator, ratio distribution, auto tribe detection. |
+| [Travian NPC Calculator](extensions/automerchant/) | Find your maximum troop count and calculate resource splits for the NPC Merchant. |
 | [`FarmListPro`](extensions/FarmListPro/) | Farm-list manager with history, classifier and mass-send orchestration. |
 | [`FarmListRequirements`](extensions/FarmListRequirements/) | Plans troop convoys and timing intervals from the rally point. |
 | [`gettertoolssearch`](extensions/gettertoolssearch/) | Filters GetterTools.com results and opens villages on the map. |
 | [`inactiveOpenerV3`](extensions/inactiveOpenerV3/) | Collects every page of InactiveSearch.com results, adds them to your InactiveSearch farmlist and opens the villages on the map. |
 | [`NextSettlementCalc`](extensions/NextSettlementCalc/) | Predicts settlement time with a Kalman filter over scraped culture-point data. |
 | [`OasisCalc`](extensions/OasisCalc/) | Oasis scanner and defence calculator; labels farm-list oases with their resource bonus. |
-| [`travAlarm`](extensions/travAlarm/) | Alarms for attacks, building completion, troop training and granary state. |
+| [TravAlarm](extensions/travAlarm/) | Incoming attack alerts, building and training timers, and custom reminders. |
 | [`TravianQoL`](extensions/TravianQoL/) | Small quality-of-life tweaks; each feature toggles independently. |
 | [`TravianRankTracker`](extensions/TravianRankTracker/) | Tracks Top 10 ranks, General stats and village strength. |
 | [`travian_night_mode`](extensions/travian_night_mode/) | Dark theme overlay with a persistent toggle. |
+| [`WorldWatch`](extensions/WorldWatch/) | Tracks a world's public map.sql over time: spawn ring, population gains, alliances. |
 
 [`extensions/shared-assets/`](extensions/shared-assets/) holds resource and troop
 sprites used by several of the above.

@@ -2,7 +2,7 @@
  * Travian Rank Tracker 5.0 — "Now" view.
  *
  * Renders the average-rank hero and the metrics table (weekly Top 10 rows and
- * general ranking rows) with change columns: since last open, 1h, 3h, 1d, 7d.
+ * general ranking rows) with change columns for 1h, 3h, 1d, and 7d.
  * `renderUI` stays a global function declaration: utils.js `processHtmlData`
  * calls it after an on-page scrape.
  */
@@ -15,14 +15,15 @@ const NOW_WEEKLY_RANK_LABELS = { rankPve: "PvE of the week", rankRob: "Robbers o
 
 /** Short display names for the weekly Top 10 labels stored in history. */
 const NOW_WEEKLY_NAMES = {
-	"PvP of the week": "Attack",
-	"Defenders of the week": "Defense",
-	"PvE of the week": "PvE",
+	"PvP of the week": "Attackers",
+	"Defenders of the week": "Defenders",
+	"PvE of the week": "PVE",
 	"Robbers of the week": "Robbers",
 };
 
-/** Column tags, in table order. */
-const NOW_DELTA_TAGS = ["Open", "1h", "3h", "1d", "7d"];
+/** Average-rank summary labels. */
+const NOW_DELTA_TAGS = ["1h", "3h", "1d", "7d"];
+const NOW_TABLE_COLUMNS = 7;
 
 /** Average rank shown by the previous renderUI call in this popup session. */
 let lastHeroRank = null;
@@ -110,21 +111,21 @@ const NOW_BREAKDOWNS = {
 };
 
 /** Hours in the trailing window used for raid income per hour. */
-const NOW_RAID_WINDOW_HOURS = 3;
+const NOW_RAID_WINDOW_HOURS = 1;
 
 /**
  * Raid income per hour at a snapshot's time: bounty gained in the trailing
- * 3h of saved history, divided by 3. Reset-safe via the unwrapped totals.
+ * 1h of saved history. Reset-safe via the unwrapped totals.
  *
  * @param {Array<Object>} history - Saved history points.
  * @param {Object} data - Latest snapshot.
  * @returns {(snapshot: Object) => number|null}
  */
-function raidRateReader(history, data) {
+function raidRateReader(history, data, valueKey = "valBountyTotal") {
 	const points = prepareHistory([...history.filter((p) => p.timestamp !== data.timestamp), data]);
 	const samples = points
-		.filter((point) => Number.isFinite(point.valBountyTotal))
-		.map((point) => ({ timestamp: point.timestamp, value: point.valBountyTotal }));
+		.filter((point) => Number.isFinite(point[valueKey]))
+		.map((point) => ({ timestamp: point.timestamp, value: point[valueKey] }));
 	return (snapshot) => {
 		if (!Number.isFinite(snapshot?.timestamp)) return null;
 		const gain = rollingWindowGain(samples, [snapshot.timestamp], NOW_RAID_WINDOW_HOURS * 3_600_000)[0];
@@ -140,11 +141,12 @@ function incomeOf(snapshot, raidRate) {
 	return prod + (Number.isFinite(raid) ? raid : 0);
 }
 
-/** Collapsible rows under Prod / Hour: production plus raids, and raids alone. */
-function incomeParts(raidRate) {
+/** Collapsible hourly income rows, including raiding without animal rewards. */
+function incomeParts(raidRate, raidingRate) {
 	return [
-		{ name: "With raiding", read: (s) => incomeOf(s, raidRate) },
+		{ name: "Fields + raiding", read: (s) => incomeOf(s, raidRate) },
 		{ name: "Raids", read: (s) => { const raid = raidRate(s); return Number.isFinite(raid) ? raid : null; } },
+		{ name: "Raids (no animals)", read: raidingRate },
 	];
 }
 
@@ -235,7 +237,7 @@ function clockDate(ts) {
 function groupRow(name, meta = "", title = "") {
 	const tr = h("tr", "group-row");
 	const th = h("th");
-	th.colSpan = 8;
+	th.colSpan = NOW_TABLE_COLUMNS;
 	th.scope = "colgroup";
 	th.append(h("span", "group-name", name), h("span", "group-meta", meta));
 	tr.append(th);
@@ -253,7 +255,7 @@ function groupRow(name, meta = "", title = "") {
  * @param {string} spec.main - Main value text.
  * @param {string} [spec.sub] - Secondary value text.
  * @param {string} [spec.valueTitle]
- * @param {Array<{rank: object, val: object|null}>} spec.cells - Five delta cells.
+ * @param {Array<{rank: object, val: object|null}>} spec.cells - Four delta cells.
  * @returns {HTMLTableRowElement}
  */
 function metricRow({ name, rank, totalPlayers, main, sub, valueTitle, cells }) {
@@ -356,7 +358,7 @@ function collapsible(parent, key, parts) {
 function stateRow(kind, message) {
 	const tr = h("tr", "state-row");
 	const td = h("td");
-	td.colSpan = 8;
+	td.colSpan = NOW_TABLE_COLUMNS;
 	const p = h("p", "state-msg", message);
 	p.dataset.kind = kind;
 	td.append(p);
@@ -453,12 +455,11 @@ function renderUI(data, history) {
 		now - 24 * 60 * 60 * 1000,
 		now - 7 * 24 * 60 * 60 * 1000,
 	];
-	const baseline = popupState.baselineSnapshot;
-	const generalRefs = [baseline, ...offsets.map((t) => getHistoryPoint(history, t))];
+	const generalRefs = offsets.map((t) => getHistoryPoint(history, t));
 	const weeklyHistory = history.filter((point) => point.top10?.length);
-	const weeklyRefs = [baseline, ...offsets.map((t) => getHistoryPoint(weeklyHistory, t))];
+	const weeklyRefs = offsets.map((t) => getHistoryPoint(weeklyHistory, t));
 
-	/** Five cells of rank/value deltas for one metric. */
+	/** Four cells of rank/value deltas for one metric. */
 	const deltaCells = (currRank, currVal, readRank, readVal, isTop10) =>
 		(isTop10 ? weeklyRefs : generalRefs).map((snapshot) => {
 			const oldRank = readRank(snapshot);
@@ -492,7 +493,9 @@ function renderUI(data, history) {
 	const playersEl = document.getElementById("players");
 	if (playersEl) playersEl.textContent = data.totalPlayers != null ? `Total players: ${data.totalPlayers.toLocaleString()}` : "";
 
-	if (data.timestamp) setStatus(`Last refresh ${clockTime(data.timestamp)}`, "ok");
+	// Show the refresh from before this popup opened, so the gap since then is visible.
+	const shownAt = popupState.previousRefreshAt || data.timestamp;
+	if (shownAt) setStatus(`${formatDuration(Date.now() - shownAt)} ago`, "ok");
 }
 
 /** Weekly Top 10 rows. */
@@ -500,7 +503,7 @@ function renderWeekly(data, deltaCells) {
 	const body = document.getElementById("weekly-body");
 	if (!body) return;
 	const items = data.top10 || [];
-	const meta = data.weeklyTimestamp ? `Observed ${clockDate(data.weeklyTimestamp)}` : "";
+	const meta = data.weeklyTimestamp ? `` : "";
 	const title = data.weeklyTimestamp ? `Weekly data observed: ${new Date(data.weeklyTimestamp).toLocaleString()}` : "";
 	const rows = [groupRow("Weekly", meta, title)];
 
@@ -547,6 +550,7 @@ function renderGeneral(data, deltaCells, history) {
 	if (!body) return;
 	const rows = [groupRow("General")];
 	const raidRate = raidRateReader(history, data);
+	const raidingRate = raidRateReader(history, data, "valRobExcludingPveTotal");
 	const add = (name, keyRank, keyVal, readVal = (s) => s?.[keyVal], parts = undefined) => {
 		const rank = data[keyRank];
 		const points = readVal(data);
@@ -561,10 +565,10 @@ function renderGeneral(data, deltaCells, history) {
 	};
 
 	add("Population", "rankPop", "valPop");
-	add("Prod / Hour", "rankProd", "valProd", grossProdOf, incomeParts(raidRate));
-	add("Prod So Far", "rankProdSoFar", "valProdSoFar");
+	add("Prod / Hour", "rankProd", "valProd", grossProdOf, incomeParts(raidRate, raidingRate));
+	add("Total Prod", "rankProdSoFar", "valProdSoFar");
 	add("CP / Day", "rankCp", "cpProd");
-	add("CP So Far", "rankCpSoFar", "valCpSoFar");
+	add("Total CP", "rankCpSoFar", "valCpSoFar");
 	add("Offensive Strength", "rankOff", "pointsOff");
 	add("Defensive Strength", "rankDef", "pointsDef");
 	body.replaceChildren(...rows);
@@ -583,7 +587,7 @@ function renderNowState(kind, message = "") {
 	if (kind === "loading") {
 		const skeletons = (count) => Array.from({ length: count }, () => {
 			const tr = h("tr", "row is-skeleton");
-			for (let i = 0; i < 8; i++) {
+			for (let i = 0; i < NOW_TABLE_COLUMNS; i++) {
 				const td = h("td");
 				td.append(h("span", "skeleton"));
 				tr.append(td);

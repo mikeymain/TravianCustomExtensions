@@ -15,17 +15,9 @@ function page(html = '', files = ['state.js', 'fetchers.js']) {
     storage: { local: { get: async () => ({}), set: async () => {} }, onChanged: { addListener() {} } },
   };
   for (const file of files) vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), dom.getInternalVMContext());
-  w.eval('withVillageLock = async fn => fn(); isPlayerActive = () => true;');
+  w.eval('isPlayerActive = () => true;');
   return { w, messages, close: () => w.close() };
 }
-
-test('resource-village attack check keeps running after an early exit', async () => {
-  const p = page();
-  try {
-    await p.w.checkResourceVillageAttacks();
-    assert.equal(p.w.eval('fetchState.attackCheck.isFetching'), false);
-  } finally { p.close(); }
-});
 
 test('a fetch cooldown survives a page reload and can be reset', () => {
   const p = page();

@@ -172,6 +172,12 @@ const BUILDING_ICON_MAP = {
   "iron foundry": "_r3",
 };
 
+// Training labels that are not building names.
+const TRAINING_ICON_OVERRIDES = {
+  settlers: "Building",
+  chieftains: "Building",
+};
+
 // ==========================================
 // ICON RENDERER
 // ==========================================
@@ -220,13 +226,14 @@ function getAlarmSvgIcon(name) {
 
   // 5. Training alarms (🎓 Troop Queue - BuildingName)
   if (name.includes("🎓")) {
-    const match = name.match(/Troop Queue\s*-\s*([^(]+)/i);
+    // Names look like "🎓 Stable (Village) tag" or "🎓 Academy: Unit (Village) tag".
+    const match = name.match(/🎓\s*(?:Troop Queue\s*-\s*)?([^(:]+)/iu);
     if (match) {
       const buildingName = match[1].trim().toLowerCase();
-      const key = BUILDING_ICON_MAP[buildingName];
+      const key = TRAINING_ICON_OVERRIDES[buildingName] || BUILDING_ICON_MAP[buildingName];
       if (key) return resolveIconKey(key);
     }
-    return makeSvgIcon("Barracks");
+    return makeSvgIcon("Building");
   }
 
   // 6. Celebrations (🎉)
@@ -312,6 +319,10 @@ const UI_ICONS = {
   shield: {
     viewBox: "0 0 24 24",
     path: "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z",
+  },
+  power: {
+    viewBox: "0 0 24 24",
+    path: "M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42A6.92 6.92 0 0119 12a7 7 0 11-11.42-5.42L6.17 5.17A8.93 8.93 0 003 12a9 9 0 0018 0c0-2.74-1.23-5.18-3.17-6.83z",
   },
 };
 

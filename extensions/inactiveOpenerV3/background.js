@@ -2,7 +2,6 @@
 
 // Chrome/Firefox cross-browser shim: Chrome lacks the `browser` global
 const browser = globalThis.browser ?? chrome; // eslint-disable-line no-undef
-const jitter = (ms) => Math.round(ms * (0.7 + Math.random() * 0.8));
 
 let tabQueue = [];
 let totalVillages = 0;
@@ -69,7 +68,10 @@ browser.runtime.onMessage.addListener((msg, sender) => {
 
 browser.tabs.onRemoved.addListener((tabId) => activeTabs.delete(tabId));
 
-const SPAWN_DELAY_MS = 300;
+// Gap between map tabs. Short gaps produce several karte.php loads per second
+// from one account, a server-side automation signal (TIM-04).
+const SPAWN_GAP_MS = [1500, 4000];
+const spawnGap = () => SPAWN_GAP_MS[0] + Math.random() * (SPAWN_GAP_MS[1] - SPAWN_GAP_MS[0]);
 let spawnTimer = null;
 
 function streamQueue() {
@@ -89,7 +91,7 @@ function scheduleNextSpawn() {
 		if (tabQueue.length === 0) return;
 		spawnNextTab();
 		scheduleNextSpawn();
-	}, jitter(SPAWN_DELAY_MS));
+	}, spawnGap());
 }
 
 function spawnNextTab() {

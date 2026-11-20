@@ -10,12 +10,12 @@
 // MESSAGE LISTENER
 // ==========================================
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg.type === "OPEN_CONTEXT_ADD") {
+  if (msg.type === "OPEN_CONTEXT_ADD" && !serverIgnored) {
     let prefilled = generateSmartBuildingName();
 
     if (
       prefilled === CROP_OVERVIEW_LABEL ||
-      window.location.pathname.includes("dorf1.php")
+      /^\/(dorf1\.php|resources)$/.test(window.location.pathname)
     ) {
       const cropAlarms = scanResources();
 
@@ -80,8 +80,6 @@ const TIMING_INTERVALS = {
   CELEBRATIONS_INITIAL: 7000,
   CELEBRATIONS_REPEAT: 600000, // 10 min
   STORAGE_REGEN: 90000, // 1.5 min
-  ATTACK_CHECK_INITIAL: 10000,
-  ATTACK_CHECK_REPEAT: 120000, // 2 min
   HERO_INITIAL: 3000,
   HERO_REPEAT: 60000,
 };
@@ -148,7 +146,6 @@ function startLoops(firstAlarms) {
   every(fetchTrainingData, TIMING_INTERVALS.TRAINING_INITIAL, TIMING_INTERVALS.TRAINING_REPEAT);
   every(fetchWarehouseData, TIMING_INTERVALS.WAREHOUSE_INITIAL, TIMING_INTERVALS.WAREHOUSE_REPEAT);
   every(fetchCelebrationsData, TIMING_INTERVALS.CELEBRATIONS_INITIAL, TIMING_INTERVALS.CELEBRATIONS_REPEAT);
-  every(checkResourceVillageAttacks, TIMING_INTERVALS.ATTACK_CHECK_INITIAL, TIMING_INTERVALS.ATTACK_CHECK_REPEAT);
   every(fetchHeroData, TIMING_INTERVALS.HERO_INITIAL, TIMING_INTERVALS.HERO_REPEAT);
   // Auto-re-fetch warehouse when storage alarms expire (lightweight piggyback)
   setInterval(checkFiredStorageAlarms, jitterMs(TIMING_INTERVALS.STORAGE_REGEN));
@@ -185,16 +182,39 @@ function startLoops(firstAlarms) {
   scan();
 }
 
-const { timerWidget, listContainer, toggleBtn, audioBtn } = createWidget();
-loadShortcuts();
-loadWorldTimers().catch((err) =>
-  console.warn("[TravAlarm] world timers unavailable:", err),
-);
-// Request the alarms while the saved UI state loads, so the first render
-// waits on one round trip instead of two.
-const firstAlarms = api.runtime
-  .sendMessage({ type: "GET_ACTIVE_ALARMS" })
-  .catch(() => null);
-Promise.all([restoreSectionState(), restoreVillageColors()]).then(() =>
-  startLoops(firstAlarms),
-);
+// An ignored server gets no widget, scans or fetches — only the resume pill.
+let serverIgnored = false;
+// Widget refs are globals: ui.js, scanners.js and startLoops read them.
+let timerWidget, listContainer, toggleBtn, audioBtn;
+isHostIgnored().then((ignored) => {
+  serverIgnored = ignored;
+  if (ignored) renderIgnoredPill();
+  else startTravAlarm();
+});
+
+function startTravAlarm() {
+  // Remove stale localStorage keys from pre-3.48 versions (STO-01 detection vector).
+  try {
+    const stale = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (/^_wpt_|^_wpm_|^_twFetchTs_|^_twGranaryTs_|^_twRallyTs_|^_twWorldTry_/.test(k))) {
+        stale.push(k);
+      }
+    }
+    stale.forEach((k) => localStorage.removeItem(k));
+  } catch {}
+
+  ({ timerWidget, listContainer, toggleBtn, audioBtn } = createWidget());
+  loadShortcuts();
+  loadWorldTimers().catch((err) =>
+    console.warn("[TravAlarm] world timers unavailable:", err),
+  );
+  const firstAlarms = api.runtime
+    .sendMessage({ type: "GET_ACTIVE_ALARMS" })
+    .catch(() => null);
+  Promise.all([loadProdCache(), restoreSectionState(), restoreVillageColors()]).then(() => {
+    tryScan(scanNPCBuild, getActiveVillageName());
+    startLoops(firstAlarms);
+  });
+}

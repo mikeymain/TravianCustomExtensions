@@ -166,15 +166,16 @@ test('Robbers breakdown shows Raiding then Animals; PvE is not collapsible; expa
 
   const [raiding, animals] = weekly;
   assert.equal(raiding.querySelector('.value-main').textContent, '11,000');
-  // Columns: Open, 1h, 3h, 1d, 7d. 1h raiding gain: 11,000 - 6,800.
-  assert.equal(raiding.querySelectorAll('td.delta')[1].querySelector('.d-rank').title, '+4,200');
+  // Columns: 1h, 3h, 1d, 7d. 1h raiding gain: 11,000 - 6,800.
+  assert.equal(raiding.querySelectorAll('td.delta').length, 4);
+  assert.equal(raiding.querySelector('td.delta .d-rank').title, '+4,200');
   assert.equal(animals.querySelector('.value-main').textContent, '4,000');
   // 1h animal resources gain: 4,000 - 3,200.
-  assert.equal(animals.querySelectorAll('td.delta')[1].querySelector('.d-rank').title, '+800');
+  assert.equal(animals.querySelector('td.delta .d-rank').title, '+800');
 
   const fields = document.querySelector('#general-body tr.row--part');
   assert.equal(fields.querySelector('.metric-name').textContent, 'Fields');
-  assert.equal(fields.querySelectorAll('td.delta')[1].querySelector('.d-rank').title, '+9,000');
+  assert.equal(fields.querySelector('td.delta .d-rank').title, '+9,000');
 
   const robToggle = document.querySelector('#weekly-body .metric-toggle');
   robToggle.dispatchEvent(new document.defaultView.Event('click', { bubbles: true }));

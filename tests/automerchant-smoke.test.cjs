@@ -18,6 +18,7 @@ const viewData = `<script>window.x = { viewData: {"bootstrapData":{"buildings":[
 function harness(body) {
   const dom = new JSDOM(`<html><head>${viewData}</head><body>${body}</body></html>`, { url: 'https://ts1.x1.europe.travian.com/build.php?id=30', runScripts: 'outside-only' });
   const w = dom.window;
+  w.chrome = { storage: { local: { get: async defaults => defaults, set: async () => {} } } };
   Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; } });
   const ctx = dom.getInternalVMContext();
   for (const f of isolated) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
@@ -35,7 +36,7 @@ test('NPC panel opens for a troop exchange click and resolves the server type la
     assert.equal(h.w.NPC.serverType, 'classic');
     assert.deepEqual([...h.w.NPC.validTribeIds], [1, 2, 3]);
     assert.match(h.doc.querySelector('#_r-troop-cost').textContent, /Phalanx/);
-    assert.match(h.doc.querySelector('#_r-resource-preview').textContent, /2000/); // 20 × 100 lumber
+    assert.ok(h.doc.querySelector('#_r-resource-preview').textContent.includes(h.w.NPC.Utils.formatNumber(2000))); // 20 × 100 lumber
   } finally { h.close(); }
 });
 
@@ -63,5 +64,29 @@ test('hero transfer dialog gets live totals that only re-render on change', asyn
     h.doc.querySelector('input[name="crop"]').value = '30';
     await wait(300);
     assert.match(totals.textContent, /Selected: 60/);
+  } finally { h.close(); }
+});
+
+test('hero transfer marks each projected stock against its own target', async () => {
+  const h = harness('');
+  try {
+    h.doc.dispatchEvent(new h.w.CustomEvent('npc:transfer-target', { detail: [1750, 2250, 1150, 300] }));
+    h.doc.body.insertAdjacentHTML('beforeend', `<div class="resourceTransferDialog"><div class="contentV2">
+      ${['lumber', 'clay', 'iron', 'crop'].map((name, i) => `<div class="resourceRow">
+        <div class="resourceRowHeader"><span class="limit">${['1,548', '543', '1,150', '1,451'][i]}</span></div>
+        <input name="${name}" value="${i === 0 ? 1093 : 0}" style="color: white"></div>`).join('')}
+      </div></div>`);
+    await wait(20);
+    const projections = [...h.doc.querySelectorAll('.resourceRowHeader .limit')];
+    const targets = [...h.doc.querySelectorAll('._npc-need')];
+    const inputs = [...h.doc.querySelectorAll('.resourceRow input')];
+    assert.deepEqual(targets.map(el => el.textContent), [1750, 2250, 1150, 300].map(n => `(${h.w.NPC.Utils.formatNumber(n)})`));
+    assert.deepEqual(projections.map(el => el.dataset.npcTargetMet), ['false', 'false', 'true', 'true']);
+    assert.ok(inputs.every(input => input.style.color === 'white'));
+
+    projections[0].textContent = '1,750';
+    projections[2].textContent = '1,149';
+    await wait(300);
+    assert.deepEqual(projections.map(el => el.dataset.npcTargetMet), ['true', 'false', 'false', 'true']);
   } finally { h.close(); }
 });

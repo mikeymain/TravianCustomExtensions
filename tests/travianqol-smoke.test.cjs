@@ -58,97 +58,6 @@ test('village snapshot is written once, and not rewritten when unchanged', async
   } finally { h2.close(); }
 });
 
-test('skip-ads mutes and minimizes the in-page ad without seeking it', async () => {
-  const h = harness('/dorf2.php', '');
-  try {
-    await wait(20);
-    h.doc.body.insertAdjacentHTML('beforeend', '<div id="videoFeature"><div id="videoArea"><video></video></div></div>');
-    const video = h.doc.querySelector('video');
-    await wait(10);
-    assert.equal(video.muted, true);
-    Object.defineProperty(video, 'duration', { value: 30 });
-    let t = 5;
-    Object.defineProperty(video, 'currentTime', { get: () => t, set: v => { t = v; } });
-    await wait(400);
-    assert.equal(t, 5, 'in-page fallback player is not seeked');
-    assert.ok(h.doc.getElementById('travianqol-skip-ads-minimize'), 'minimize style injected');
-  } finally { h.close(); }
-});
-
-test('skip-ads opens game links in the game frame while the ad plays', async () => {
-  const h = harness('/dorf2.php', '');
-  try {
-    await wait(20);
-    h.doc.body.insertAdjacentHTML('beforeend', '<a id="l" href="/build.php?id=1">b</a><div id="videoFeature"><div id="videoArea"><video></video></div></div>');
-    await wait(10);
-    const ev = new h.w.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
-    h.doc.getElementById('l').dispatchEvent(ev);
-    assert.equal(ev.defaultPrevented, true, 'top-level navigation blocked');
-    const frame = h.doc.getElementById('travianqol-skip-ads-frame');
-    assert.ok(frame, 'game frame opened');
-    assert.match(frame.src, /\/build\.php\?id=1$/);
-  } finally { h.close(); }
-});
-
-test('skip-ads announces a finished ad, and a closed one', async () => {
-  const h = harness('/dorf2.php', '');
-  try {
-    await wait(20);
-    h.doc.body.insertAdjacentHTML('beforeend', '<div id="videoFeature"><div id="videoArea"><video></video></div></div>');
-    const video = h.doc.querySelector('video');
-    Object.defineProperty(video, 'duration', { value: 30 });
-    Object.defineProperty(video, 'currentTime', { value: 30, writable: true });
-    Object.defineProperty(video, 'ended', { value: true });
-    await wait(10);
-    video.dispatchEvent(new h.w.Event('ended'));
-    assert.equal(h.doc.getElementById('travianqol-skip-ads-banner'), null, 'waits for the player to settle');
-    await wait(2700);
-    const banner = h.doc.getElementById('travianqol-skip-ads-banner');
-    assert.equal(banner?.dataset.kind, 'done');
-    assert.match(h.doc.title, /Ad done/);
-
-    await wait(400);
-    assert.equal(h.doc.getElementById('travianqol-skip-ads-banner')?.dataset.kind, 'done', 'lingering finished dialog keeps the notice');
-    h.doc.getElementById('videoFeature').remove();
-    h.doc.body.insertAdjacentHTML('beforeend', '<div id="videoFeature"><div id="videoArea"><video></video></div></div>');
-    await wait(10);
-    assert.equal(h.doc.getElementById('travianqol-skip-ads-banner'), null, 'new ad clears the notice');
-    h.doc.getElementById('videoFeature').remove();
-    await wait(400);
-    assert.equal(h.doc.getElementById('travianqol-skip-ads-banner')?.dataset.kind, 'closed');
-  } finally { h.close(); }
-});
-
-test('skip-ads leaves a video-ad click to the game while another ad plays', async () => {
-  const build = '<h1 class="titleInHeader">Woodcutter</h1><button id="vb" class="videoFeatureButton">Construct 25% faster</button>';
-  const h = harness('/build.php?id=1', build);
-  try {
-    let started = 0;
-    h.doc.getElementById('vb').addEventListener('click', () => { started++; });
-    await wait(300);
-    h.doc.body.insertAdjacentHTML('beforeend', '<div id="videoFeature"><div id="videoArea"><video></video></div></div>');
-    await wait(10);
-    h.doc.getElementById('vb').click();
-    assert.equal(started, 1, 'the game handles the click');
-    assert.equal(h.doc.querySelector('.travianqol-skip-ads-queue-btn'), null, 'no + Queue buttons');
-    assert.ok(!h.sets.some(o => Object.keys(o).some(k => k.startsWith('skipAds.queue'))), 'nothing queued');
-  } finally { h.close(); }
-});
-
-test('skip-ads never fetches or plays a queue saved by an older version', async () => {
-  const item = { id: 'a', path: '/build.php?id=1', kind: 'build', key: '', label: 'Woodcutter', fails: 0 };
-  const h = harness('/dorf1.php', '', { 'skipAds.queue.ts1.x1.europe.travian.com': [item] });
-  try {
-    const fetched = [];
-    Object.defineProperty(h.doc, 'visibilityState', { value: 'visible' });
-    h.w.fetch = async (u) => { fetched.push(u); return { text: async () => '<button class="videoFeatureButton">Construct 25% faster</button>' }; };
-    await wait(1300);
-    assert.deepEqual(fetched, []);
-    assert.equal(h.doc.getElementById('travianqol-skip-ads-runner'), null);
-    assert.equal(h.doc.getElementById('travianqol-skip-ads-queue'), null);
-  } finally { h.close(); }
-});
-
 test('loot tooltip loads settings on demand and badges the unit count', async () => {
   const h = harness('/build.php?id=39&tt=99', '', { 'tlw_tribe_ts1.x1.europe.travian.com': 'Teutons', 'tlw_auto_unit_ts1.x1.europe.travian.com': 'Clubswinger' });
   try {
@@ -187,5 +96,71 @@ test('right-clicking a checked farm-list row opens only checked target links', a
     unselected.dispatchEvent(contextMenuEvent);
     assert.equal(contextMenuEvent.defaultPrevented, false);
     assert.equal(h.doc.querySelector('[role="menu"]').hidden, true);
+  } finally { h.close(); }
+});
+
+test('resource full-at time survives the tooltip re-rendering its content', async () => {
+  const bar = '<div id="stockBar"><div class="granary"><a class="stockBarButton"></a></div></div>';
+  const h = harness('/dorf1.php', bar);
+  h.w.requestAnimationFrame = cb => setTimeout(cb, 0);
+  try {
+    await wait(30);
+    const button = h.doc.querySelector('.stockBarButton');
+    h.doc.body.insertAdjacentHTML('beforeend', '<div id="tippy-1"><div class="tippy-content"><span>Full in: 1:00:00</span></div></div>');
+    button.setAttribute('aria-describedby', 'tippy-1');
+    await wait(30);
+    const box = h.doc.querySelector('#tippy-1 .tippy-content');
+    assert.match(box.querySelector('.tqol-full-at')?.textContent || '', /\(at .*\d{2}:\d{2}\)/);
+    box.innerHTML = '<span>Full in: 1:00:00</span>';
+    await wait(30);
+    assert.equal(box.querySelectorAll('.tqol-full-at').length, 1, 'mark restored once after re-render');
+    button.removeAttribute('aria-describedby');
+    await wait(10);
+    box.innerHTML = '<span>Full in: 1:00:00</span>';
+    await wait(10);
+    assert.equal(box.querySelectorAll('.tqol-full-at').length, 0, 'closed tooltip is no longer watched');
+  } finally { h.close(); }
+});
+
+test('to-do widget appears on the renamed /resources and /village pages', async () => {
+  for (const page of ['/resources', '/village', '/dorf1.php']) {
+    const h = harness(page, sidebar);
+    try {
+      await wait(30);
+      assert.ok(h.doc.getElementById('travian-todo-root'), `widget on ${page}`);
+    } finally { h.close(); }
+  }
+  const h = harness('/report', sidebar);
+  try {
+    await wait(30);
+    assert.equal(h.doc.getElementById('travian-todo-root'), null, 'no widget on other pages');
+  } finally { h.close(); }
+});
+
+test('bounty sort runs on /building, flips direction on a second pick, keeps the scroll', async () => {
+  const row = (name, bounty, dist) => `<tr class="slot"><td class="target">${name}</td>
+    <td class="lastRaidBounty"><span class="value">${bounty}</span></td><td class="distance"><span>${dist}</span></td></tr>`;
+  const farmList = `<div class="buildRallyPointFarmList"><table class="slots"><tbody>
+    ${row('A', 100, 5)}${row('B', 300, 9)}${row('C', 200, 1)}<tr class="addTarget"><td>+</td></tr>
+  </tbody></table>
+  <div class="contextMenuWrapper"><div class="contextMenu sorting"><a class="bounty">Bounty</a><a class="lastRaid">Last raid</a></div></div></div>`;
+  const h = harness('/building?tt=99&id=16', farmList);
+  const order = () => [...h.doc.querySelectorAll('tr.slot .target')].map(td => td.textContent).join('');
+  try {
+    await wait(30);
+    const bounty = h.doc.querySelector('a.bounty');
+    bounty.click();
+    assert.equal(order(), 'BCA', 'first pick: high to low');
+    assert.equal(h.doc.querySelector('tbody tr:last-child').className, 'addTarget');
+    assert.equal(h.doc.querySelector('tbody').style.overflowAnchor, 'none');
+    bounty.click();
+    assert.equal(order(), 'ACB', 'second pick: low to high');
+    assert.ok(h.sets.some(o => o['travianQoL.bountySort.dir'] === 'asc'), 'direction saved');
+    h.doc.querySelector('tbody').insertAdjacentHTML('afterbegin', row('D', 50, 2));
+    await wait(0);
+    assert.equal(order(), 'DACB', 'new rows sorted before the debounce');
+    h.doc.querySelector('a.lastRaid').click();
+    bounty.click();
+    assert.equal(order(), 'BCAD', 'picking it fresh starts high to low again');
   } finally { h.close(); }
 });

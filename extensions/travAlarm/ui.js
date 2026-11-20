@@ -123,8 +123,27 @@ function classifyAlarm(a) {
   return "building";
 }
 
+// Training rows get a colour per building so Barracks, Stable etc. are easy to
+// tell apart; the Training section header keeps its blue. "Great" names first.
+const TRAINING_BUILDING_COLORS = [
+  ["Great Barracks", "tw-type-cyan"],
+  ["Great Stable", "tw-type-orange"],
+  ["Barracks", "tw-type-blue"],
+  ["Stable", "tw-type-brown"],
+  ["Workshop", "tw-type-purple"],
+  ["Academy", "tw-type-green"],
+  ["Smithy", "tw-type-pink"],
+  ["Settlers", "tw-type-lime"],
+  ["Trapper", "tw-type-teal"],
+  ["Hospital", "tw-type-red"],
+];
+
 function getTypeColorClass(a) {
   const type = classifyAlarm(a);
+  if (type === "training") {
+    const hit = TRAINING_BUILDING_COLORS.find(([b]) => a.name.includes(`🎓 ${b}`));
+    if (hit) return hit[1];
+  }
   return SECTION_META[type]?.cls || "tw-type-orange";
 }
 
@@ -174,9 +193,9 @@ function updateSectionHeights(container) {
   const sections = container.querySelectorAll(".tw-section");
   const expanded = [];
 
-  // Measure chrome (titlebar + ring strip + toolbar + world timers)
+  // Measure chrome (titlebar + toolbar + world timers)
   let chromeH = 0;
-  for (const sel of [".tw-titlebar", ".tw-ring-strip", ".tw-toolbar", ".tw-world"]) {
+  for (const sel of [".tw-titlebar", ".tw-toolbar", ".tw-world"]) {
     const el = widget.querySelector(sel);
     if (el) chromeH += el.getBoundingClientRect().height;
   }
@@ -491,7 +510,6 @@ function rebuildUI() {
     if (!listContainer.querySelector(".tw-empty")) {
       listContainer.innerHTML = `<div class="tw-empty">${makeUiIcon("shield")}<span>No Active Timers</span></div>`;
     }
-    updateRingStrip({});
     return;
   }
 
@@ -656,8 +674,6 @@ function rebuildUI() {
   // Remove sections that no longer have alarms
   existingSections.forEach((section) => section.remove());
 
-  // Update ring strip
-  updateRingStrip(groups);
   markLastExpandedSection(listContainer);
 }
 
@@ -689,9 +705,7 @@ function createSectionNode(type, meta) {
     e.stopPropagation();
     const inSection = currentAlarms.filter((a) => classifyAlarm(a) === type);
     if (inSection.length === 0) return;
-    if (confirm(`Clear all ${inSection.length} ${meta.label} timers?`)) {
-      deleteAlarms(inSection);
-    }
+    deleteAlarms(inSection);
   };
 
   const header = section.querySelector(".tw-section-header");
@@ -718,105 +732,6 @@ function createSectionNode(type, meta) {
   };
 
   return section;
-}
-
-// ==========================================
-// RING STRIP
-// ==========================================
-function updateRingStrip(groups) {
-  const strip = document.getElementById("_tw-rings");
-  if (!strip) return;
-
-  const now = Date.now();
-  const sortedTypes = sortSectionTypes(Object.keys(groups), groups);
-
-  // Reconcile existing rings
-  const existingRings = new Map();
-  strip
-    .querySelectorAll(".tw-ring")
-    .forEach((el) => existingRings.set(el.dataset.type, el));
-
-  sortedTypes.forEach((type, idx) => {
-    const alarms = groups[type];
-    const meta = SECTION_META[type] || SECTION_META.building;
-    const count = alarms.length;
-
-    // Find soonest alarm for progress
-    let soonest = alarms[0];
-    alarms.forEach((a) => {
-      if (a.scheduledTime < soonest.scheduledTime) soonest = a;
-    });
-
-    const uid = soonest.id || soonest.name;
-    const firstSeen = firstSeenTimes.get(uid) || now;
-    const totalDuration = Math.max(1, soonest.scheduledTime - firstSeen);
-    const elapsed = now - firstSeen;
-    let progress = Math.min(1, Math.max(0, elapsed / totalDuration));
-    const isDone = soonest.scheduledTime <= now;
-
-    // Compress the last 15% of the ring so long alarms don't look full
-    // when nearly done: maps 0.85–1.0 → 0.85–0.95, keeping a visible gap
-    if (!isDone && progress > 0.85) {
-      progress = 0.85 + (progress - 0.85) * (2 / 4);
-    }
-
-    const circumference = 2 * Math.PI * 10;
-    const dashOffset = circumference * (1 - progress);
-
-    let ring = existingRings.get(type);
-    if (!ring) {
-      ring = document.createElementNS("http://www.w3.org/1999/xhtml", "div");
-      ring.className = "tw-ring";
-      ring.dataset.type = type;
-      ring.title = meta.label;
-      ring.innerHTML = `<svg viewBox="0 0 28 28" width="28" height="28">
-                <circle class="tw-ring-bg" cx="14" cy="14" r="10"/>
-                <circle class="tw-ring-fill" cx="14" cy="14" r="10"
-                    stroke="${meta.color}"
-                    stroke-dasharray="${circumference}"
-                    stroke-dashoffset="${dashOffset}"/>
-                <text class="tw-ring-count" x="14" y="14" fill="${meta.color}">${count}</text>
-            </svg>`;
-      makeKeyboardButton(ring, `${meta.label}: ${count}`);
-      ring.onclick = () => {
-        const section = listContainer.querySelector(
-          `.tw-section[data-type="${type}"]`,
-        );
-        if (section) {
-          section.classList.remove("is-collapsed");
-          collapsedSections.delete(type);
-          expandedSections.add(type);
-          saveSectionState();
-          section.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        }
-      };
-    } else {
-      // Update existing ring
-      const fillCircle = ring.querySelector(".tw-ring-fill");
-      if (fillCircle) {
-        fillCircle.setAttribute("stroke-dashoffset", dashOffset);
-        fillCircle.setAttribute("stroke", meta.color);
-      }
-      const countText = ring.querySelector(".tw-ring-count");
-      ring.setAttribute("aria-label", `${meta.label}: ${count}`);
-      if (countText) {
-        countText.textContent = count;
-        countText.setAttribute("fill", meta.color);
-      }
-      existingRings.delete(type);
-    }
-
-    ring.classList.toggle("is-done", isDone);
-
-    const currentAtIdx = strip.children[idx];
-    if (currentAtIdx !== ring) {
-      if (currentAtIdx) strip.insertBefore(ring, currentAtIdx);
-      else strip.appendChild(ring);
-    }
-  });
-
-  // Remove rings for types no longer active
-  existingRings.forEach((ring) => ring.remove());
 }
 
 // ==========================================
@@ -874,7 +789,8 @@ function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 function getNameOnlyDisplay(rawName, isRecurring) {
-  const s = getStructuredName(rawName, isRecurring);
+  const dailyName = rawName.replace(/^📅\s*/u, "");
+  const s = getStructuredName(dailyName, isRecurring);
   let html = "";
   if (s.iconHtml) html += s.iconHtml;
   html += escapeHtml(s.name);
@@ -995,7 +911,7 @@ function setupAlarmListeners(node, a, uniqueId) {
       if (tagMatch) currentTag = tagMatch[0];
 
       const prefixMatch = a.name.match(/^(⭐|📅|🚜)\s*/u);
-      const namePrefix = prefixMatch ? prefixMatch[1] : "⭐";
+      const namePrefix = prefixMatch ? (prefixMatch[1] === "🚜" ? "" : prefixMatch[1]) : a.customType === "daily" || a.customType === "farmlist" ? "" : "⭐";
       let middleContent = a.name
         .replace(currentTag, "")
         .replace(/^(?:⭐|📅|🚜)\s*/u, "")
@@ -1164,7 +1080,7 @@ const _finishFormat = new Intl.DateTimeFormat([], {
 function tick() {
   const now = Date.now();
 
-  // An alarm finishing changes the sort order and section/ring state.
+  // An alarm finishing changes the sort order and section state.
   const doneCount = currentAlarms.reduce((n, a) => n + (a.scheduledTime <= now), 0);
   if (doneCount !== _doneCount) {
     _doneCount = doneCount;
@@ -1199,7 +1115,6 @@ function tick() {
       soonestSpan.textContent = done ? "" : formatHMS(Math.max(0, ((next - now) / 1000) | 0));
     }
   }
-  updateRingStrip(groups);
   renderWorldTimers(now);
 
   currentAlarms.forEach((a) => {
@@ -1387,7 +1302,7 @@ async function handleDropdownAction(val, label, isFarmList, isDaily) {
     return;
   }
   const vName = getActiveVillageName();
-  const prefix = isDaily ? "📅" : isFarmList ? "🚜" : "⭐";
+  const prefix = isDaily || isFarmList ? "" : "⭐";
   const customType = isDaily ? "daily" : isFarmList ? "farmlist" : null;
   const isSticky = isFarmList || isDaily;
   api.runtime
@@ -1395,7 +1310,7 @@ async function handleDropdownAction(val, label, isFarmList, isDaily) {
       type: "REFRESH_ALARMS",
       buildings: [
         {
-          name: `${prefix} ${label} | ${vName} ${serverTag}`,
+          name: `${prefix ? `${prefix} ` : ""}${label} | ${vName} ${serverTag}`,
           delay: val,
           recurring: isSticky ? val : 0,
           customType,
@@ -1453,13 +1368,14 @@ const WIDGET_HTML = `
         <span class="tw-title">TravAlarm</span>
         <span class="tw-alarm-count" id="_tw-cnt">0</span>
         <div class="tw-titlebar-actions">
+            <button type="button" id="_tw-ig" class="tw-icon-btn" title="Ignore this server" aria-label="Ignore this server">
+                ${makeUiIcon("power")}
+            </button>
             <button type="button" id="_tw-mb" class="tw-icon-btn" title="Minimize" aria-label="Minimize">
                 ${makeUiIcon("minimize")}
             </button>
         </div>
     </div>
-
-    <div class="tw-ring-strip" id="_tw-rings"></div>
 
     <div class="tw-body">
         <div id="_tw-tl"></div>
@@ -1519,6 +1435,13 @@ function createWidget() {
     minBtn.innerHTML = makeUiIcon(isMin ? "maximize" : "minimize");
     minBtn.setAttribute("aria-label", isMin ? "Expand" : "Minimize");
     minBtn.title = isMin ? "Expand" : "Minimize";
+  };
+
+  // Ignore this server: stops TravAlarm on this host until resumed.
+  div.querySelector("#_tw-ig").onclick = async () => {
+    if (!confirm(`Ignore TravAlarm on ${window.location.hostname}?`)) return;
+    await setHostIgnored(true);
+    window.location.reload();
   };
 
   // Panel close buttons

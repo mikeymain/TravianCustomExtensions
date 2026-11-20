@@ -111,3 +111,67 @@ test("robustBounds clips early server-start spikes but keeps normal spread", () 
 	const flat = tsp.robustBounds([5, 5, 5, 5, 5, 5], 1);
 	assert.deepEqual([...flat], [4.5, 5.5]);
 });
+
+test("historyPoints stops ETA history at the sample that reached the target", () => {
+	vm.runInContext(fs.readFileSync(path.join(root, "eta-history.js"), "utf8"), context);
+	const HOUR = 3600000,
+		now = 1800000000000;
+	const log = Array.from({ length: 10 }, (_, i) => {
+		const t = now - (9 - i) * HOUR;
+		const reached = i >= 6;
+		return {
+			t,
+			target: 2000,
+			cp: reached ? 2001 : 1500 + i * 50,
+			daily: 100,
+			eta: { parties: reached ? t : now + 3 * HOUR },
+		};
+	});
+	const points = tsp.historyPoints(log, { target: 2000, now });
+	assert.equal(points.length, 7);
+	assert.equal(points.at(-1).t, log[6].t);
+	assert.equal(points.at(-1).reached, true);
+	// 1 CP over target at 100 CP/d: crossed 14.4 minutes before the scan.
+	assert.equal(points.at(-1).value, log[6].t - 864000);
+	assert.ok(points.slice(0, -1).every((p) => !p.reached));
+	// CP/d shares the target's window, so it ends at the crossing too.
+	assert.equal(tsp.historyPoints(log, { target: 2000, mode: "cpd", now }).length, 7);
+	assert.equal(tsp.historyPoints(log, { target: 2000, range: 2 * HOUR, now }).length, 0);
+});
+
+test("historyPoints splits the history per CP target", () => {
+	vm.runInContext(fs.readFileSync(path.join(root, "eta-history.js"), "utf8"), context);
+	const HOUR = 3600000,
+		now = 1800000000000;
+	// CP climbs 100 per hour; vil 2 (2000) is reached at i = 5, vil 3 (3000) at i = 15.
+	// The target switched to 3000 at i = 8, after vil 2 was reached.
+	const log = Array.from({ length: 20 }, (_, i) => {
+		const t = now - (19 - i) * HOUR;
+		return {
+			t,
+			obsAt: t,
+			target: i < 8 ? 2000 : 3000,
+			cp: 1500 + i * 100,
+			daily: 2400,
+			eta: { parties: now + 5 * HOUR },
+		};
+	});
+	const vil2 = tsp.historyPoints(log, { target: 2000, now });
+	assert.deepEqual(vil2.map((p) => p.t), log.slice(0, 6).map((e) => e.t));
+	assert.equal(vil2.at(-1).reached, true);
+	const vil3 = tsp.historyPoints(log, { target: 3000, floor: 2000, now });
+	assert.deepEqual(vil3.map((p) => p.t), log.slice(8, 16).map((e) => e.t));
+	assert.equal(vil3.at(-1).reached, true);
+	assert.equal(vil3.at(-1).value, log[15].t);
+	// A target logged before the previous threshold was reached starts at that crossing.
+	const early = log.map((e) => ({ ...e, target: 3000 }));
+	const vil3Early = tsp.historyPoints(early, { target: 3000, floor: 2000, now });
+	assert.equal(vil3Early[0].t, log[5].t);
+	// The crossing of a target never selected still ends that target's chart.
+	const vil2Early = tsp.historyPoints(early, { target: 2000, now });
+	assert.equal(vil2Early.length, 1);
+	assert.equal(vil2Early[0].reached, true);
+	const cpd = tsp.historyPoints(log, { target: 3000, floor: 2000, mode: "cpd", now });
+	assert.deepEqual(cpd.map((p) => p.t), log.slice(5, 16).map((e) => e.t));
+	assert.ok(cpd.every((p) => !p.reached));
+});

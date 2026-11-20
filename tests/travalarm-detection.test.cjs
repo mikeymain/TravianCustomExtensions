@@ -15,7 +15,7 @@ function harness(html = '') {
   w.chrome = { runtime: { sendMessage: async m => { messages.push(m); } } };
   vm.runInContext(fs.readFileSync(path.join(root, 'state.js'), 'utf8'), dom.getInternalVMContext());
   vm.runInContext(fs.readFileSync(path.join(root, 'fetchers.js'), 'utf8'), dom.getInternalVMContext());
-  w.eval('withVillageLock = async fn => fn(); var __active = true; isPlayerActive = () => __active;');
+  w.eval('var __active = true; isPlayerActive = () => __active;');
   return { w, messages, fetched, now: () => now, advance(ms) { now += ms; },
     sidebarFetch() { w.__fetch = async id => { fetched.push(id); return []; }; w.eval('fetchAndParseRallyPoint = __fetch'); },
     async parse(html, ok = true) { w.fetch = async () => ({ ok, text: async () => html }); return w.fetchAndParseRallyPoint('42'); },
@@ -42,12 +42,12 @@ test('failed HTTP response cannot produce alarms from an error page', async () =
   finally { h.close(); }
 });
 test('incoming marker is not suppressed by unrelated hero or tooltip', () => {
-  const h = harness('<div class="villageList"><li class="listEntry" data-did="42"><span class="incomingTroops"><svg class="attack"></svg></span><span class="hero-icon"></span></li></div><div class="tippy-content">Adventure to oasis</div>');
+  const h = harness('<div class="villageList"><li class="listEntry active" data-did="42"><span class="incomingTroops"><svg class="attack"></svg></span><span class="hero-icon"></span></li></div><div class="tippy-content">Adventure to oasis</div>');
   try { h.sidebarFetch(); h.w.scanForSidebarAttacksAndFetch(); assert.deepEqual(h.fetched, ['42']); }
   finally { h.close(); }
 });
 test('no rally fetch while the player is inactive', () => {
-  const h = harness('<div class="villageList"><li class="listEntry" data-did="42"><span class="incomingTroops"><svg class="attack"></svg></span></li></div>');
+  const h = harness('<div class="villageList"><li class="listEntry active" data-did="42"><span class="incomingTroops"><svg class="attack"></svg></span></li></div>');
   try { h.sidebarFetch(); h.w.eval('__active = false'); h.w.scanForSidebarAttacksAndFetch(); assert.equal(h.fetched.length, 0); }
   finally { h.close(); }
 });
@@ -63,4 +63,23 @@ test('interleaved attackers still form bounded five-second waves', async () => {
     assert.equal(alarms.filter(a => a.attackPhase === 'detected').length, 3);
     assert.ok(alarms.some(a => a.name.includes('(wave ×2)')));
   } finally { h.close(); }
+});
+test('an attacked non-active village is never fetched (no village switch)', () => {
+  const h = harness('<div class="villageList"><li class="listEntry active" data-did="1"></li><li class="listEntry" data-did="42"><span class="incomingTroops"><svg class="attack"></svg></span></li></div>');
+  try { h.sidebarFetch(); h.w.scanForSidebarAttacksAndFetch(); assert.equal(h.fetched.length, 0); }
+  finally { h.close(); }
+});
+test('rally point request never carries newdid', async () => {
+  const h = harness();
+  try {
+    const urls = [];
+    h.w.fetch = async u => { urls.push(String(u)); return { ok: true, text: async () => '' }; };
+    await h.w.fetchAndParseRallyPoint('42');
+    assert.equal(urls.length, 1);
+    assert.ok(!/newdid/.test(urls[0]));
+  } finally { h.close(); }
+});
+test('fetchers source sends no newdid request', () => {
+  const src = fs.readFileSync(path.join(root, 'fetchers.js'), 'utf8');
+  assert.ok(!/fetch\([^)]*newdid|sendBeacon|newdid=\$\{/.test(src));
 });

@@ -1,8 +1,8 @@
 # TravAlarm
 
-Groups game timers and custom reminders with browser notifications, category sound settings and an all-sounds mute.
+Get incoming attack alerts and see building, troop training, and research timers in one Travian dashboard. Set custom reminders and choose which categories play sounds.
 
-**Version 3.37 · JavaScript · Manifest V3**
+**Version 3.58 · JavaScript · Manifest V3**
 
 [Usage guide](../../docs/USAGE.md#travalarm) · [Installation](../../README.md#install-in-brave-chrome-or-edge) · [All extensions](../../README.md)
 

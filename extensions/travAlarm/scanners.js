@@ -26,14 +26,12 @@ const RAID_INCOME_MAX_AGE_MS = 24 * 60 * 60 * 1000;
  * (raid-income-bridge.js), or 0 when missing or stale.
  */
 function raidIncomePerHour() {
-  try {
-    const data = JSON.parse(localStorage.getItem("_rt_ri") || "null");
-    if (!data || !Number.isFinite(data.perHour) || data.perHour < 0) return 0;
-    if (!(Date.now() - data.updatedAt < RAID_INCOME_MAX_AGE_MS)) return 0;
-    return data.perHour;
-  } catch {
-    return 0;
-  }
+  return 0;
+}
+
+// Building pages: build.php was renamed to /building (resource fields: /slot).
+function isBuildingPage() {
+  return /^\/(build\.php|building|slot)$/.test(window.location.pathname);
 }
 
 function isResourcesPage() {
@@ -61,7 +59,7 @@ function tryScan(fn, ...args) {
 
 function scan() {
   if (typeof timerWidget !== "undefined" && timerWidget) {
-    const isMap = window.location.pathname.includes("karte.php");
+    const isMap = /^\/(karte\.php|map)$/.test(window.location.pathname);
     const isFull =
       new URLSearchParams(window.location.search).get("fullscreen") === "1";
     timerWidget.style.display = isMap && isFull ? "none" : "";
@@ -93,7 +91,7 @@ function scan() {
       "/village/statistics/troops/training",
     );
     const isTrainingBuildingPage =
-      window.location.pathname.includes("build.php") &&
+      isBuildingPage() &&
       !!document.querySelector(".trainBuilding");
     if (isTrainingStatsPage || isTrainingBuildingPage) {
       tryScan(fetchTrainingData);
@@ -101,8 +99,9 @@ function scan() {
 
     // Settler/Chieftain training on-page trigger (Residence/Palace only —
     // expansion units never appear on the troops training statistics page)
-    if (window.location.pathname.includes("build.php")) {
+    if (isBuildingPage()) {
       tryScan(scanSettlerTraining, activeVillage);
+      tryScan(scanResearch, activeVillage);
     }
 
     // Celebrations on-page trigger
@@ -126,7 +125,7 @@ function scan() {
 // ==========================================
 
 function scanProduction(activeVillage) {
-  if (!window.location.pathname.includes("dorf1.php")) return;
+  if (!/^\/(dorf1\.php|resources)$/.test(window.location.pathname)) return;
   const table = document.getElementById("production");
   if (!table) return;
   const rows = table.querySelectorAll("tbody tr");
@@ -153,11 +152,7 @@ function scanProduction(activeVillage) {
     }
   });
   if (activeVillage) {
-    localStorage.setItem(`_wpt_${serverTag}_${activeVillage}`, total);
-    localStorage.setItem(
-      `_wpm_${serverTag}_${activeVillage}`,
-      JSON.stringify(prodMap),
-    );
+    writeProdCache(`${serverTag}_${activeVillage}`, total, prodMap);
   }
 }
 
@@ -182,13 +177,18 @@ function scanNPCBuild(activeVillage) {
     document.getElementById("l4")?.innerText.replace(/\D/g, "") || "0",
   );
   const currentTotal = l1 + l2 + l3 + l4;
+  const stock = [l1, l2, l3, l4];
+  // The page's own rates (net crop, hero and oasis bonuses included) are
+  // exact and current; the cached statistics figures are only a fallback.
+  const page = readPageResources();
+  const caps = page?.caps ?? readStorageCaps();
 
-  const prodTotalRaw = localStorage.getItem(
-    `_wpt_${serverTag}_${activeVillage}`,
-  );
-  const prodTotal = parseInt(prodTotalRaw || "0", 10);
+  const prodTotalRaw = page
+    ? page.prod.reduce((a, b) => a + b, 0)
+    : readProdTotal(`${serverTag}_${activeVillage}`);
+  const prodTotal = prodTotalRaw ?? 0;
 
-  if (!prodTotalRaw) {
+  if (prodTotalRaw === null) {
     fetchProductionData();
   }
 
@@ -246,25 +246,40 @@ function scanNPCBuild(activeVillage) {
     let msg = "";
     let isFetching = false;
 
-    if (!prodTotalRaw) {
+    if (prodTotalRaw === null) {
       msg = "NPC: Fetching Prod...";
       isFetching = true;
-    } else if (prodTotal === 0) {
+    } else if (!page && prodTotal === 0) {
       msg = "NPC: Visit 'Resources' tab";
-    } else if (prodTotal + raidIncomePerHour() <= 0) {
-      msg = "NPC: Negative Prod";
+    } else if ([c1, c2, c3, c4].some((c, i) => c > caps[i])) {
+      msg = "NPC: Storage too small";
     } else {
-      const missing = costTotal - currentTotal;
-      const hours = missing / (prodTotal + raidIncomePerHour());
-      const seconds = Math.ceil(hours * 3600);
-      const now = new Date();
-      const doneTime = new Date(now.getTime() + seconds * 1000);
-      const timeStr = doneTime.toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      });
-      msg = `FNPC: ${timeStr}`;
+      const cached = readProdMap(`${serverTag}_${activeVillage}`);
+      const map = page
+        ? { w: page.prod[0], c: page.prod[1], i: page.prod[2], cr: page.prod[3] }
+        : cached;
+      const raid = raidIncomePerHour() / 4;
+      const prod = map
+        ? [map.w, map.c, map.i, map.cr].map((p) => (p || 0) + raid)
+        : [prodTotal + raid * 4, 0, 0, 0];
+      const noCaps = stock.map(() => Infinity);
+      const hours = npcEtaHours(stock, prod, map ? caps : noCaps, costTotal);
+      if (!isFinite(hours)) {
+        msg = "NPC: Negative Prod";
+      } else {
+        const now = new Date();
+        // Round up to the minute: HH:MM must not show a time before it's affordable.
+        const doneTime = new Date(Math.ceil((now.getTime() + hours * 3600000) / 60000) * 60000);
+        const timeStr = doneTime.toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        });
+        const days = Math.round(
+          (new Date(doneTime).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400000,
+        );
+        msg = `FNPC: ${timeStr}${days > 0 ? ` (+${days}d)` : ""}`;
+      }
     }
     if (!msg) return;
 
@@ -497,8 +512,8 @@ function getActiveVillageName() {
 function isVillageViewWithEmptyQueue() {
   const path = window.location.pathname;
   const isVillageView =
-    (path.includes("dorf1.php") && document.getElementById("resourceFieldContainer")) ||
-    (path.includes("dorf2.php") && document.getElementById("villageContent"));
+    (/^\/(dorf1\.php|resources)$/.test(path) && document.getElementById("resourceFieldContainer")) ||
+    (/^\/(dorf2\.php|village)$/.test(path) && document.getElementById("villageContent"));
   return !!isVillageView && !document.querySelector(".buildingList");
 }
 
@@ -645,6 +660,79 @@ function scanSettlerTraining(activeVillage) {
       type: "DELETE_ALARM",
       id: existing.id,
       name: existing.name,
+    });
+  }
+}
+
+// Academy research and Smithy upgrades only show their queue on the building
+// page itself (the Smithy statistics page has no timers), so scan on-page.
+// customType "research" keeps CLEAR_STALE_TRAINING from wiping these alarms.
+const RESEARCH_BUILDINGS = { 13: "Smithy", 22: "Academy" };
+
+// One queued research row → "Legionnaire" (Academy) or "Legionnaire lvl 2"
+// (Smithy, the level being upgraded to). Unit name comes from the unit icon's
+// alt/title when present, else the row text with the level stripped.
+function describeResearchRow(row, withLevel) {
+  const desc = row.querySelector(".desc") || row.querySelector("td");
+  if (!desc) return "";
+  const img = desc.querySelector("img.unit, i.unit, [class*='unit u']");
+  const text = cleanText(desc.textContent);
+  const iconName = cleanText(img?.getAttribute("alt") || img?.getAttribute("title") || "");
+  const name = (iconName || text.replace(/\(?\s*(level|lvl|stufe|niveau)?\s*\d+\s*\)?/gi, ""))
+    .replace(/[()]/g, "")
+    .trim();
+  if (!name) return "";
+  if (!withLevel) return name;
+  const level = text.replace(iconName, "").match(/\d+/)?.[0];
+  return level ? `${name} lvl ${level}` : name;
+}
+
+function scanResearch(activeVillage) {
+  const build = document.querySelector("#build");
+  const gid = build?.className.match(/\bgid(\d+)\b/)?.[1];
+  const label = RESEARCH_BUILDINGS[gid];
+  if (!label) return;
+
+  let maxSeconds = 0;
+  const units = [];
+  build
+    .querySelectorAll(".under_progress .timer, .underProgress .timer")
+    .forEach((t) => {
+      const s = parseInt(t.getAttribute("value"), 10) || 0;
+      if (s <= 0) return;
+      if (s > maxSeconds) maxSeconds = s;
+      const row = t.closest("tr");
+      const unit = row ? describeResearchRow(row, label === "Smithy") : "";
+      if (unit && !units.includes(unit)) units.push(unit);
+    });
+
+  const prefix = `🎓 ${label}`;
+  const suffix = `(${activeVillage}) ${serverTag}`;
+  const alarmName = units.length
+    ? `${prefix}: ${units.join(", ")} ${suffix}`
+    : `${prefix} ${suffix}`;
+
+  // Drop this village's older alarm for the same building when the queue
+  // changed (different units) or emptied early (e.g. finished with gold).
+  currentAlarms
+    .filter(
+      (a) =>
+        a.name !== alarmName &&
+        a.name.startsWith(prefix) &&
+        a.name.endsWith(suffix) &&
+        a.customType === "research" &&
+        a.scheduledTime - Date.now() > 10000,
+    )
+    .forEach((a) =>
+      api.runtime.sendMessage({ type: "DELETE_ALARM", id: a.id, name: a.name }),
+    );
+
+  if (maxSeconds > 0) {
+    api.runtime.sendMessage({
+      type: "REFRESH_ALARMS",
+      buildings: [
+        { name: alarmName, delay: maxSeconds * 1000, customType: "research" },
+      ],
     });
   }
 }

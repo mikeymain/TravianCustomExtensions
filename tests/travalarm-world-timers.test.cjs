@@ -116,3 +116,32 @@ test('a repeated world alarm updates in place and keeps a mute', async () => {
   assert.equal(list[0].silenced, true);
   assert.equal(list[0].scheduledTime, w.now() + 3500000);
 });
+
+test('a deleted world alarm stays deleted when pages resend it', async () => {
+  const w = await worker();
+  const a = { name: "⭐ Oasis respawn in 45 min [x1]", delay: 3600000, customType: 'world' };
+  await w.send({ type: 'REFRESH_ALARMS', buildings: [a] });
+  const id = vm.runInContext('alarms', w.context)[0].id;
+  await w.send({ type: 'DELETE_ALARM', id, name: a.name });
+  await w.send({ type: 'REFRESH_ALARMS', buildings: [{ ...a, delay: 3590000 }] });
+  assert.equal(vm.runInContext('alarms', w.context).filter(x => x.customType === 'world').length, 0);
+});
+
+test('a dismissal survives a worker restart', async () => {
+  const first = await worker();
+  const a = { name: "⭐ Beginner's protection ends [x1]", delay: 3600000, customType: 'world' };
+  await first.send({ type: 'REFRESH_ALARMS', buildings: [a] });
+  await first.send({ type: 'DELETE_ALARM', name: a.name });
+  const second = await worker(first.data);
+  await second.send({ type: 'REFRESH_ALARMS', buildings: [a] });
+  assert.equal(vm.runInContext('alarms', second.context).filter(x => x.customType === 'world').length, 0);
+});
+
+test('a later round with the same name is not blocked by an old dismissal', async () => {
+  const w = await worker();
+  const a = { name: "⭐ Beginner's protection ends [x1]", delay: 3600000, customType: 'world' };
+  await w.send({ type: 'REFRESH_ALARMS', buildings: [a] });
+  await w.send({ type: 'DELETE_ALARM', name: a.name });
+  await w.send({ type: 'REFRESH_ALARMS', buildings: [{ ...a, delay: 30 * DAY }] });
+  assert.equal(vm.runInContext('alarms', w.context).filter(x => x.customType === 'world').length, 1);
+});

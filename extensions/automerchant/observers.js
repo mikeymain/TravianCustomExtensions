@@ -4,41 +4,37 @@
  */
 /* global NPC */
 
-// ---- Needed Amounts Storage ----
+// ---- Needed Amounts Storage (in-memory + chrome.storage.local) ----
+// Loaded at startup by NPC.loadNeededData() in main.js.
+NPC._neededData = null;
+
 NPC.PullDialogObserver = {
-  STORAGE_KEY: NPC.STORAGE_KEYS.NEEDED_AMOUNTS,
+  _STORAGE_KEY: NPC.STORAGE_KEYS.NEEDED_AMOUNTS,
 
   saveNeededAmounts(amounts, village, remain, source = "npc") {
-    try {
-      localStorage.setItem(
-        this.STORAGE_KEY,
-        JSON.stringify({
-          timestamp: Date.now(),
-          amounts,
-          village: village || null,
-          remain: remain || 0,
-          source,
-        }),
-      );
-    } catch (e) {
-      NPC.log.warn("Failed to save needed amounts", e);
-    }
+    const host = location.host;
+    const data = {
+      timestamp: Date.now(),
+      amounts,
+      village: village || null,
+      remain: remain || 0,
+      source,
+      host,
+    };
+    NPC._neededData = data;
+    chrome.storage.local.set({ [this._STORAGE_KEY]: data }).catch(() => {});
   },
 
-  /** Parses and returns stored data, or null if missing/expired. Removes expired entries. */
   _loadStoredData() {
-    try {
-      const stored = localStorage.getItem(this.STORAGE_KEY);
-      if (!stored) return null;
-      const data = JSON.parse(stored);
-      if (Date.now() - data.timestamp > 30 * 60 * 1000) {
-        localStorage.removeItem(this.STORAGE_KEY);
-        return null;
-      }
-      return data;
-    } catch (e) {
+    const data = NPC._neededData;
+    if (!data) return null;
+    if (data.host && data.host !== location.host) return null;
+    if (Date.now() - data.timestamp > 30 * 60 * 1000) {
+      NPC._neededData = null;
+      chrome.storage.local.remove(this._STORAGE_KEY).catch(() => {});
       return null;
     }
+    return data;
   },
 
   loadNeededAmounts() {
@@ -97,7 +93,12 @@ NPC.HeroPageObserver = {
   },
 
   _isMarketplace() {
-    return window.location.href.includes("/build.php?gid=17&t=5");
+    // build.php?gid=17&t=5 became /building?t=5&id=N: the gid left the
+    // URL, so identify the marketplace by its gid17 page class instead.
+    const params = new URLSearchParams(window.location.search);
+    if (!/^\/(build\.php|building)$/.test(window.location.pathname)) return false;
+    if (params.get("t") !== "5") return false;
+    return params.get("gid") === "17" || !!document.querySelector(".gid17");
   },
 
   _showNeededIndicator() {
@@ -121,20 +122,16 @@ NPC.HeroPageObserver = {
     }
     if (neededList.length === 0) return;
 
-    // Load saved position (if any). Coordinates are stored as top/left in px.
-    // Clamp to current viewport in case the window shrank since last save —
-    // otherwise an off-screen panel can't be dragged back into view.
+    // Load saved position from in-memory cache (populated at startup by
+    // NPC.loadIndicatorPos in main.js). Clamp to current viewport so an
+    // off-screen panel from a previous window size can still be dragged back.
     let savedPos = null;
-    try {
-      const raw = localStorage.getItem(NPC.STORAGE_KEYS.INDICATOR_POS);
-      if (raw) {
-        const p = JSON.parse(raw);
-        savedPos = {
-          top: Math.max(0, Math.min(window.innerHeight - 20, p.top | 0)),
-          left: Math.max(-240, Math.min(window.innerWidth - 20, p.left | 0)),
-        };
-      }
-    } catch {}
+    if (NPC._indicatorPos) {
+      savedPos = {
+        top: Math.max(0, Math.min(window.innerHeight - 20, NPC._indicatorPos.top | 0)),
+        left: Math.max(-240, Math.min(window.innerWidth - 20, NPC._indicatorPos.left | 0)),
+      };
+    }
 
     const POS_STYLE = savedPos
       ? `top:${savedPos.top}px;left:${savedPos.left}px;`
@@ -270,7 +267,8 @@ NPC.HeroPageObserver = {
       });
 
       indicator.querySelector("#" + ID.close).addEventListener("click", () => {
-        localStorage.removeItem(NPC.PullDialogObserver.STORAGE_KEY);
+        NPC._neededData = null;
+        chrome.storage.local.remove(NPC.PullDialogObserver._STORAGE_KEY).catch(() => {});
         document.removeEventListener("mousemove", onMove);
         document.removeEventListener("mouseup", onUp);
         indicator.remove();
@@ -332,15 +330,12 @@ NPC.HeroPageObserver = {
     const onUp = () => {
       if (!dragState) return;
       dragState = null;
-      try {
-        localStorage.setItem(
-          NPC.STORAGE_KEYS.INDICATOR_POS,
-          JSON.stringify({
-            top: parseInt(indicator.style.top, 10) || 0,
-            left: parseInt(indicator.style.left, 10) || 0,
-          }),
-        );
-      } catch {}
+      const pos = {
+        top: parseInt(indicator.style.top, 10) || 0,
+        left: parseInt(indicator.style.left, 10) || 0,
+      };
+      NPC._indicatorPos = pos;
+      chrome.storage.local.set({ [NPC.STORAGE_KEYS.INDICATOR_POS]: pos }).catch(() => {});
     };
 
     document.addEventListener("mousemove", onMove);
@@ -367,12 +362,6 @@ NPC.TransferDialogObserver = {
   // for whichever dialog is about to open — regardless of how it was opened.
   _lastTarget: null,
 
-  start() {
-    document.addEventListener("npc:transfer-target", (e) => {
-      if (e.detail && Array.isArray(e.detail.target)) this._lastTarget = e.detail;
-    });
-  },
-
   _inject(dlg) {
     if (this._injected.has(dlg)) return;
     const names = ["lumber", "clay", "iron", "crop"];
@@ -386,6 +375,7 @@ NPC.TransferDialogObserver = {
     // max(0, target_i - stock_i), which discard any surplus, so the real
     // targets can't be recovered from the DOM — we rely on the capture.
     const cap = this._lastTarget;
+    this._lastTarget = null;
     const targets =
       cap && Array.isArray(cap.target) && Date.now() - cap.ts < 10000
         ? cap.target.map((v) => parseInt(v, 10) || 0)
@@ -400,8 +390,8 @@ NPC.TransferDialogObserver = {
     // targets the real shortfall is
     //   max(0, sum(target) - sum(villageStock))   [stock from #l1..#l4,
     // the same source ui.js reads] — far less than summing Travian's clamped
-    // per-resource deficits, which discards those surpluses. For natively-
-    // opened dialogs (no targets) we fall back to that clamped sum.
+    // per-resource deficits, which discards those surpluses. Without a
+    // target we fall back to that clamped sum.
     const neededTotal = (() => {
       if (targets) {
         const targetTotal = targets.reduce((a, b) => a + b, 0);
@@ -437,13 +427,21 @@ NPC.TransferDialogObserver = {
     // Re-rendered only when the selected total actually changes.
     let shown = null;
     const recompute = () => {
+      targets?.forEach((target, i) => {
+        const projected = inputs[i].closest(".resourceRow")
+          ?.querySelector(".resourceRowHeader span.limit");
+        if (!projected) return;
+        const amount = NPC.Utils.parseNumber(projected.textContent);
+        const met = String(/\d/.test(projected.textContent) && amount >= target);
+        if (projected.dataset.npcTargetMet !== met) projected.dataset.npcTargetMet = met;
+      });
       const sel = inputs.reduce(
         (sum, i) => sum + (NPC.Utils.parseNumber(i.value) || 0),
         0,
       );
       if (sel === shown) return;
       shown = sel;
-      const color = sel >= neededTotal ? "#1a6e1a" : "#666";
+      const color = sel >= neededTotal ? "#55d66b" : "#ff6b5f";
       totalsEl.innerHTML =
         `<span>Needed: <b>${fmt(neededTotal)}</b></span>` +
         `<span style="color:${color};">Selected: <b>${fmt(sel)}</b></span>`;
@@ -473,31 +471,37 @@ NPC.TransferDialogObserver = {
       content.appendChild(totalsEl);
     }
 
-    // Surface the per-resource amount needed right after Travian's green
+    // Surface the per-resource amount needed right after Travian's
     // "after-pull" number in each row header (.resourceRowHeader span.limit),
     // so the user can compare what they'll have against what each resource
-    // needs. Only when we know the targets (extension-opened pull).
+    // needs. Generic inventory transfers have no target.
     if (targets) {
       inputs.forEach((inp, i) => {
         const row = inp.closest(".resourceRow");
-        const green = row?.querySelector(".resourceRowHeader span.limit");
+        const projected = row?.querySelector(".resourceRowHeader span.limit");
         if (
-          !green ||
-          green.nextElementSibling?.classList.contains("_npc-need")
+          !projected ||
+          projected.nextElementSibling?.classList.contains("_npc-need")
         ) {
           return;
         }
         const need = document.createElement("span");
         need.className = "_npc-need";
         need.textContent = `(${fmt(targets[i])})`;
-        need.style.cssText = "color:#9a6a10;font-weight:700;margin:0 4px;";
-        green.after(need);
+        need.style.cssText = "font-weight:700;margin-inline-start:4px;white-space:nowrap;";
+        projected.after(need);
       });
     }
 
     recompute();
   },
 };
+
+document.addEventListener("npc:transfer-target", ({ detail }) => {
+  NPC.TransferDialogObserver._lastTarget = Array.isArray(detail)
+    ? { target: detail, ts: Date.now() }
+    : null;
+});
 
 // ---- NPC Dialog Observer ----
 // The only body-wide observer in this extension. Each added element is tested
@@ -598,7 +602,6 @@ NPC.NPCObserver = {
       // upgrade, generic marketplace NPC, etc.) leaves PENDING_TROOP empty
       // and we stay out of the way entirely.
       if (!this._hasFreshPendingTroop()) return;
-      // Lock toggles are owned by page-lock.js (runs in MAIN world via manifest).
       setTimeout(() => NPC.UIManager.createUI(), NPC._rand(80, 180));
     }
   },

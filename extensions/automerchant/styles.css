@@ -517,6 +517,20 @@ input[name^="desired"][readonly] {
   color: #8a6520;
 }
 
+/* ---- Hero transfer amounts ---- */
+.resourceTransferDialog ._npc-need {
+  color: #8a5800;
+}
+body[data-theme="night"] .resourceTransferDialog ._npc-need {
+  color: #d3a34f;
+}
+.resourceTransferDialog .resourceRowHeader span.limit {
+  color: inherit;
+}
+body[data-theme="night"] .resourceTransferDialog .resourceRowHeader [data-npc-target-met="true"] {
+  color: #76b383;
+}
+
 /* ---- Keyboard focus ---- */
 ._r-btn:focus-visible,
 ._r-copy-btn:focus-visible,

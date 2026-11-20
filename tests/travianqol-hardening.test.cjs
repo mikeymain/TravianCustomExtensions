@@ -79,6 +79,29 @@ test('village production totals subtract negative crop', async () => {
   } finally { h.close(); }
 });
 
+test('resource field production shows one signed hourly change and removes it when disabled', async () => {
+  const h = harness('/slot?id=5', `
+    <div id="build" class="gid2 level6">
+      <table id="build_value">
+        <tr class="currentLevel"><th>Current production:</th><td><span class="number">70</span> per hour</td></tr>
+        <tr class="nextPossible"><th>Production at level 7:</th><td><span class="number">98</span> per hour</td></tr>
+      </table>
+    </div>`);
+  try {
+    const doc = h.w.document;
+    const selector = '[data-tlw-production-change]';
+    assert.equal(doc.querySelector(selector)?.cells[1].textContent, '+28 per hour');
+    doc.querySelector('.nextPossible .number').firstChild.data = '1,098';
+    await wait(225);
+    assert.equal(doc.querySelectorAll(selector).length, 1);
+    assert.equal(doc.querySelector(selector).cells[1].textContent, '+1,028 per hour');
+
+    h.w.TravianQoL.features.find(feature => feature.id === 'upgrade-values').destroy();
+    assert.equal(doc.querySelector(selector), null);
+    assert.equal(doc.querySelector('.nextPossible .number').textContent, '1,098');
+  } finally { h.close(); }
+});
+
 test('the background opens only Travian tabs requested by the extension', () => {
   const created = [], listeners = [];
   const chrome = {

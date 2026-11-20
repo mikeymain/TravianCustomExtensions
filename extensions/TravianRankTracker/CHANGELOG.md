@@ -1,5 +1,74 @@
 # Rank Tracker changelog
 
+## Rank Tracker 5.1.5 — 2026-11-19
+
+- Now: the average rank no longer shows the change since the last open; 1h, 3h, 1d and 7d remain.
+
+## Rank Tracker 5.1.4 — 2026-11-19
+
+- Graph: Military adds Offensive Strength Rank and Defensive Strength Rank.
+- The metric list runs the full height beside the toolbar, so every metric fits without a scroll bar.
+
+## Rank Tracker 5.1.3 — 2026-11-19
+
+- Graph: metric list rows are 1px shorter so all metrics fit without a scroll bar.
+
+## Rank Tracker 5.1.2 — 2026-11-19
+
+- Graph: "Daily peaks" is replaced by interval averages: Raw, 1h, 3h, 6h, 12h, 24h, 48h, 72h and 1w. Each point is the mean of the snapshots in that interval.
+- Per hour with an interval shows the average gain per hour inside each interval, without extra smoothing. Raw keeps the 3-hour raid window.
+- A stored "Daily peaks" choice opens as 24h.
+
+## Rank Tracker 5.1.1 — 2026-11-17
+
+- Removed the Open column from the Now table.
+
+## Rank Tracker 5.0.39 — 2026-11-17
+
+- Graph: "Reset zoom" moved into the chart so zooming no longer wraps the toolbar and adds scrollbars to the metric list.
+
+## Rank Tracker 5.0.38 — 2026-11-17
+
+- Graph, Per hour: raid and PvE lines plot resources per hour (trailing 3-hour average) instead of the 3-hour total.
+- Graph: with no rank line shown, the value axis moves to the left Y axis and the empty rank axis is hidden.
+- Graph: value axis ticks under 100k show one decimal (8.5k) so narrow ranges no longer repeat labels.
+
+## Rank Tracker 5.0.37 — 2026-11-12
+
+- Renamed the hourly breakdown row to "Raids (no animals)" to match "Raids".
+
+## Rank Tracker 5.0.36 — 2026-11-12
+
+- Now: added "Raiding (no animals)" under the collapsible Prod / Hour row, with a trailing 3-hour hourly rate and change columns. Animal rewards are excluded at 160 resources per kill.
+
+## Rank Tracker 5.0.35 — 2026-11-12
+
+- Raid income shared with TravAlarm (FNPC time) now uses the trailing 3-hour rate, matching the popup's "Raids" row, instead of the whole-history average.
+
+## Rank Tracker 5.0.34 — 2026-11-12
+
+- Opening the popup within 30 seconds of the last refresh shows the stored data and skips the update (was 10 seconds).
+
+## Rank Tracker 5.0.33 — 2026-11-12
+
+- Fix graph clipping: constrain the view to the popup width and wrap toolbar controls when needed.
+- Drag comparisons show the time-weighted average plotted value across the selected range, alongside the change and rate.
+- Now: renamed "With raiding" to "Fields + raiding".
+- Removed the "Avg/h with animals" and "Avg/h without animals" graph metrics.
+
+## Rank Tracker 5.0.32 — 2026-11-11
+
+- Status shows the refresh from before the popup opened, with the time since (for example `Last refresh 14:02 · 35m ago`).
+
+## Rank Tracker 5.0.31 — 2026-11-11
+
+- Opening the popup within 10 seconds of the last refresh shows the stored data and skips the update.
+
+## Rank Tracker 5.0.30 — 2026-11-11
+
+- Graph: quick range buttons 3h, 6h, 12h, 24h, 48h, 72h and 1w crop to the latest points; click the active one again to show all.
+- Graph: smoother lines; Per hour values use a 5-point moving average.
+
 ## Rank Tracker 5.0.29 — 2026-11-11
 
 - Graph: selectable average raiding per hour with and without animals, calculated from the trailing 3 hours. Available in both graph modes; observed weekly resets are handled.

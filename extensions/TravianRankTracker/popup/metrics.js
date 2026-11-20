@@ -12,6 +12,8 @@
 const DATASETS_CONFIG = [
 	{ key: "pointsOff", label: "Offensive Strength", color: "#ff9a9a", dash: [2, 2], axis: "y1", defHidden: true, ceil: true, group: "military" },
 	{ key: "pointsDef", label: "Defensive Strength", color: "#9de8a0", dash: [2, 2], axis: "y1", defHidden: true, ceil: true, group: "military" },
+	{ key: "rankOff", label: "Offensive Strength Rank", color: "#e06666", dash: null, axis: "y", defHidden: true, group: "military" },
+	{ key: "rankDef", label: "Defensive Strength Rank", color: "#5cbf72", dash: null, axis: "y", defHidden: true, group: "military" },
 	{ key: "rankPvp", label: "Attacker of the week", color: "#ff6b6b", dash: null, axis: "y", defHidden: false, group: "weekly" },
 	{ key: "rankDefTop", label: "Defenders of the week", color: "#5fd38d", dash: null, axis: "y", defHidden: false, group: "weekly" },
 	{ key: "valRob", label: "Res Raided This Week", color: "#62c6e8", dash: [5, 5], axis: "y1", defHidden: false, group: "raids" },
@@ -19,8 +21,6 @@ const DATASETS_CONFIG = [
 	{ key: "valPve", label: "Animals Killed", color: "#e8b45c", dash: [5, 5], axis: "y1", defHidden: true, group: "raids" },
 	{ key: "valPveResources", label: "Res from Animal Kills", color: "#ffd88a", dash: [5, 5], axis: "y1", defHidden: true, group: "raids" },
 	{ key: "valRobExcludingPve", label: "Res Raided (excl. PvE)", color: "#3fa7c9", dash: [5, 5], axis: "y1", defHidden: true, group: "raids" },
-	{ key: "valRaidHourly", label: "Avg Raiding / Hour (with animals)", color: "#62c6e8", dash: [2, 2], axis: "y1", defHidden: true, perHour: true, group: "raids" },
-	{ key: "valRaidHourlyExcludingPve", label: "Avg Raiding / Hour (without animals)", color: "#3fa7c9", dash: [4, 2], axis: "y1", defHidden: true, perHour: true, group: "raids" },
 	{ key: "rankPve", label: "PvE of the week", color: "#f2a541", dash: null, axis: "y", defHidden: false, group: "weekly" },
 	{ key: "rankPop", label: "Pop Rank", color: "#c9ced6", dash: null, axis: "y", defHidden: false, group: "population" },
 	{ key: "valPop", label: "Population", color: "#f1efe9", dash: [2, 2], axis: "y1", defHidden: true, group: "population" },
@@ -38,28 +38,27 @@ const DATASETS_CONFIG = [
 /** Picker sections in display order; `keys` lists DATASETS_CONFIG keys. */
 const METRIC_GROUPS = [
 	{ id: "weekly", title: "Weekly", keys: ["rankPvp", "rankDefTop", "rankRob", "rankPve"] },
-	{ id: "raids", title: "Raids", keys: ["valRob", "valRobExcludingPve", "valRaidHourly", "valRaidHourlyExcludingPve", "valPve", "valPveResources", "valBounty"] },
+	{ id: "raids", title: "Raiding", keys: ["valRob", "valRobExcludingPve", "valPve", "valPveResources", "valBounty"] },
 	{ id: "population", title: "Population", keys: ["rankPop", "valPop"] },
 	{ id: "production", title: "Production", keys: ["rankProd", "valProd", "rankProdSoFar", "valProdSoFar"] },
 	{ id: "culture", title: "Culture", keys: ["rankCp", "cpProd", "rankCpSoFar", "valCpSoFar"] },
-	{ id: "military", title: "Military", keys: ["pointsOff", "pointsDef"] },
+	{ id: "military", title: "Military", keys: ["rankOff", "pointsOff", "rankDef", "pointsDef"] },
 ];
 
 /** Picker labels inside a section; the full dataset label stays the storage key and tooltip. */
 const METRIC_SHORT_LABELS = {
 	rankPvp: "Attack rank", rankDefTop: "Defense rank", rankRob: "Robbers rank", rankPve: "PvE rank",
 	valRob: "Raided", valRobExcludingPve: "Raided excl. PvE", valPve: "Animals killed", valPveResources: "Animal resources", valBounty: "Bounty",
-	valRaidHourly: "Avg/h with animals", valRaidHourlyExcludingPve: "Avg/h without animals",
 	rankPop: "Rank", valPop: "Population",
 	rankProd: "Rank", valProd: "Per hour", rankProdSoFar: "Total rank", valProdSoFar: "Total",
 	rankCp: "Rank", cpProd: "Per day", rankCpSoFar: "Total rank", valCpSoFar: "Total",
-	pointsOff: "Offense", pointsDef: "Defense",
+	rankOff: "Offense rank", pointsOff: "Offense", rankDef: "Defense rank", pointsDef: "Defense",
 };
 
 /** Weekly counters that reset; compared via their unwrapped `*Total` keys. */
 const RESET_VALUE_KEYS = ["valRob", "valPve", "valPveResources", "valRobExcludingPve", "valBounty"];
 
-/** Value keys where the daily peak is the maximum. */
+/** Value keys (higher is better). */
 const VALUE_KEYS = [
 	"pointsOff",
 	"pointsDef",
@@ -75,8 +74,10 @@ const VALUE_KEYS = [
 	"valBounty",
 ];
 
-/** Rank keys where the daily peak is the minimum (rank 1 > rank 10). */
+/** Rank keys (lower is better). */
 const RANK_KEYS = [
+	"rankOff",
+	"rankDef",
 	"rankPvp",
 	"rankDefTop",
 	"rankRob",
@@ -123,43 +124,131 @@ function prepareHistory(hist) {
 	return points;
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Graph intervals: bucket length per filter key. "all" is raw points. */
+const GRAPH_INTERVALS = {
+	"1h": HOUR_MS,
+	"3h": 3 * HOUR_MS,
+	"6h": 6 * HOUR_MS,
+	"12h": 12 * HOUR_MS,
+	"24h": 24 * HOUR_MS,
+	"48h": 48 * HOUR_MS,
+	"72h": 72 * HOUR_MS,
+	"1w": 168 * HOUR_MS,
+};
+
+/** Valid stored graph filters. */
+const GRAPH_FILTERS = ["all", ...Object.keys(GRAPH_INTERVALS)];
+
 /**
- * Collapse raw history into one data-point per day, keeping the best
- * rank (min) and the highest value (max) for each field.
+ * Stored graph filter, with the retired "daily" mapped to "24h".
  *
- * @param {Array<Object>} rawData
- * @returns {Array<Object>}
+ * @param {*} value
+ * @returns {string} A GRAPH_FILTERS entry.
  */
-function aggregateDaily(rawData) {
-	const groups = {};
+function normalizeGraphFilter(value) {
+	if (value === "daily") return "24h";
+	return GRAPH_FILTERS.includes(value) ? value : "all";
+}
 
+/** Monday 00:00 offset from the epoch (a Thursday), for weekly buckets. */
+const WEEK_ALIGN_MS = 4 * 24 * HOUR_MS;
+
+/**
+ * Start of the local-time bucket holding `timestamp`. Buckets up to one day
+ * align to local midnight; weekly buckets start on Monday.
+ *
+ * @param {number} timestamp
+ * @param {number} intervalMs
+ * @returns {number}
+ */
+function bucketStart(timestamp, intervalMs) {
+	const offset = new Date(timestamp).getTimezoneOffset() * 60_000;
+	const align = intervalMs === GRAPH_INTERVALS["1w"] ? WEEK_ALIGN_MS : 0;
+	const local = timestamp - offset - align;
+	return Math.floor(local / intervalMs) * intervalMs + offset + align;
+}
+
+/**
+ * Group prepared history into fixed time buckets. Each bucket holds the mean
+ * of every numeric field, the last `*Total` counter value, and `bucketEnd`.
+ *
+ * @param {Array<Object>} rawData - Output of prepareHistory (sorted).
+ * @param {number} intervalMs
+ * @returns {Array<Object>} One point per non-empty bucket; timestamp is the bucket start.
+ */
+function aggregateInterval(rawData, intervalMs) {
+	const groups = new Map();
 	for (const pt of rawData) {
-		const d = new Date(pt.timestamp);
-		const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
-		if (!groups[dateKey]) {
-			groups[dateKey] = JSON.parse(JSON.stringify(pt));
-			const noon = new Date(pt.timestamp);
-			noon.setHours(12, 0, 0, 0);
-			groups[dateKey].timestamp = noon.getTime();
-			continue;
+		const start = bucketStart(pt.timestamp, intervalMs);
+		let g = groups.get(start);
+		if (!g) {
+			g = { sums: {}, counts: {}, last: {} };
+			groups.set(start, g);
 		}
-
-		const g = groups[dateKey];
-		for (const k of VALUE_KEYS) {
-			if (pt[k] != null) g[k] = g[k] != null ? Math.max(g[k], pt[k]) : pt[k];
-		}
-		// Carry the final cumulative observation through a daily bucket.
-		for (const key of RESET_VALUE_KEYS) {
-			const totalKey = `${key}Total`;
-			if (pt[totalKey] != null) g[totalKey] = pt[totalKey];
-		}
-		for (const k of RANK_KEYS) {
-			if (pt[k] != null) g[k] = g[k] != null ? Math.min(g[k], pt[k]) : pt[k];
+		for (const [key, value] of Object.entries(pt)) {
+			if (key === "timestamp" || !Number.isFinite(value)) continue;
+			if (key.endsWith("Total")) {
+				g.last[key] = value;
+				continue;
+			}
+			g.sums[key] = (g.sums[key] || 0) + value;
+			g.counts[key] = (g.counts[key] || 0) + 1;
 		}
 	}
+	return [...groups.entries()]
+		.sort((a, b) => a[0] - b[0])
+		.map(([start, g]) => {
+			const point = { timestamp: start, bucketEnd: start + intervalMs, ...g.last };
+			for (const key of Object.keys(g.sums)) point[key] = g.sums[key] / g.counts[key];
+			return point;
+		});
+}
 
-	return Object.values(groups).sort((a, b) => a.timestamp - b.timestamp);
+/** Shortest sampled share of a bucket that yields a rate (avoids partial-bucket spikes). */
+const MIN_RATE_SHARE = 0.25;
+
+/**
+ * Average gain per hour of a cumulative series between `start` and `end`,
+ * clamped to the sampled range. Null when the sampled part is too short.
+ *
+ * @param {Array<{timestamp: number, value: number}>} samples - Sorted samples.
+ * @param {number} start
+ * @param {number} end
+ * @returns {number|null}
+ */
+function bucketRate(samples, start, end) {
+	if (samples.length < 2) return null;
+	const from = Math.max(start, samples[0].timestamp);
+	const to = Math.min(end, samples[samples.length - 1].timestamp);
+	if (to - from < (end - start) * MIN_RATE_SHARE) return null;
+	const gain = cumulativeAt(samples, to) - cumulativeAt(samples, from);
+	return Math.round((gain / ((to - from) / HOUR_MS)) * 10) / 10;
+}
+
+/**
+ * Average change per hour inside each bucket, from linear interpolation of
+ * the raw samples at the bucket edges (clamped to the sampled range).
+ * Reset counters use their `*Total` keys.
+ *
+ * @param {Array<Object>} buckets  - Output of aggregateInterval.
+ * @param {Array<Object>} prepared - Output of prepareHistory (raw, sorted).
+ * @returns {Array<Object>} Points holding hourly rates per dataset key.
+ */
+function intervalVelocity(buckets, prepared) {
+	const samplesByKey = {};
+	for (const { key } of DATASETS_CONFIG) {
+		const valueKey = RESET_VALUE_KEYS.includes(key) ? `${key}Total` : key;
+		samplesByKey[key] = prepared
+			.filter((point) => Number.isFinite(point[valueKey]))
+			.map((point) => ({ timestamp: point.timestamp, value: point[valueKey] }));
+	}
+	return buckets.map((bucket) => {
+		const rate = { timestamp: bucket.timestamp };
+		for (const { key } of DATASETS_CONFIG) rate[key] = bucketRate(samplesByKey[key], bucket.timestamp, bucket.bucketEnd);
+		return rate;
+	});
 }
 
 /**
@@ -224,7 +313,7 @@ function toVelocity(data) {
 	});
 }
 
-/** Trailing window for raid counters in rate mode. */
+/** Trailing window for raid counters in rate mode; plotted as gain per hour. */
 const ROLLING_WINDOW_MS = 3 * 60 * 60 * 1000;
 
 /**
@@ -268,7 +357,7 @@ function rollingWindowGain(samples, timestamps, windowMs = ROLLING_WINDOW_MS) {
 }
 
 /**
- * Replace reset-counter rates with the trailing 3h gain from the raw history.
+ * Replace reset-counter rates with the hourly average of the trailing 3h gain.
  *
  * @param {Array<Object>} velocity - Output of toVelocity.
  * @param {Array<Object>} prepared - Output of prepareHistory (raw, sorted).
@@ -285,7 +374,10 @@ function withRolling3h(velocity, prepared) {
 	}
 	return velocity.map((point, i) => {
 		const next = { ...point };
-		for (const key of RESET_VALUE_KEYS) next[key] = gains[key][i];
+		for (const key of RESET_VALUE_KEYS) {
+			const gain = gains[key][i];
+			next[key] = gain == null ? null : Math.round(gain / (ROLLING_WINDOW_MS / 3_600_000));
+		}
 		return next;
 	});
 }
@@ -300,6 +392,25 @@ function withRaidHourly(data, prepared) {
 		rates[key] = rollingWindowGain(samples, timestamps).map((gain) => gain == null ? null : Math.round(gain / 3));
 	}
 	return data.map((point, i) => ({ ...point, valRaidHourly: rates.valRaidHourly[i], valRaidHourlyExcludingPve: rates.valRaidHourlyExcludingPve[i] }));
+}
+
+/**
+ * Hourly raid averages for interval buckets: the average gain per hour
+ * inside each bucket, in place of the trailing 3h window.
+ *
+ * @param {Array<Object>} buckets  - Output of aggregateInterval (or its rates).
+ * @param {Array<Object>} prepared - Output of prepareHistory (raw, sorted).
+ * @param {number} intervalMs
+ * @returns {Array<Object>} New points.
+ */
+function withRaidIntervalHourly(buckets, prepared, intervalMs) {
+	const rates = {};
+	for (const [key, source] of [["valRaidHourly", "valRobTotal"], ["valRaidHourlyExcludingPve", "valRobExcludingPveTotal"]]) {
+		const samples = prepared.filter((point) => Number.isFinite(point[source]))
+			.map((point) => ({ timestamp: point.timestamp, value: point[source] }));
+		rates[key] = buckets.map((bucket) => bucketRate(samples, bucket.timestamp, bucket.timestamp + intervalMs));
+	}
+	return buckets.map((point, i) => ({ ...point, valRaidHourly: rates.valRaidHourly[i], valRaidHourlyExcludingPve: rates.valRaidHourlyExcludingPve[i] }));
 }
 
 /**
@@ -319,6 +430,75 @@ function compareEdgeValues(values, i1, i2) {
 	return lo < hi ? { start: values[lo], end: values[hi] } : null;
 }
 
+/** Time-weighted mean of the plotted samples, bridging nulls like spanGaps. */
+function compareRangeAverage(values, timestamps, i1, i2) {
+	let previous = null;
+	let area = 0;
+	let duration = 0;
+	for (let i = i1; i <= i2; i++) {
+		if (!Number.isFinite(values[i]) || !Number.isFinite(timestamps?.[i])) continue;
+		if (previous != null) {
+			const elapsed = timestamps[i] - timestamps[previous];
+			if (elapsed > 0) {
+				area += (values[previous] + values[i]) / 2 * elapsed;
+				duration += elapsed;
+			}
+		}
+		previous = i;
+	}
+	return duration > 0 ? area / duration : null;
+}
+
+/** Neighbours on each side averaged when smoothing per-hour lines. */
+const RATE_SMOOTH_RADIUS = 2;
+
+/**
+ * Centred moving average over the non-null neighbours within `radius`.
+ * Null points stay null so gaps are kept.
+ *
+ * @param {(number|null)[]} values
+ * @param {number} radius
+ * @returns {(number|null)[]}
+ */
+function smoothSeries(values, radius) {
+	return values.map((v, i) => {
+		if (v == null) return null;
+		let sum = 0;
+		let n = 0;
+		for (let j = Math.max(0, i - radius); j <= Math.min(values.length - 1, i + radius); j++) {
+			if (values[j] != null) {
+				sum += values[j];
+				n++;
+			}
+		}
+		return Math.round((sum / n) * 10) / 10;
+	});
+}
+
+/**
+ * Index window covering the last `hours` of `timestamps` (at least 2 points).
+ *
+ * @param {number[]} timestamps - Ascending.
+ * @param {number} hours
+ * @returns {{min:number, max:number}|null}
+ */
+/** Local Monday 00:00 of the week containing `time`. */
+function mondayMidnight(time) {
+	const d = new Date(time);
+	d.setHours(0, 0, 0, 0);
+	d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+	return d.getTime();
+}
+
+function rangeWindow(timestamps, hours, sinceMonday = false) {
+	const total = timestamps.length;
+	if (total < 2) return null;
+	const cutoff = sinceMonday ? mondayMidnight(timestamps[total - 1]) : timestamps[total - 1] - hours * 3_600_000;
+	let min = timestamps.findIndex((t) => t >= cutoff);
+	if (min < 0) min = 0;
+	return { min: Math.min(min, total - 2), max: total - 1 };
+}
+
 /* ── chart configuration ─────────────────────────────────────────────── */
 
 /** Compact axis tick: 1.5k / 2.3M / 1.1B. */
@@ -327,7 +507,7 @@ function hvCompactTick(v) {
 	const sign = Number(v) < 0 ? "-" : "";
 	if (val >= 1e9) return sign + parseFloat((val / 1e9).toFixed(2)) + "B";
 	if (val >= 1e6) return sign + parseFloat((val / 1e6).toFixed(2)) + "M";
-	if (val >= 1e3) return sign + parseFloat((val / 1e3).toFixed(0)) + "k";
+	if (val >= 1e3) return sign + parseFloat((val / 1e3).toFixed(val < 1e5 ? 1 : 0)) + "k";
 	return sign + val;
 }
 
@@ -388,11 +568,31 @@ function hvDragComparePlugin(timestamps, tokens) {
 	};
 }
 
+/**
+ * Move the value axis to the left and hide the rank axis while no rank line
+ * is visible, so value-only charts read value on the left Y axis.
+ */
+function hvValueAxisPlugin() {
+	return {
+		id: "hvValueAxis",
+		afterUpdate(chart) {
+			const rankVisible = chart.data.datasets.some((ds, i) => ds.yAxisID === "y" && chart.isDatasetVisible(i));
+			const { y, y1 } = chart.options.scales;
+			const position = rankVisible ? "right" : "left";
+			if (y.display === rankVisible && y1.position === position) return;
+			y.display = rankVisible;
+			y1.position = position;
+			y1.grid.drawOnChartArea = !rankVisible;
+			chart.update("none");
+		},
+	};
+}
+
 /** Tooltip label: value plus change from the previous non-null point. */
 function hvTooltipLabel(context) {
 	let lbl = context.dataset.label ? `${context.dataset.label}: ` : "";
 	if (context.parsed.y !== null) lbl += context.parsed.y.toLocaleString();
-	if (context.dataset.rolling3h) lbl += " / 3h";
+	if (context.dataset.perHour) lbl += " / h";
 	if (!popupState.isVelocityMode && context.dataIndex > 0) {
 		const values = context.dataset.comparisonData || context.dataset.data;
 		const curr = values[context.dataIndex];
@@ -411,12 +611,12 @@ function hvTooltipLabel(context) {
 	return lbl;
 }
 
-/** Point labels: "dd/mm" for daily, "dd/mm hh:mm" otherwise. */
+/** Point labels: "dd/mm" for intervals of a day or more, "dd/mm hh:mm" otherwise. */
 function hvPointLabel(timestamp, filter) {
 	const d = new Date(timestamp);
 	const dd = String(d.getDate()).padStart(2, "0");
 	const mm = String(d.getMonth() + 1).padStart(2, "0");
-	if (filter === "daily") return `${dd}/${mm}`;
+	if ((GRAPH_INTERVALS[filter] || 0) >= GRAPH_INTERVALS["24h"]) return `${dd}/${mm}`;
 	return `${dd}/${mm} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
@@ -463,7 +663,7 @@ function hvChartOptions(tokens, savedZoom) {
 				grid: { drawOnChartArea: false },
 				border: { display: false },
 				ticks: { color: tokens.tick, font, callback: hvCompactTick },
-				title: axisTitle(velocity ? "Value Δ / h · raids / 3h" : "Value"),
+				title: axisTitle(velocity ? "Value / h" : "Value"),
 			},
 			x: {
 				min: savedZoom.min,
@@ -475,7 +675,7 @@ function hvChartOptions(tokens, savedZoom) {
 		},
 		elements: {
 			point: { radius: 0, hoverRadius: 4, hoverBorderWidth: 2 },
-			line: { borderWidth: 1.75, tension: 0.25 },
+			line: { borderWidth: 1.75, tension: 0.4, cubicInterpolationMode: "monotone" },
 		},
 	};
 }

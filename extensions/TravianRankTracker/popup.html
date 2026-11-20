@@ -61,10 +61,9 @@
 					<table class="metrics" id="metrics-table">
 						<thead>
 							<tr>
-								<th scope="col" class="col-metric">Metric</th>
+								<th scope="col" class="col-metric"></th>
 								<th scope="col" class="col-rank">Rank</th>
 								<th scope="col" class="col-value">Value</th>
-								<th scope="col" class="col-delta" title="Since last open">Open</th>
 								<th scope="col" class="col-delta">1h</th>
 								<th scope="col" class="col-delta">3h</th>
 								<th scope="col" class="col-delta">1d</th>
@@ -79,15 +78,30 @@
 
 			<section class="view view-hist" id="view-hist" role="tabpanel" aria-labelledby="tab-hist" tabindex="0" hidden>
 				<div class="hist-toolbar">
-					<div class="seg" id="seg-filter" role="group" aria-label="Data">
+					<div class="seg" id="seg-filter" role="group" aria-label="Interval">
 						<button class="seg-btn" type="button" data-f="all" aria-pressed="true">Raw</button>
-						<button class="seg-btn" type="button" data-f="daily" aria-pressed="false">Daily peaks</button>
+						<button class="seg-btn" type="button" data-f="1h" aria-pressed="false">1h</button>
+						<button class="seg-btn" type="button" data-f="3h" aria-pressed="false">3h</button>
+						<button class="seg-btn" type="button" data-f="6h" aria-pressed="false">6h</button>
+						<button class="seg-btn" type="button" data-f="12h" aria-pressed="false">12h</button>
+						<button class="seg-btn" type="button" data-f="24h" aria-pressed="false">24h</button>
+						<button class="seg-btn" type="button" data-f="48h" aria-pressed="false">48h</button>
+						<button class="seg-btn" type="button" data-f="72h" aria-pressed="false">72h</button>
+						<button class="seg-btn" type="button" data-f="1w" aria-pressed="false">1w</button>
 					</div>
 					<div class="seg" id="seg-mode" role="group" aria-label="Scale">
 						<button class="seg-btn" type="button" data-mode="abs" aria-pressed="true">Absolute</button>
 						<button class="seg-btn" type="button" data-mode="rate" aria-pressed="false">Per hour</button>
 					</div>
-					<button class="ghost-btn" id="btn-zoom-reset" type="button" hidden>Reset zoom</button>
+					<div class="seg" id="seg-range" role="group" aria-label="Range">
+						<button class="seg-btn" type="button" data-h="3" aria-pressed="false">3h</button>
+						<button class="seg-btn" type="button" data-h="6" aria-pressed="false">6h</button>
+						<button class="seg-btn" type="button" data-h="12" aria-pressed="false">12h</button>
+						<button class="seg-btn" type="button" data-h="24" aria-pressed="false">24h</button>
+						<button class="seg-btn" type="button" data-h="48" aria-pressed="false">48h</button>
+						<button class="seg-btn" type="button" data-h="72" aria-pressed="false">72h</button>
+						<button class="seg-btn" type="button" data-h="168" aria-pressed="false">1w</button>
+					</div>
 					<div class="toolbar-spacer"></div>
 					<div class="group-bar">
 						<button class="ghost-btn" id="btn-group-none" type="button">Clear</button>
@@ -104,6 +118,7 @@
 				<div class="metric-picker" id="metric-picker"></div>
 				<div class="chart-wrap">
 					<canvas id="rankChart"></canvas>
+					<button class="ghost-btn zoom-reset" id="btn-zoom-reset" type="button" hidden>Reset zoom</button>
 					<div class="compare-box" id="compare-box" data-open="false"></div>
 					<p class="chart-empty" id="chart-empty" hidden>No history yet. Open the popup on a Travian tab to record a point.</p>
 				</div>

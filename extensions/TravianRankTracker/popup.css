@@ -56,6 +56,7 @@ body {
 	margin: 0;
 	overflow: hidden;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	grid-template-rows: auto minmax(0, 1fr);
 	background:
 		radial-gradient(120% 60% at 0% 0%, rgba(217, 168, 78, 0.06), transparent 60%),
@@ -209,7 +210,7 @@ svg {
 }
 
 /* ── Views ──────────────────────────────────────────────────────────── */
-.views { min-height: 0; position: relative; }
+.views { min-width: 0; min-height: 0; position: relative; }
 
 .view {
 	height: 100%;
@@ -442,7 +443,7 @@ td.delta { text-align: right; white-space: nowrap; font-family: var(--font-num);
 .state-msg[data-kind="error"] { color: var(--down); }
 
 /* ── History toolbar ────────────────────────────────────────────────── */
-.hist-toolbar { display: flex; align-items: center; gap: 8px; flex: none; }
+.hist-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; }
 .toolbar-spacer { flex: 1; }
 
 .seg {
@@ -465,7 +466,10 @@ td.delta { text-align: right; white-space: nowrap; font-family: var(--font-num);
 }
 
 .seg-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
-.group-bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.group-bar { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; }
+#seg-range .seg-btn { padding: 0 6px; }
+.hist-toolbar { min-width: 0; }
+.hist-toolbar .group-list { min-width: 0; flex: 0 1 auto; }
 
 .group-list {
 	display: flex;
@@ -563,7 +567,8 @@ td.delta { text-align: right; white-space: nowrap; font-family: var(--font-num);
 	flex-direction: column;
 	justify-content: space-between;
 	min-height: 0;
-	overflow: hidden;
+	overflow-x: hidden;
+	overflow-y: auto;
 	padding: 4px;
 	border: 1px solid var(--line);
 	border-radius: var(--radius-lg);
@@ -618,6 +623,8 @@ td.delta { text-align: right; white-space: nowrap; font-family: var(--font-num);
 	border-radius: var(--radius-lg);
 	background: var(--surface);
 }
+
+.zoom-reset { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2; height: 24px; background: var(--surface-2); }
 
 .chart-wrap canvas { display: block; width: 100% !important; height: 100% !important; cursor: crosshair; }
 
@@ -683,6 +690,7 @@ td.delta { text-align: right; white-space: nowrap; font-family: var(--font-num);
 .cmp-item .swatch { width: 8px; height: 8px; }
 .cmp-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .cmp-val { font: 600 12px/1 var(--font-num); font-variant-numeric: tabular-nums; }
+.cmp-average { grid-column: 2 / -1; color: var(--text); font: 11.5px/1.3 var(--font-num); font-variant-numeric: tabular-nums; }
 .cmp-rate { color: var(--faint); font: 10.5px/1 var(--font-num); font-variant-numeric: tabular-nums; }
 .cmp-empty { margin: 0; color: var(--faint); font-size: 11.5px; text-align: center; }
 
@@ -809,3 +817,10 @@ td.delta { text-align: right; white-space: nowrap; font-family: var(--font-num);
 		transform: none;
 	}
 }
+
+/* History: the metric list runs the full height beside the toolbar and chart. */
+.view-hist:not([hidden]) { display: grid; grid-template-columns: 172px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
+.view-hist .hist-toolbar { grid-column: 2; grid-row: 1; }
+.view-hist .hist-body { display: contents; }
+.view-hist .metric-picker { grid-column: 1; grid-row: 1 / span 2; }
+.view-hist .chart-wrap { grid-column: 2; grid-row: 2; }

@@ -42,6 +42,12 @@ function hvSetPressed(groupId, match) {
 	});
 }
 
+/** True when at least one metric is shown and every shown metric is a raiding one. */
+function hvRaidingOnly(shown) {
+	const visible = DATASETS_CONFIG.filter((_, i) => shown[i]);
+	return visible.length > 0 && visible.every((cfg) => cfg.group === "raids");
+}
+
 /** Persist dataset visibility as `graphPrefs` (true = hidden). */
 async function hvPersistPrefs(chart) {
 	const r = await api.storage.local.get(["graphPrefs"]);
@@ -61,7 +67,7 @@ function hvCloseCompare() {
 /* ── compare box ───────────────────────────────────────────────────────── */
 
 /**
- * Render the drag-selection comparison panel with deltas between two points.
+ * Render deltas and the average plotted value over the selected time range.
  */
 function hvUpdateCompareBox(chart, startIdx, endIdx, timestamps) {
 	const box = document.getElementById("compare-box");
@@ -73,7 +79,7 @@ function hvUpdateCompareBox(chart, startIdx, endIdx, timestamps) {
 
 	const i1 = Math.min(startIdx, endIdx);
 	const i2 = Math.max(startIdx, endIdx);
-	const timeDiffHours = timestamps?.[i1] && timestamps?.[i2]
+	const timeDiffHours = Number.isFinite(timestamps?.[i1]) && Number.isFinite(timestamps?.[i2])
 		? Math.abs(timestamps[i2] - timestamps[i1]) / 3_600_000 : 0;
 	const velocity = popupState.isVelocityMode;
 	const labels = chart.data.labels;
@@ -107,9 +113,16 @@ function hvUpdateCompareBox(chart, startIdx, endIdx, timestamps) {
 			const hourly = Math.round((diff / timeDiffHours) * 10) / 10;
 			rate = `${sign}${fmtCompact(hourly)}/h`;
 		} else if (velocity) {
-			rate = ds.rolling3h ? "/3h" : "/h";
+			rate = "/h";
 		}
 		item.append(swatch, h("span", "cmp-label", ds.label), val, h("span", "cmp-rate", rate));
+		const average = compareRangeAverage(ds.data, timestamps, i1, i2);
+		if (average != null) {
+			const unit = ds.perHour || velocity ? " /h" : "";
+			const avg = h("span", "cmp-average", `Avg ${average.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${unit}`);
+			avg.title = `Time-weighted average: ${average.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${unit}`;
+			item.append(avg);
+		}
 		list.append(item);
 	});
 
@@ -249,6 +262,8 @@ function hvInitChartZoom(canvas) {
 			chart.options.scales.x.min = min;
 			chart.options.scales.x.max = max;
 			api.storage.local.set({ graphZoom: { min, max } });
+			api.storage.local.remove("graphRange");
+			hvSetPressed("seg-range", () => false);
 			chart.update("none");
 			const resetBtn = document.getElementById("btn-zoom-reset");
 			if (resetBtn) resetBtn.hidden = min <= 0 && max >= total - 1;
@@ -270,14 +285,14 @@ function hvShowEmpty(empty) {
 /**
  * Load history from storage, process it, and render the Chart.js graph.
  *
- * @param {"all"|"daily"} filter - Raw points or daily peaks.
+ * @param {string} filter      - "all" for raw points, or a GRAPH_INTERVALS key.
  * @param {string} storageKey    - `history_<origin>`.
  */
 async function loadGraph(filter, storageKey) {
 	if (!storageKey) return;
 	const loadVersion = ++graphLoadVersion;
 
-	const res = await api.storage.local.get([storageKey, "graphPrefs", "graphZoom"]);
+	const res = await api.storage.local.get([storageKey, "graphPrefs", "graphZoom", "graphRange"]);
 	if (loadVersion !== graphLoadVersion) return;
 	const hist = res[storageKey] || [];
 	const prefs = res.graphPrefs || {};
@@ -299,14 +314,29 @@ async function loadGraph(filter, storageKey) {
 	hvShowEmpty(false);
 
 	const prepared = prepareHistory(hist);
-	let data = filter === "daily" ? aggregateDaily(prepared) : interpolateGaps(prepared);
+	const intervalMs = GRAPH_INTERVALS[filter];
+	let data = intervalMs ? aggregateInterval(prepared, intervalMs) : interpolateGaps(prepared);
 	if (!(savedZoom.min >= 0 && savedZoom.max > savedZoom.min && savedZoom.max < data.length)) {
 		delete savedZoom.min;
 		delete savedZoom.max;
 		if (resetZoomBtn) resetZoomBtn.hidden = true;
 	}
-	if (popupState.isVelocityMode) data = withRolling3h(toVelocity(data), prepared);
-	data = withRaidHourly(data, prepared);
+	if (popupState.isVelocityMode) {
+		data = intervalMs ? intervalVelocity(data, prepared) : withRolling3h(toVelocity(data), prepared);
+	}
+	data = intervalMs ? withRaidIntervalHourly(data, prepared, intervalMs) : withRaidHourly(data, prepared);
+
+	// A quick range (3h … 1w) always anchors to the newest point.
+	const rangeHours = Number(res.graphRange) || 0;
+	hvSetPressed("seg-range", (b) => Number(b.dataset.h) === rangeHours);
+	// 1w on a raiding-only graph spans the game week: Monday 00:00 to now.
+	const raidingOnly = hvRaidingOnly(DATASETS_CONFIG.map((cfg) => !isHidden(cfg.label, cfg.defHidden)));
+	const win = rangeHours ? rangeWindow(data.map((x) => x.timestamp), rangeHours, rangeHours === 168 && raidingOnly) : null;
+	if (win) {
+		savedZoom.min = win.min;
+		savedZoom.max = win.max;
+		if (resetZoomBtn) resetZoomBtn.hidden = true;
+	}
 
 	// Refresh canvas (prevents stale wheel listeners)
 	const oldCanvas = document.getElementById("rankChart");
@@ -321,14 +351,17 @@ async function loadGraph(filter, storageKey) {
 	Chart.defaults.font.family = tokens.fontNum;
 
 	const timestamps = data.map((x) => x.timestamp);
+	const seriesFor = (cfg) => {
+		const raw = data.map((x) => (cfg.ceil ? (x[cfg.key] != null ? Math.ceil(x[cfg.key]) : null) : x[cfg.key] ?? null));
+		return popupState.isVelocityMode && !intervalMs ? smoothSeries(raw, RATE_SMOOTH_RADIUS) : raw;
+	};
 	const datasets = DATASETS_CONFIG.map((cfg) => {
-		const rolling3h = popupState.isVelocityMode && RESET_VALUE_KEYS.includes(cfg.key);
+		const raidRate = popupState.isVelocityMode && RESET_VALUE_KEYS.includes(cfg.key);
 		return {
 		label: cfg.label,
-		perHour: !!cfg.perHour,
-		rolling3h,
-		...(rolling3h ? { cubicInterpolationMode: "monotone" } : {}),
-		data: data.map((x) => (cfg.ceil ? (x[cfg.key] != null ? Math.ceil(x[cfg.key]) : null) : x[cfg.key] ?? null)),
+		perHour: !!cfg.perHour || raidRate,
+		...(raidRate ? { cubicInterpolationMode: "monotone" } : {}),
+		data: seriesFor(cfg),
 		comparisonData: !popupState.isVelocityMode && RESET_VALUE_KEYS.includes(cfg.key)
 			? data.map((point) => point[`${cfg.key}Total`] ?? null) : null,
 		borderColor: cfg.color,
@@ -346,8 +379,9 @@ async function loadGraph(filter, storageKey) {
 		type: "line",
 		data: { labels: data.map((x) => hvPointLabel(x.timestamp, filter)), datasets },
 		options: hvChartOptions(tokens, savedZoom),
-		plugins: [hvDragComparePlugin(timestamps, tokens)],
+		plugins: [hvDragComparePlugin(timestamps, tokens), hvValueAxisPlugin()],
 	});
+	chart.$hvTimestamps = timestamps;
 	window.myChart = chart;
 
 	hvInitChartZoom(canvas);
@@ -366,7 +400,7 @@ async function hvReload() {
 	const key = hvStorageKey();
 	if (!key) return;
 	const { graphFilter } = await api.storage.local.get(["graphFilter"]);
-	loadGraph(graphFilter || "all", key);
+	loadGraph(normalizeGraphFilter(graphFilter), key);
 }
 
 /** Close the group form. */
@@ -412,7 +446,32 @@ function initHistoryControls() {
 		chart.options.scales.x.max = undefined;
 		chart.update();
 		e.currentTarget.hidden = true;
-		await api.storage.local.remove("graphZoom");
+		hvSetPressed("seg-range", () => false);
+		await api.storage.local.remove(["graphZoom", "graphRange"]);
+	});
+
+	document.querySelectorAll("#seg-range .seg-btn").forEach((btn) => {
+		btn.addEventListener("click", async () => {
+			// Clicking the active range again shows everything.
+			const active = btn.getAttribute("aria-pressed") === "true";
+			const hours = Number(btn.dataset.h);
+			const chart = window.myChart;
+			const raidingOnly = chart && hvRaidingOnly(DATASETS_CONFIG.map((_, i) => chart.isDatasetVisible(i)));
+			const win = chart && !active ? rangeWindow(chart.$hvTimestamps || [], hours, hours === 168 && raidingOnly) : null;
+			hvSetPressed("seg-range", (b) => !active && b === btn);
+			if (active) await api.storage.local.remove(["graphRange", "graphZoom"]);
+			else {
+				await api.storage.local.set({ graphRange: hours });
+				await api.storage.local.remove("graphZoom");
+			}
+			const resetBtn = document.getElementById("btn-zoom-reset");
+			if (resetBtn) resetBtn.hidden = true;
+			if (!chart) return;
+			chart.options.scales.x.min = win?.min;
+			chart.options.scales.x.max = win?.max;
+			chart.update();
+			hvCloseCompare();
+		});
 	});
 
 	document.getElementById("btn-group-none")?.addEventListener("click", async () => {
@@ -463,11 +522,11 @@ function initHistoryControls() {
 /**
  * Reflect stored graphFilter / velocityMode into the toolbar and popupState.
  *
- * @returns {Promise<"all"|"daily">} The stored filter.
+ * @returns {Promise<string>} The stored filter.
  */
 async function syncHistoryControls() {
 	const { graphFilter, velocityMode } = await api.storage.local.get(["graphFilter", "velocityMode"]);
-	const filter = graphFilter === "daily" ? "daily" : "all";
+	const filter = normalizeGraphFilter(graphFilter);
 	popupState.isVelocityMode = velocityMode === true;
 	hvSetPressed("seg-filter", (b) => b.dataset.f === filter);
 	hvSetPressed("seg-mode", (b) => (b.dataset.mode === "rate") === popupState.isVelocityMode);

@@ -47,5 +47,21 @@ test('Fetch Troops treats an error page or login redirect as a failure, not as z
   s.context.fetch = page(true, 'https://ts6.x1.europe.travian.com/login.php');
   await assert.rejects(s.run('fetchVillageTroops("1")'), /unavailable/);
   s.context.fetch = page(true, 'https://ts6.x1.europe.travian.com/build.php?gid=16&tt=1');
+  await assert.rejects(s.run('fetchVillageTroops("1")'), /no rally point/);
+  const rally = (url, body) => async () => ({ ok: true, status: 200, url, text: async () => body });
+  s.context.fetch = rally('https://ts6.x1.europe.travian.com/build.php?gid=16&tt=1',
+    '<html><body><div id="build" class="gid16 level3"></div></body></html>');
   assert.deepEqual(JSON.parse(JSON.stringify(await s.run('fetchVillageTroops("1")'))), {});
+});
+
+test('Fetch Troops reads the rally point on the new /building route', async () => {
+  const s = setup();
+  const body = `<html><body><div id="build" class="gid16 level3"><table class="troop_details">
+    <tbody class="units"><tr id="unitRowAtTown"><th class="coords"></th>
+      <td class="uniticon"><img class="unit u21"></td><td class="uniticon"><img class="unit u22"></td></tr></tbody>
+    <tbody class="units last"><tr><th></th><td class="unit">12</td><td class="unit">0</td></tr></tbody>
+  </table></div></body></html>`;
+  s.context.fetch = async () => ({ ok: true, status: 200, redirected: true,
+    url: 'https://ts6.x1.europe.travian.com/building?tt=1&filter=3&id=16', text: async () => body });
+  assert.deepEqual(JSON.parse(JSON.stringify(await s.run('fetchVillageTroops("1")'))), { '3-1': 12 });
 });

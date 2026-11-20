@@ -1,9 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Travian Best Oasis Finder",
-  "version": "70.4",
+  "version": "70.9",
   "description": "Oasis scoring and farm-list sorting for Travian.",
-  "icons": { "48": "icon.png", "128": "icon.png" },
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon.png",
+    "128": "icon128.png"
+  },
   "permissions": ["storage"],
   "host_permissions": ["*://*.travian.com/*"],
   "background": {
@@ -14,13 +19,13 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://*.travian.com/karte.php*"],
+      "matches": ["*://*.travian.com/karte.php*", "*://*.travian.com/map*"],
       "js": ["page-bridge.js"],
       "world": "MAIN",
       "run_at": "document_idle"
     },
     {
-      "matches": ["*://*.travian.com/karte.php*"],
+      "matches": ["*://*.travian.com/karte.php*", "*://*.travian.com/map*"],
       "js": [
         "constants.js",
         "utils.js",
@@ -38,7 +43,7 @@
       "run_at": "document_idle"
     },
     {
-      "matches": ["*://*.travian.com/build.php*"],
+      "matches": ["*://*.travian.com/build.php*", "*://*.travian.com/building*"],
       "js": ["farmlist.js"],
       "css": ["farmlist.css"],
       "run_at": "document_idle"

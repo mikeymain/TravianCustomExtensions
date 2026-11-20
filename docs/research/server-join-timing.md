@@ -13,6 +13,115 @@ Research date: 2026-11-10. Reference world: **Europe 7, `ts7.x1.europe.travian.c
 
 Long game: in Europe 7's previous round (Dec 2025 – Jul 2026), 11 of the final top 44 joined on days 1–9 (one on day 9 finished 15th). A late start can still climb over a full 250-day round, mostly through conquest; it cannot win the early race.
 
+### Inside the first day (sign-up order, no clock times)
+All ~6 200 accounts below signed up between the start (07.10, 15:00 UTC) and Getter-Tools' first daily snapshot on 08.10.
+
+| Sign-up number | Top 100 | Top 1000 | Median spawn distance |
+| --- | --- | --- | --- |
+| 1–2 013 | 62 | 596 | 57 |
+| 2 015–4 774 | 36 | 303 | 83 |
+| 4 775–6 926 | 1 | 44 | 110 |
+
+The top-100 window closes around sign-up #4 800 (25 % of all sign-ups); the first 2 000 sign-ups hold most of it. No source gives hourly sign-up times, so this cannot yet be converted to hours. Measuring it needs hourly player counts from a fresh world's first day (next x1: International 7, 17.11.2026, 16:00 UTC).
+
+### Top raiders (Robbers of the week, weeks 1–5)
+Source: "Robbers of the week" medals on player profiles (in-game GraphQL, top 6 000 accounts scanned). 41 of the 50 weekly top-10 slots were found; the rest belong to accounts outside the scan or deleted.
+
+- 16 accounts hold those 41 slots. **All 16 joined on day 0–1, within the first 4 774 sign-ups; 11 within the first 2 013.** None joined on day 2 or later.
+- The current week's top 10 robbers are all sign-ups #405–#2 601.
+- Top raiders are also big accounts: median population rank 46 (worst 997), 7–11 villages.
+- Spawn 30–106 fields from the centre, median 82. Spawn villages (oldest village still owned; weeks in top 10):
+
+| Account ID | Weeks | Spawn | Distance |
+| --- | --- | --- | --- |
+| 3604 | 5 | (86\|−9) | 86 |
+| 405 | 5 | (104\|0) | 104 |
+| 1651 | 4 | (−34\|−81) | 88 |
+| 1185 | 4 | (−60\|62) | 86 |
+| 921 | 4 | (−34\|−59) | 68 |
+| 546 | 3 | (−14\|−49) | 51 |
+| 2601 | 3 | (−78\|−5) | 78 |
+| 1851 | 2 | (31\|−71) | 77 |
+| 911 | 2 | (80\|70) | 106 |
+| 466 | 2 | (−44\|−60) | 74 |
+| 682 | 2 | (−36\|−36) | 51 |
+| 3056 | 1 | (70\|−42) | 82 |
+| 4041 | 1 | (48\|90) | 102 |
+| 1650 | 1 | (71\|62) | 94 |
+| 2222 | 1 | (−6\|−72) | 72 |
+| 27 | 1 | (21\|22) | 30 |
+| 2501 | this week only | (−119\|−20) | 121 |
+
+Quadrants: SW 8, NE 4, SE 3 (plus one on the east axis), NW 1.
+- Weekly raid volume needed for the top 10:
+
+| Week | #1 raided | #10 raided |
+| --- | --- | --- |
+| 1 | 0.36 M | 0.27 M |
+| 2 | 7.0 M | 3.0 M |
+| 3 | 16.8 M | 6.5 M |
+| 4 | 28.4 M | 9.3 M |
+| 5 | 38.0 M | 12.3 M |
+
+Read: a top raider needs to join in the first part of day 1 (before sign-up #~4 800). Joining later does not produce a top-10 raider on a world this size.
+
+### Europe 1 top raiders (`ts1.x1.europe`, started 05.11.2026, read on day 6)
+9 293 registered, 8 077 accounts on the map. Sources: week-1 "Robbers of the week" medals (top 1 000 scanned) and the current week-2 top 10.
+
+| Account ID | Tribe | Week 1 rank | Week 2 rank (so far) | Spawn | Distance | Pop rank | Villages |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 702 | Gaul | 1 | 4 | (−105\|−19) | 107 | 4 | 2 |
+| 1231 | Gaul | 2 | 2 | (−98\|−51) | 110 | 3 | 2 |
+| 2633 | Gaul | 3 | 1 | (−77\|−70) | 104 | 1 | 2 |
+| 452 | Gaul | 4 | 9 | (−87\|−42) | 97 | 845 | 1 |
+| 124 | Gaul | 5 | 8 | (−17\|−109) | 110 | 16 | 2 |
+| 3538 | Roman | 6 | — | (−16\|85) | 86 | 18 | 2 |
+| 40 | Roman | 7 | 3 | (28\|−13) | 31 | 54 | 1 |
+| 2987 | Gaul | 8 | 5 | (−43\|−76) | 87 | 2 | 2 |
+| 191 | Gaul | 9 | — | (−19\|−24) | 31 | 29 | 2 |
+| 613 | Gaul | 10 | — | (21\|−38) | 43 | 34 | 2 |
+| 3068 | Gaul | — | 6 | (−5\|−89) | 89 | 5 | 2 |
+| 586 | Gaul | — | 7 | (58\|−77) | 96 | 8 | 2 |
+| 572 | Gaul | — | 10 | (−62\|−38) | 73 | 432 | 1 |
+
+- All 13 are sign-ups #40–#3 538, the first ~38 % of sign-ups. 9 of 13 are below #1 300.
+- Spawn 31–110 fields out, median 89. Quadrants: SW 9, SE 3, NW 1, NE 0. Europe 7's raiders were also SW-heavy (8 of 17); two worlds is too few to call it a rule.
+- Week-1 #1 raided 0.36 M on Europe 7; Europe 1's week-2 leader is at 1.16 M so far.
+
+### Europe 1: where the strong accounts and alliances are (day 6)
+Villages per quadrant and distance band. "Top-alliance" = villages of the 15 largest alliances. "Strong" = villages of accounts with ≥400 population.
+
+| Quadrant | Top-alliance 60–90 | 90–105 | 105–120 | 120–135 | Strong 90–105 | 105–120 | 120–135 | Top-13 raiders |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| NE (top right) | 145 | 26 | 10 | 3 | 0 | 2 | 0 | 0 |
+| NW (top left) | 60 | 17 | 16 | 0 | 3 | 0 | 0 | 1 |
+| SE (bottom right) | 121 | 30 | 8 | 2 | 7 | 1 | 1 | 3 |
+| SW (bottom left) | 122 | 13 | 29 | 1 | 3 | 5 | 2 | 9 |
+
+Top alliances (weighted centre, distance from (0|0)): NE: PNG (35\|36), SML (38\|38), IH (46\|41), SWML (45\|41), Hi (33\|32); NW: NWU™ (−33\|26), Rogue (−40\|36), SUX (−46\|59); SE: V1rus (39\|−52), V2rus (46\|−38), V3rus (39\|−46), LBP (27\|−24); SW: VOID (−46\|−51), ITALY (−51\|−45), IT4LY (−55\|−39). All are 36–75 fields out, packed within ~30–40 fields of their centre.
+
+Pick for a day-6+ join on Europe 1: **NE (top right)**: no top raiders, almost no strong accounts beyond 105 fields, and five top-15 alliances to apply to. Second: NW. Avoid SW, where 9 of the 13 top raiders and the most strong villages at 105–120 are.
+
+Europe 7 top alliances for comparison (day 35): SE: Fable (102\|−78), FabIe (44\|−45); NE: 9cm¹/²/³, INT (~65\|65); SW: ODSL family, VANG (~−75\|−72); NW: AD, HD, CZSK+/\*, HM (~−78\|55). Mature alliances sit 63–128 fields out.
+
+### Raiders and attackers (in-game statistics, day 35)
+All-time attacker ranking (top 500, attack points), grouped by join day:
+
+| Attacker rank | Day 0–1 | Day 2–4 | Day 5–8 | Day 9+ |
+| --- | --- | --- | --- | --- |
+| Top 10 | 10 | 0 | 0 | 0 |
+| Top 50 | 44 | 6 | 0 | 0 |
+| Top 100 | 85 | 12 | 3 | 0 |
+| Top 500 | 349 | 83 | 40 | 28 |
+
+Inside day 0–1, by sign-up number (top 100 attackers): #1–2 013: 54, #2 014–4 774: 24, #4 775–6 200: 7. The top 3 attackers are sign-ups #4 775, #6 138 and #6 162, i.e. the end of the first day. Top-100 attackers are mid-sized: median 2 143 pop (10th percentile 1 197), versus 3 716 for population rank 100.
+
+Weekly Top 10 (week ending 11.11.2026):
+- Robbers of the week (resources raided): all 10 are sign-ups #405–#3 604 (day 0–1). Leader 14.35 M resources; #10 4.04 M. They are also population leaders (e.g. #1 is population rank 1).
+- PvP attackers of the week: 8 of 10 joined day 0–1; one on day 2 (#6 604, ranked 1st), one on day 4 (#8 891).
+
+Read: attack points reward fighting, and a later start can still compete there. Raid income (robbers) belongs to early accounts with large economies and many villages.
+
 ### Join day → outcome at day 34 (Europe 7)
 Sign-up dates come from Getter-Tools "Registered since" (sampled every 400 IDs), matched to `map.sql` account IDs.
 

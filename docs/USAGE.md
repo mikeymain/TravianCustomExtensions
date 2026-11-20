@@ -9,13 +9,13 @@
 3. Enable **Developer mode**.
 4. Select **Load unpacked**, then choose the extracted extension folder (the one containing `manifest.json`).
 5. Repeat for each extension you want to install. Refresh Travian tabs.
-6. Pin extensions with toolbar popups. Oasis Finder, TravAlarm, and NPC AutoMerchant add controls to their matching pages.
+6. Pin extensions with toolbar popups. Oasis Finder, TravAlarm, and Travian NPC Calculator add controls to their matching pages.
 
 No build step is required. Game features requiring a paid Travian option still require that option.
 
 **Browsers:** desktop Chromium. Used in Brave; Chrome and Edge compatibility needs feedback. Firefox installation is not covered.
 
-**Domains:** Oasis Finder, TravAlarm, and NPC AutoMerchant target `*.travian.com`. Rank Tracker also supports `.org`, `.net`, `.us`, and `.de`. Next Settlement Calc, QoL, and Night Mode support multiple regional domains; see their manifests.
+**Domains:** Oasis Finder, TravAlarm, and Travian NPC Calculator target `*.travian.com`. Rank Tracker also supports `.org`, `.net`, `.us`, and `.de`. Next Settlement Calc, QoL, and Night Mode support multiple regional domains; see their manifests. World Watch reads `map.sql` from `.com`, `.org`, `.net`, `.us`, and `.de` worlds.
 
 ### Updating and keeping your settings
 
@@ -43,7 +43,7 @@ Unknown-age or incomplete readings are excluded. **View DB** shows stored target
 
 <a href="images/travalarm.png"><img src="images/travalarm.png" alt="TravAlarm grouped timer dashboard" width="224" /></a>
 
-**Features:** grouped timers for attacks, hero movements, construction, training, storage, celebrations, and farm lists; village labels/colors; custom reminders; recurring/daily presets; countdowns; pin/delete controls; draggable/collapsible panel; category sound settings; volume; browser alarms and notifications.
+**Features:** grouped timers for attacks, hero movements, construction, training, storage, celebrations, and farm lists; village labels/colors; custom reminders; recurring/daily presets; countdowns; pin/delete controls; draggable/collapsible panel; category sound settings; volume; browser alarms and notifications. Daily alarms display without an emoji, and the dashboard uses grouped lists without ring gauges.
 
 **Usage:**
 
@@ -51,6 +51,10 @@ Unknown-age or incomplete readings are excluded. **View DB** shows stored target
 2. Click **Add** for a custom reminder. Durations: `15` = 15 minutes, `1:30` = 1 minute 30 seconds, `0:45:00` = 45 minutes. `10pm` schedules the next occurrence on your computer's clock.
 3. Use **Presets** for reusable reminders. Pin or delete timers with their controls.
 4. Set volume, enabled categories and the **All sounds** mute under **Sound Settings**. Allow browser notifications for desktop alerts.
+
+All active alarm countdowns use the same green timer text, including settlers and research. Category colors remain on names and accents.
+
+<a href="images/travalarm-timers.png"><img src="images/travalarm-timers.png" alt="Stable, settlers and research countdowns using identical timer text" width="236" /></a>
 
 Timers depend on available game data. Browser shutdown, computer sleep, expired sessions, and muted audio can affect alerts.
 
@@ -68,13 +72,15 @@ Open the toolbar popup or **Options** page. Features are enabled by default and 
 | --- | --- |
 | Farm-list multi-select | Click a checkbox to set an anchor. **Shift-click** changes a range to the opposite of the anchor's checked state; **Ctrl/Cmd-click** toggles a row. Checked rows are highlighted. Clicking outside lists clears selection. Check the resulting selection before sending raids. |
 | Open selected farm targets | **Right-click a checked row → Open N selected targets in tabs**. Opens unique map links from that list in background tabs. No raids are sent. Escape, scrolling, or an outside click closes the menu. |
-| Farm-list bounty sort | Choose **By bounty**. Orders by last bounty descending, then distance ascending for ties. Persists through list updates until another sort is selected. |
+| Farm-list bounty sort | Choose **By bounty**. Orders by last bounty, high to low; choose **By bounty** again for low to high. Distance breaks ties. Persists through list updates until another sort is selected. |
 | Adventure distance sort | Open the hero adventure list. Adventures appear nearest first. |
 | Village resource grand-total | Adds wood + clay + iron + crop totals beside village names on per-village resource/production statistics. |
 | Open unread reports | Click **Open Unread** beside Archive. Opens unread reports from the displayed page in background tabs. |
 | Loot Calculator | Select resource text, then **right-click → Calculate Troops Needed**. Choose tribe and carrying unit. Reports also show unit-count badges. Set default/per-server units in the **Loot Calculator** settings tab. |
 | In-game to-do list | Add, edit, reorder, and complete village-specific tasks. Lists are saved locally; the widget can be dragged or collapsed. |
 | Skip builder-bonus ads | Mutes video-feature ads you start and moves them to a corner so the page stays usable; links you open meanwhile load in an overlay so the ad keeps playing. Announces when the ad finishes. The ad always plays at normal speed, and the extension never starts an ad on its own. |
+| Upgrade target values | On resource fields, **Production change** shows the difference between the two hourly rates in the game’s table. On building pages, the feature compares culture points, population and construction time. |
+| Resource full-at time | Resource bar tooltips show the clock time next to **Full in** / **Empty in**, e.g. **Full in: 3:54:46 (at 18:42)**. |
 | Counter-attack calculator | In **Counter-attack**, enter coordinates, troop/server speeds, bonuses, and attack timings to calculate return/interception times. |
 
 <a href="images/farm-selection.png"><img src="images/farm-selection.png" alt="Right-click menu for selected farm-list targets" width="420" /></a>
@@ -85,20 +91,20 @@ The farm-list screenshot uses a sample table with the extension's selection high
 
 <a href="images/rank-tracker.png"><img src="images/rank-tracker.png" alt="Rank Tracker current statistics" width="520" /></a>
 
-**Features:** weekly Top 10 and general rankings; population, production, CP, attack/defense, raid/PvE statistics; average rank (all General ranks plus weekly PvE and Robbers) with percentile tier; changes since last open and over 1h, 3h, 1d and 7d; history graphs with raw data/daily peaks, absolute values/per-hour rates, metric sections, saved groups, zoom, and point comparisons; header chips for total players, your playtime and time since server start; multiple servers; JSON export/import.
+**Features:** weekly Top 10 and general rankings; population, production, CP, attack/defense, raid/PvE statistics; average rank (all General ranks plus weekly PvE and Robbers) with percentile tier; table comparisons over 1h, 3h, 1d and 7d with a since-last-open comparison in the average-rank summary; history graphs with raw data/daily peaks, absolute values/per-hour rates, metric sections, saved groups, zoom, and point comparisons; header chips for total players, your playtime and time since server start; multiple servers; JSON export/import.
 
 **Usage:**
 
 1. Open a logged-in Travian tab and click the extension icon to register the server and collect statistics.
-2. Use **Now** for rankings and changes. The status in the top bar shows the last update. Background collection runs approximately every 30 minutes while the browser and session are available. Weekly tables refresh when the popup is opened; the Weekly header shows when they were observed. Cached weekly values are not recorded as new history.
-3. Use **History** to pick metrics in the sidebar, drag across the chart to compare two points, and scroll on the chart to zoom (Shift + scroll pans). Under **Raids**, select **Avg/h with animals** and **Avg/h without animals** for trailing 3-hour gains divided by 3 (animals × 160 resources). These stay hourly averages in both modes and require 3 hours of saved history. **Daily peaks** aggregates observations; **Per hour** shows change per hour; raid and PvE counters show the total gained in the trailing 3 hours. **Save group** stores the visible metrics; **Clear** hides all. Weekly statistics reset; value changes and hourly rates bridge observed resets rather than reporting the old total as a loss. Gains during missing observations cannot be recovered.
+2. Use **Now** for rankings and changes. Expand **Prod / Hour** for Fields + raiding, Raids, and **Raids (no animals)**. The raid rates average the trailing 3 hours; the no-animals row excludes 160 resources per animal killed. The status in the top bar shows the last update. Background collection runs approximately every 30 minutes while the browser and session are available. Weekly tables refresh when the popup is opened; the Weekly header shows when they were observed. Cached weekly values are not recorded as new history.
+3. Use **History** to pick metrics in the sidebar, drag across the chart to compare two points, and scroll on the chart to zoom (Shift + scroll pans). The comparison shows the change and time-weighted average plotted value across the selected range. **Daily peaks** aggregates observations; **Per hour** shows change per hour; raid and PvE counters show the total gained in the trailing 3 hours. **Save group** stores the visible metrics; **Clear** hides all. Weekly statistics reset; value changes and hourly rates bridge observed resets rather than reporting the old total as a loss. Gains during missing observations cannot be recovered.
 4. Use the export icon (arrow down) to save data. The import icon (arrow up) restores a backup and asks before deleting data the backup does not contain; export existing data before importing. The star icon lists the rank tiers.
 
 For expired sessions, log in and reopen the popup. Missing observations cannot be reconstructed.
 
 <a href="images/rank-history.png"><img src="images/rank-history.png" alt="Rank Tracker history graph" width="520" /></a>
 
-<a href="images/rank-raid-hourly.jpg"><img src="images/rank-raid-hourly.jpg" alt="Hourly raiding averages with and without animals, using synthetic preview data" width="520" /></a>
+<a href="images/rank-compare.png"><img src="images/rank-compare.png" alt="Drag comparison showing the average across the selected range, using synthetic preview data" width="520" /></a>
 
 ## Next Settlement Calc
 
@@ -117,7 +123,9 @@ Click the chart button to show how the planned ETA for the selected target chang
 
 Refreshes when you open the popup or click **Refresh**; there are no background requests. The account start is read once from the oldest system message in your inbox. Failed refreshes retain the last snapshot. Export the forecast log when reporting an incorrect ETA.
 
-## NPC AutoMerchant
+<a id="npc-automerchant"></a>
+
+## Travian NPC Calculator
 
 <a href="images/npc-calculator.png"><img src="images/npc-calculator.png" alt="NPC troop calculator panel" width="320" /></a>
 
@@ -128,7 +136,7 @@ Refreshes when you open the popup or click **Refresh**; there are no background 
 1. In a training building, click the troop's **NPC exchange** control to open the calculator with that troop selected. A generic NPC dialog may lack the required troop context.
 2. Check the tribe and ruleset: **3 Tribes Classic**, **5 Tribe**, or **6 Tribe Rebalanced**.
 3. Enter **Build amount** or click **Max**. Max assumes an optimal NPC split of the total resource pool; actual recruitment also depends on stock distribution and queue conditions.
-4. **Send to Indicator** saves the resource shortfall for the marketplace indicator, which offers **Pull ÷4** only when the total pool is short. **Pull from Hero** normally opens the game's transfer dialog with target amounts. Check amounts and destination before confirming.
+4. **Send to Indicator** saves the resource shortfall for the marketplace indicator, which offers **Pull ÷4** only when the total pool is short. **Pull from Hero** normally opens the game's transfer dialog with target amounts. When a target is available, each required amount appears in amber parentheses. In night mode, projected stock turns muted green when it meets or exceeds that resource's target. In the light theme, projected stock uses the dialog’s neutral text color. Check amounts and destination before confirming.
 5. If the native dialog is unavailable, **Pull from Hero** can navigate to hero inventory, fill the amounts, and submit the transfer automatically. A pull that doesn't reach the inventory within 30 seconds is dropped.
 
 ## Night Mode
@@ -144,11 +152,33 @@ Refreshes when you open the popup or click **Refresh**; there are no background 
 3. Click **+** to save a favorite; click a swatch to apply it or its delete control to remove it.
 4. **Reset to default** restores native button colors.
 
+## World Watch
+
+<a href="images/world-watch.png"><img src="images/world-watch.png" alt="World Watch map with spawns and alliances" width="520" /></a>
+
+**Features:** watch list of game worlds; hourly read-only fetch of each world's public `map.sql` (no login, no cookies); a snapshot is saved only when the dump changed (about once a day), 30 per world; dashboard with sign-up growth, spawn ring per quadrant, population gains per account with a 99th-percentile flag and radius filter, alliance centres, and a Travian-style map of new spawns and alliances; CSV export of every table.
+
+**Usage:**
+
+1. Click the extension icon, enter a world host such as `ts4.x1.arabics.travian.com`, and select **Add**. The first fetch starts at once.
+2. Set the check interval in minutes (15–1440, default 60). **Fetch now** checks every world immediately.
+3. Select **Dashboard**. Pick the world, a **Snapshot** and a **Compare with** snapshot. Open any game page in that world once and **Your village** lists your villages; the selected one fills **Point (x|y)** and **Centre (x|y)**, and the map rings your villages blue. You can still type other coordinates.
+4. **Growth** lists sign-ups (highest account id) per snapshot. **Spawn ring** shows, per quadrant, the distance range of the newest accounts' first villages; change **Newest accounts** to widen the sample.
+5. **Gold suspects** ranks accounts by population gain between the two snapshots. Enter a point (`x|y`) and a radius to limit the list to accounts with a village nearby. Highlighted rows are above the 99th percentile; check **Δ villages**, because a new or conquered village also raises population.
+6. **Map** opens at 100 % (60 px per field, as in game) on the newest spawn. Yellow villages are the newest accounts; the yellow band is their distance from 0|0. Coloured villages and labels are the top 10 alliances. Drag to pan, use the wheel or **+**/**−** to zoom down to the whole world, and enter **Centre (x|y)** to jump. Lines mark the world edge. Tick **Top 10** or **Top 100** to ring the largest accounts by population; Top 10 are labelled and listed in the legend. Hover a village for its owner.
+7. **CSV** downloads the visible table.
+
+**15c Finder** ranks saved 15c tiles by the crop bonus of the best three observed oases in the centered 3 × 3 area. Open DevTools (F12) in the game tab, reload the map at 100% and pan normally to collect tile data. Hover or open the tile details to save individual 15c matches with DevTools closed. The **Map** tab marks saved tiles with teal diamonds. Hover a diamond for the potential, how much was free when seen, and the number of nearby tiles checked. Confirm availability in-game. Collection is disabled on Europe 1.
+
+<a href="images/world-watch-croppers.jpg"><img src="images/world-watch-croppers.jpg" alt="Sample World Watch map with 15c markers and a crop oasis bonus tooltip" width="520" /></a>
+
+Snapshot times are when the extension first saw new content, not when Travian generated the dump. Removing a world deletes its snapshots.
+
 ## Data and permissions
 
 Preferences, timers, histories, and caches use extension storage. Some helpers use page local/session storage for context and transfer state. QoL feature toggles use browser sync storage when available.
 
-Statistics tools use your existing game session. Some tools open tabs, show notifications, or prepare resource transfers. Inspect each manifest for permissions. Styles can load Google Fonts and a Travian-hosted button asset. No project-operated account or analytics service is included.
+Statistics tools use your existing game session; World Watch does not and sends no cookies; it reads your village list from game pages you open and keeps it in extension storage. World Watch stores snapshots in the extension's IndexedDB. Some tools open tabs, show notifications, or prepare resource transfers. Inspect each manifest for permissions. Styles can load Google Fonts and a Travian-hosted button asset. No project-operated account or analytics service is included.
 
 ## Troubleshooting
 

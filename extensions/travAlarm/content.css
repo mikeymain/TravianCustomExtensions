@@ -34,6 +34,7 @@
   --tw-c-amber: #fbbf24;
   --tw-c-teal: #2dd4bf;
   --tw-c-lime: #a3e635;
+  --tw-c-brown: #c08a5b;
 
   /* Shared with NextSettlementCalc */
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--tw-border);
@@ -65,16 +66,6 @@
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-@keyframes tw-ring-pulse {
-  0%,
-  100% {
-    filter: drop-shadow(0 0 2px currentColor);
-  }
-  50% {
-    filter: drop-shadow(0 0 6px currentColor);
   }
 }
 
@@ -111,10 +102,10 @@
 #_tw-w {
   position: fixed;
   right: 5px;
-  top: 146px;
-  width: 224px;
+  top: 110px;
+  width: 225px;
   height: fit-content;
-  max-height: min(750px, calc(100vh - 160px));
+  max-height: min(950px, calc(100vh - 160px));
   z-index: 9999;
   background: var(--tw-bg);
   border-radius: 14px;
@@ -217,68 +208,9 @@
 .is-minimized .tw-toolbar {
   display: none;
 }
-.is-minimized .tw-ring-strip {
-  display: flex !important;
-}
-
-/* When minimized, ring strip moves into titlebar area */
+/* When minimized, keep the titlebar compact. */
 .is-minimized .tw-titlebar {
   border-bottom: none;
-}
-
-/* -----------------------------------------
-   RING STRIP
-   ----------------------------------------- */
-.tw-ring-strip {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 6px 0px;
-  background: var(--tw-surface);
-  border-bottom: 1px solid var(--tw-border);
-  min-height: 28px;
-  flex-wrap: wrap;
-}
-
-.tw-ring-strip:empty {
-  display: none;
-}
-
-.tw-ring {
-  width: 28px;
-  height: 28px;
-  cursor: pointer;
-  transition: transform 0.15s ease;
-  position: relative;
-}
-.tw-ring:hover {
-  transform: scale(1.15);
-}
-
-.tw-ring-bg {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.18);
-  stroke-width: 3;
-}
-.tw-ring-fill {
-  fill: none;
-  stroke-width: 3;
-  stroke-linecap: round;
-  transition: stroke-dashoffset 1s linear;
-  transform: rotate(-90deg);
-  transform-origin: center;
-}
-.tw-ring-count {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 10px;
-  font-weight: 700;
-  dominant-baseline: central;
-  text-anchor: middle;
-}
-
-.tw-ring.is-done .tw-ring-fill {
-  animation: tw-ring-pulse 1s infinite;
 }
 
 /* -----------------------------------------
@@ -1041,14 +973,11 @@
 .tw-type-teal {
   --alarm-color: var(--tw-c-teal);
 }
-.tw-type-teal .t {
-  color: var(--tw-c-teal);
+.tw-type-brown {
+  --alarm-color: var(--tw-c-brown);
 }
 .tw-type-lime {
   --alarm-color: var(--tw-c-lime);
-}
-.tw-type-lime .t {
-  color: var(--tw-c-lime);
 }
 
 [class*="tw-type-"] .tw-alarm-accent,
@@ -1097,10 +1026,6 @@
 .tw-section-header:has(.tw-section-label:focus-visible) {
   outline: 2px solid var(--tw-accent);
   outline-offset: -2px;
-}
-#_tw-w .tw-ring:focus-visible {
-  outline-offset: 0;
-  border-radius: 50%;
 }
 .tw-icon-btn:active,
 .tw-tool-btn:active,
@@ -1209,4 +1134,37 @@ div#build div.action div.details ._w-nm {
   font-weight: 600;
   color: var(--tw-timer);
   font-variant-numeric: tabular-nums;
+}
+
+/* -----------------------------------------
+   IGNORED SERVER PILL
+   ----------------------------------------- */
+#_tw-ignored {
+  position: fixed;
+  right: 5px;
+  top: 146px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  background: rgb(29, 29, 32);
+  color: #8b8b95;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  font: 11px verdana, sans-serif;
+}
+#_tw-ignored button {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #f5a623;
+  color: #18181b;
+  font: 700 11px verdana, sans-serif;
+  cursor: pointer;
+}
+#_tw-ignored button:focus-visible {
+  outline: 2px solid #f0f0f2;
+  outline-offset: 2px;
 }

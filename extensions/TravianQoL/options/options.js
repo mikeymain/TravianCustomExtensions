@@ -136,6 +136,16 @@
 		Spartans: [['Hoplite', 60], ['Shieldsman', 40], ['Twinsteel Therion', 50], ['Elpida Rider', 110], ['Corinthian Crusher', 80]],
 	};
 
+	// Mirrors BUILTIN_DEFAULT_UNIT in features/loot-calc/index.js.
+	const BUILTIN_DEFAULT_UNIT = {
+		Romans: 'Equites Imperatoris',
+		Teutons: 'Clubswinger',
+		Gauls: 'Theutates Thunder',
+		Egyptians: 'Resheph Chariot',
+		Huns: 'Steppe Rider',
+		Spartans: 'Hoplite',
+	};
+
 	// Sentinel for the "Default (all servers)" entry in the server dropdown.
 	// Its settings live under the `global` scope and are the fallback the
 	// content script uses on any server that has no override of its own --
@@ -276,11 +286,13 @@
 			const selected = isGlobal
 				? res[lcKey('auto_unit', server, forTribe)] || ''
 				: res[lcKey('auto_unit', server)] || '';
-			const fallback = res[lcKey('auto_unit', LC_GLOBAL, forTribe)];
+			const builtin = BUILTIN_DEFAULT_UNIT[forTribe];
+			const fallback = res[lcKey('auto_unit', LC_GLOBAL, forTribe)] || builtin;
 			unitSel.innerHTML = '';
 			const blank = document.createElement('option');
 			blank.value = '';
-			blank.textContent = !isGlobal && fallback ? `(use default: ${fallback})` : '(none)';
+			if (isGlobal) blank.textContent = builtin ? `(built-in: ${builtin})` : '(none)';
+			else blank.textContent = fallback ? `(use default: ${fallback})` : '(none)';
 			unitSel.appendChild(blank);
 			for (const [name, cap] of BASE_TRIBES[forTribe] || []) {
 				const opt = document.createElement('option');
@@ -380,65 +392,6 @@
 			if (Number.isFinite(v)) chrome.storage.local.set({ [lcKey('offset_y', server)]: v }, flashSaved);
 		};
 	}
-
-	// ---- Skip Ads tab ----
-	const SA_DEFAULTS = {
-		'skipAds.debug': false,
-		'skipAds.videoSkipPollRate': 300,
-	};
-	const saRoot = document.getElementById('sa-settings');
-
-	function renderSkipAds(values) {
-		saRoot.innerHTML = '';
-
-		function addNumberRow(key, label, step) {
-			const row = document.createElement('div');
-			row.className = 'lc-row';
-			const inputId = `sa-${key.replace(/[^a-z0-9]+/gi, '-')}`;
-			const lbl = document.createElement('label');
-			lbl.htmlFor = inputId;
-			lbl.textContent = label;
-			const inp = document.createElement('input');
-			inp.type = 'number';
-			inp.id = inputId;
-			inp.className = 'lc-num';
-			inp.value = values[key];
-			if (step) inp.step = step;
-			inp.oninput = () => {
-				const v = parseFloat(inp.value);
-				if (Number.isFinite(v)) chrome.storage.local.set({ [key]: v }, flashSaved);
-			};
-			row.append(lbl, inp);
-			saRoot.appendChild(row);
-		}
-
-		const debugRow = document.createElement('label');
-		debugRow.className = 'lc-row lc-row--check';
-		const debugChk = document.createElement('input');
-		debugChk.type = 'checkbox';
-		debugChk.checked = !!values['skipAds.debug'];
-		debugChk.onchange = () => chrome.storage.local.set({ 'skipAds.debug': debugChk.checked }, flashSaved);
-		debugRow.append(debugChk, document.createTextNode(' Enable debug logging'));
-		saRoot.appendChild(debugRow);
-
-		addNumberRow('skipAds.videoSkipPollRate', 'Ad check interval (ms, min 100)', '50');
-
-		const reset = document.createElement('button');
-		reset.textContent = 'Reset to defaults';
-		reset.className = 'lc-reset';
-		reset.onclick = () => {
-			chrome.storage.local.set(SA_DEFAULTS, () => {
-				renderSkipAds(SA_DEFAULTS);
-				flashSaved();
-			});
-		};
-		saRoot.appendChild(reset);
-	}
-
-	chrome.storage.local.get(Object.keys(SA_DEFAULTS), (res) => {
-		const merged = { ...SA_DEFAULTS, ...res };
-		renderSkipAds(merged);
-	});
 
 	async function initLootCalcTab() {
 		const servers = await discoverServers();

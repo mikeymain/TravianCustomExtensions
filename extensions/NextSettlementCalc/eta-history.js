@@ -36,43 +36,106 @@ Object.assign(
 		}
 
 		/**
+		 * Same test predictSettlement uses: observed CP plus passive CP since
+		 * the observation meets the target. An ETA equal to the sample time
+		 * is not enough, since "start the planned celebrations" also gives 0.
+		 */
+		function isReached(entry, level) {
+			if (!(level > 0) || !Number.isFinite(entry.cp)) return false;
+			const since =
+				Number.isFinite(entry.obsAt) && entry.daily > 0
+					? (entry.daily * Math.max(0, entry.t - entry.obsAt)) / DAY
+					: 0;
+			return entry.cp + since >= level;
+		}
+		/**
+		 * When CP actually crossed `level`: the sample's observation time
+		 * minus the CP above it at the logged rate, kept after the previous
+		 * sample. Scans are throttled, so the sample itself can land hours
+		 * after the crossing.
+		 */
+		function crossingTime(entry, previous, level) {
+			const observed = Number.isFinite(entry.obsAt) ? entry.obsAt : entry.t;
+			let at = observed;
+			if (Number.isFinite(entry.cp) && entry.daily > 0)
+				at = observed - (Math.max(0, entry.cp - level) / entry.daily) * DAY;
+			const floor = previous ? previous.t : -Infinity;
+			return Math.round(Math.min(entry.t, Math.max(floor, at)));
+		}
+		/**
+		 * First sample whose CP met `level` ({t, at, entry}) or null. Every
+		 * sample counts, whatever target it was logged for, so a threshold
+		 * ends at the same moment in every chart.
+		 */
+		function reachedAt(log, level) {
+			const entries = (Array.isArray(log) ? log : [])
+				.filter((entry) => Number.isFinite(entry?.t))
+				.sort((a, b) => a.t - b.t);
+			const index = entries.findIndex((entry) => isReached(entry, level));
+			if (index < 0) return null;
+			const entry = entries[index];
+			return { t: entry.t, at: crossingTime(entry, entries[index - 1], level), entry };
+		}
+
+		/**
 		 * Chart points for one target, oldest first. The range filter runs
 		 * before downsampling so short windows keep their full resolution.
+		 * Each target has its own window: from the sample that reached the
+		 * previous threshold (`floor`) to the sample that reached this one.
 		 */
 		function historyPoints(log, options = {}) {
 			const {
 				target,
+				floor = 0,
 				mode = "eta",
 				range = Infinity,
 				now = Date.now(),
 				view = null,
 			} = options;
+			const reached = reachedAt(log, target);
+			const started = floor > 0 ? reachedAt(log, floor) : null;
 			const from = Math.max(
 				Number.isFinite(range) ? now - range : -Infinity,
 				view ? view[0] : -Infinity,
+				started?.t ?? -Infinity,
 			);
-			const to = view ? view[1] : Infinity;
-			const points = (Array.isArray(log) ? log : [])
-				.filter(
-					(entry) =>
-						Number.isFinite(entry?.t) &&
-						entry.t >= from &&
-						entry.t <= to &&
-						(mode === "cpd"
-							? Number.isFinite(entry.daily)
-							: entry.target === target &&
-								Number.isFinite(entry.eta?.parties)),
-				)
-				.map((entry) => ({
-					t: entry.t,
-					value: mode === "cpd" ? entry.daily : entry.eta.parties,
-					baseline: finiteOrNull(entry.eta?.baseline),
-					growth: finiteOrNull(entry.eta?.growth),
-					cp: finiteOrNull(entry.cp),
-					daily: finiteOrNull(entry.daily),
-					model: typeof entry.model === "string" ? entry.model : null,
-				}))
+			const to = Math.min(view ? view[1] : Infinity, reached?.t ?? Infinity);
+			const inWindow = (entry) =>
+				Number.isFinite(entry?.t) && entry.t >= from && entry.t <= to;
+			const entries = (Array.isArray(log) ? log : []).filter(
+				(entry) =>
+					inWindow(entry) &&
+					(mode === "cpd"
+						? Number.isFinite(entry.daily)
+						: entry.target === target && Number.isFinite(entry.eta?.parties)),
+			);
+			// The crossing sample ends the ETA line even when it was logged
+			// for another target: its value is the real arrival.
+			if (
+				mode === "eta" &&
+				reached &&
+				inWindow(reached.entry) &&
+				!entries.includes(reached.entry)
+			)
+				entries.push(reached.entry);
+			const points = entries
+				.map((entry) => {
+					// Every series of the crossing sample ends at the real arrival.
+					const hit = mode === "eta" && reached !== null && entry.t === reached.t;
+					const eta = (v) => (hit ? reached.at : finiteOrNull(v));
+					return {
+						t: entry.t,
+						value: mode === "cpd" ? entry.daily : eta(entry.eta?.parties),
+						baseline: eta(entry.eta?.baseline),
+						growth: eta(entry.eta?.growth),
+						cp: finiteOrNull(entry.cp),
+						daily: finiteOrNull(entry.daily),
+						model: typeof entry.model === "string" ? entry.model : null,
+						reached: hit,
+					};
+				})
 				.sort((a, b) => a.t - b.t);
+			// Downsampling always keeps the last point, so the crossing stays.
 			return downsample(points);
 		}
 
@@ -209,17 +272,21 @@ Object.assign(
 
 		/** Gaussian kernel width as a share of the plotted time span. */
 		const SMOOTH_SIGMA = 0.025;
-		/** Time-weighted Gaussian smoothing of `key`; nulls stay null. */
+		/**
+		 * Time-weighted Gaussian smoothing of `key`; nulls stay null. The
+		 * reached point is the real arrival, so it is neither smoothed nor
+		 * blended into its neighbours.
+		 */
 		function smoothValues(points, key) {
 			const span = points.at(-1).t - points[0].t;
 			const sigma = span * SMOOTH_SIGMA;
 			return points.map((p) => {
-				if (p[key] === null || !sigma) return p[key];
+				if (p[key] === null || !sigma || p.reached) return p[key];
 				let sum = 0,
 					weight = 0;
 				for (const q of points) {
 					const d = q.t - p.t;
-					if (q[key] === null || Math.abs(d) > 3 * sigma) continue;
+					if (q[key] === null || q.reached || Math.abs(d) > 3 * sigma) continue;
 					const w = Math.exp((-d * d) / (2 * sigma * sigma));
 					sum += w * q[key];
 					weight += w;
@@ -286,10 +353,16 @@ Object.assign(
 			const plotted = [...smooth.value];
 			for (const key of overlays)
 				for (const v of smooth[key]) if (v !== null) plotted.push(v);
-			const [minV, maxV] = robustBounds(
+			let [minV, maxV] = robustBounds(
 				plotted,
 				options.mode === "cpd" ? 1 : 60000,
 			);
+			// A reached arrival is never clipped as an outlier: it is the level
+			// every forecast is judged against. Raw value, not smoothed.
+			if (points.at(-1).reached) {
+				minV = Math.min(minV, points.at(-1).value);
+				maxV = Math.max(maxV, points.at(-1).value);
+			}
 			const inside = (v) => v >= minV && v <= maxV;
 			const x = (t) =>
 				PAD_X + ((t - minT) / (maxT - minT || 1)) * (WIDTH - 2 * PAD_X);
@@ -331,6 +404,19 @@ Object.assign(
 					target.append(curves[key]);
 				}
 			}
+			// The crossing sample's ETA is the real arrival: a level to judge
+			// every earlier forecast against.
+			const reached = points.at(-1).reached ? points.at(-1).value : null;
+			if (reached !== null)
+				target.append(
+					svg("line", {
+						class: "eta-reached",
+						x1: 0,
+						x2: WIDTH,
+						y1: y(reached),
+						y2: y(reached),
+					}),
+				);
 			const trend = trendFit(
 				points.filter((_, i) => inside(smooth.value[i])),
 			);
@@ -350,7 +436,7 @@ Object.assign(
 			const dots = points.map((p, index) => {
 				const last = index === points.length - 1;
 				const dot = svg("circle", {
-					class: `eta-dot${last ? " last" : ""}${inside(smooth.value[index]) ? "" : " clipped"}`,
+					class: `eta-dot${last ? " last" : ""}${p.reached ? " reached" : ""}${inside(smooth.value[index]) ? "" : " clipped"}`,
 					cx: x(p.t).toFixed(1),
 					cy: y(smooth.value[index]).toFixed(1),
 					r: last ? 3 : 2,
@@ -378,6 +464,7 @@ Object.assign(
 				minT,
 				maxT,
 				trend,
+				reached,
 				clippedHigh: plotted.some((v) => v > maxV),
 				clippedLow: plotted.some((v) => v < minV),
 				first: values.find(inside) ?? values[0],
@@ -435,7 +522,8 @@ Object.assign(
 			let chart = null,
 				signature = "",
 				log = [],
-				target = 0;
+				target = 0,
+				floor = 0;
 
 			const settings = () => ({
 				range: state.range,
@@ -499,6 +587,12 @@ Object.assign(
 				}
 				const delta = chart.latest - chart.first;
 				const text = formatDelta(state.mode, delta);
+				if (state.mode === "eta" && chart.reached !== null) {
+					dom.etaChange.textContent = `Reached ${shortDate(chart.reached)}`;
+					if (text) dom.etaChange.title = `${text} vs first forecast`;
+					dom.etaChange.classList.add("reached");
+					return;
+				}
 				if (!text) return;
 				dom.etaChange.textContent = text;
 				const better = state.mode === "cpd" ? delta > 0 : delta < 0;
@@ -602,6 +696,7 @@ Object.assign(
 			function render() {
 				const query = {
 					target,
+					floor,
 					mode: state.mode,
 					range: RANGES[state.range],
 				};
@@ -619,6 +714,7 @@ Object.assign(
 						: [];
 				const next = [
 					target,
+					floor,
 					state.mode,
 					state.range,
 					state.view?.join("-"),
@@ -737,10 +833,15 @@ Object.assign(
 			});
 
 			return {
-				update(nextLog, nextTarget) {
-					if (nextTarget !== target) state.selection = null;
+				/** `nextFloor` is the threshold before `nextTarget` (0 for the first). */
+				update(nextLog, nextTarget, nextFloor = 0) {
+					if (nextTarget !== target) {
+						state.selection = null;
+						state.view = null;
+					}
 					log = nextLog;
 					target = nextTarget;
+					floor = nextFloor;
 					render();
 				},
 				setSettings(next) {

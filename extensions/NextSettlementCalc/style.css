@@ -662,6 +662,18 @@ select:focus-visible,
 .eta-change.later {
 	color: #f59e0b;
 }
+.eta-change.reached {
+	color: #34d399;
+}
+.eta-reached {
+	stroke: #34d399;
+	stroke-opacity: 0.7;
+	stroke-dasharray: 4 3;
+	vector-effect: non-scaling-stroke;
+}
+.eta-dot.reached {
+	fill: #34d399;
+}
 .eta-plot {
 	position: relative;
 	margin: 8px 0 12px;
@@ -752,6 +764,47 @@ select:focus-visible,
 .eta-reset:focus-visible {
 	outline: 2px solid var(--accent-emerald);
 	outline-offset: 1px;
+}
+/* With the ETA history open, tighten the hero so the chart fits in the popup. */
+.eta-open .app-container {
+	gap: 8px;
+}
+.eta-open .hero-section {
+	padding: 12px 14px 10px;
+}
+.eta-open .forecast-label {
+	margin-bottom: 4px;
+}
+.eta-open .countdown-value {
+	font-size: 28px;
+}
+.eta-open .copy-pill {
+	margin-top: 6px;
+}
+.eta-open .forecast-details {
+	margin-top: 6px;
+	line-height: 1.4;
+}
+.eta-open .progress-track {
+	margin-top: 8px;
+}
+.eta-open .cp-row {
+	margin-top: 6px;
+}
+.eta-open .prod-main {
+	padding: 0;
+}
+.eta-open .eta-history {
+	padding: 8px 10px;
+}
+.eta-open .eta-controls {
+	margin-top: 6px;
+}
+.eta-open .eta-plot {
+	margin: 6px 0 6px;
+}
+.eta-open .eta-foot {
+	margin-top: 4px;
 }
 body.chart-window {
 	width: auto;
