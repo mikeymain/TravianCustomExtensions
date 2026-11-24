@@ -76,7 +76,7 @@ Open the toolbar popup or **Options** page. Features are enabled by default and 
 | Adventure distance sort | Open the hero adventure list. Adventures appear nearest first. |
 | Village resource grand-total | Adds wood + clay + iron + crop totals beside village names on per-village resource/production statistics. |
 | Open unread reports | Click **Open Unread** beside Archive. Opens unread reports from the displayed page in background tabs. |
-| Loot Calculator | Select resource text, then **right-click → Calculate Troops Needed**. Choose tribe and carrying unit. Reports also show unit-count badges. Set default/per-server units in the **Loot Calculator** settings tab. |
+| Loot Calculator | Select resource text, then **right-click → Calculate Troops Needed**. Choose tribe and carrying unit. Reports also show unit-count badges. Oasis reports and the combat simulator show total resources gained and net resources. Set default/per-server units in the **Loot Calculator** settings tab. |
 | In-game to-do list | Add, edit, reorder, and complete village-specific tasks. Lists are saved locally; the widget can be dragged or collapsed. |
 | Skip builder-bonus ads | Mutes video-feature ads you start and moves them to a corner so the page stays usable; links you open meanwhile load in an overlay so the ad keeps playing. Announces when the ad finishes. The ad always plays at normal speed, and the extension never starts an ad on its own. |
 | Upgrade target values | On resource fields, **Production change** shows the difference between the two hourly rates in the game’s table. On building pages, the feature compares culture points, population and construction time. |
