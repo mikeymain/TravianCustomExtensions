@@ -164,3 +164,24 @@ test('bounty sort runs on /building, flips direction on a second pick, keeps the
     assert.equal(order(), 'BCAD', 'picking it fresh starts high to low again');
   } finally { h.close(); }
 });
+
+test('combat simulator gets total resources gained and net rows, rebuilt per simulation', async () => {
+  const icon = (cls, v) => `<td><div class="inlineIcon "><i class="${cls}"></i><span class="value">‭${v}‬</span></div></td>`;
+  const res = (r, v) => `<div class="inlineIcon resources"><i class="r${r}"></i><span class="value">${v}</span></div>`;
+  const results = (lost, defLost, each) => `<div class="results"><div class="combatStatistics"><table class="transparent"><tbody>
+    <tr><th>Combat strength</th>${icon('offence_medium', '1,600')}${icon('defence_medium', '380')}</tr>
+    <tr><th>Resources lost</th>${icon('resources_medium', lost)}${icon('resources_medium', defLost)}</tr>
+    </tbody></table><div class="additionalRewards"><span>Rewards</span><div class="resourceWrapper">${res(1, each)}${res(2, each)}${res(3, each)}${res(4, each)}</div></div></div></div>`;
+  const h = harness('/building?id=16&tt=3&screen=combatSimulator', `<div id="combatSimulator">${results('3,150', '4,800', 480)}</div>`);
+  const cells = sel => [...h.doc.querySelectorAll(`${sel} td .value`)].map(v => v.textContent);
+  try {
+    await wait(30);
+    assert.deepEqual(cells('.tlw-sim-total-row'), ['1,920']);
+    assert.deepEqual(cells('.tlw-net-row'), ['-1,230', '4,800']);
+    h.doc.getElementById('combatSimulator').innerHTML = results('1,000', '2,000', 1000);
+    await wait(400);
+    assert.equal(h.doc.querySelectorAll('.tlw-sim-total-row').length, 1, 'one total row after re-simulating');
+    assert.deepEqual(cells('.tlw-sim-total-row'), ['4,000']);
+    assert.deepEqual(cells('.tlw-net-row'), ['3,000', '2,000']);
+  } finally { h.close(); }
+});

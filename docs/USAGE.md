@@ -25,7 +25,7 @@ Replace the files in the same installed folder, click **Reload** in the extensio
 
 <a href="images/oasis-finder.png"><img src="images/oasis-finder.png" alt="Oasis Finder hero view" width="280" /></a>
 
-**Features:** Discovery/Update modes, scan coverage, local oasis database, observation ages, Hero/Troops views, hero-stat fetch, troop counts and smithy levels, optional hero inclusion, troop preview/cap, five risk levels, sort controls, density controls, draggable/collapsible panel, database and error viewers. Native farm-list name sorting groups oases by bonus type, then distance.
+**Features:** Discovery/Update modes, scan coverage, local oasis database, observation ages, Hero/Troops views, hero-stat fetch, troop counts and smithy levels, optional hero inclusion, troop preview/cap, five risk levels, sort controls, density controls, draggable/collapsible panel, a database viewer. Native farm-list name sorting groups oases by bonus type, then distance.
 
 **Usage:**
 
@@ -35,7 +35,7 @@ Replace the files in the same installed folder, click **Reload** in the extensio
 4. Choose a risk level and sort: **Best score**, **Net resources**, **Res / minute**, **Distance**, or **Res / HP**. Net resources includes modeled troop losses.
 5. Check observation age and current garrison before raiding. Coordinates open the map; **Send** opens a prefilled rally-point page. Sending the raid requires confirmation in the game.
 
-Unknown-age or incomplete readings are excluded. **View DB** shows stored targets, **Errors** shows scan problems, and **Clear DB** deletes the oasis cache.
+Unknown-age or incomplete readings are excluded. **View DB** shows stored targets. **Clear DB** deletes the oasis cache.
 
 <a href="images/oasis-troops.png"><img src="images/oasis-troops.png" alt="Oasis Finder troop view" width="280" /></a>
 
@@ -49,7 +49,7 @@ Unknown-age or incomplete readings are excluded. **View DB** shows stored target
 
 1. Open Travian and visit the relevant game pages to populate timers. Expand a category to view its alarms.
 2. Click **Add** for a custom reminder. Durations: `15` = 15 minutes, `1:30` = 1 minute 30 seconds, `0:45:00` = 45 minutes. `10pm` schedules the next occurrence on your computer's clock.
-3. Use **Presets** for reusable reminders. Pin or delete timers with their controls.
+3. Use **Presets** for reusable reminders. Click a **Farm List** timer card to restart its preset interval. Pin or delete timers with their controls.
 4. Set volume, enabled categories and the **All sounds** mute under **Sound Settings**. Allow browser notifications for desktop alerts.
 
 All active alarm countdowns use the same green timer text, including settlers and research. Category colors remain on names and accents.
@@ -139,18 +139,21 @@ Refreshes when you open the popup or click **Refresh**; there are no background 
 4. **Send to Indicator** saves the resource shortfall for the marketplace indicator, which offers **Pull ÷4** only when the total pool is short. **Pull from Hero** normally opens the game's transfer dialog with target amounts. When a target is available, each required amount appears in amber parentheses. In night mode, projected stock turns muted green when it meets or exceeds that resource's target. In the light theme, projected stock uses the dialog’s neutral text color. Check amounts and destination before confirming.
 5. If the native dialog is unavailable, **Pull from Hero** can navigate to hero inventory, fill the amounts, and submit the transfer automatically. A pull that doesn't reach the inventory within 30 seconds is dropped.
 
-## Night Mode
+<a id="night-mode"></a>
 
-<a href="images/night-mode.png"><img src="images/night-mode.png" alt="Night Mode toggle, button-color picker, and favorites" width="224" /></a>
+## Travian Dark Mode
 
-**Features:** dark theme, toolbar toggle, button-color picker/hex input, live preview, up to 12 saved favorites, and native button-color reset. Enabled by default.
+<a href="images/night-mode.png"><img src="images/night-mode.png" alt="Dark Mode and nighttime artwork toggles, button-color picker, and favorites" width="224" /></a>
+
+**Features:** dark theme, night-time village and resource field assets, button-color picker/hex input, live preview, up to 12 saved favorites, and native button-color reset. The dark theme and night-time assets are enabled by default.
 
 **Usage:**
 
 1. Refresh Travian after installing. Toggle the theme from the toolbar popup.
-2. Select a button color with the picker or hex field.
-3. Click **+** to save a favorite; click a swatch to apply it or its delete control to remove it.
-4. **Reset to default** restores native button colors.
+2. Use **Nighttime village and field art** to switch the artwork while keeping the dark theme active.
+3. Select a button color with the picker or hex field.
+4. Click **+** to save a favorite; click a swatch to apply it or its delete control to remove it.
+5. **Reset to default** restores native button colors.
 
 ## World Watch
 

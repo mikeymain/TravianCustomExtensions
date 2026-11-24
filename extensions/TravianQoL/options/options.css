@@ -665,7 +665,7 @@ body:has(#tab-counter.is-active) .app {
 	display: grid;
 	/* target is sized for "(-XXX|-XXX)" only; arrival flexes wide enough
 	   to fit "dd/mm/yyyy hh:mm:ss" + the native picker icon. */
-	grid-template-columns: 120px minmax(220px, 1fr) 70px 90px;
+	grid-template-columns: 120px minmax(220px, 1fr) 90px 70px 90px;
 	gap: 10px;
 	padding-bottom: 8px;
 	border-bottom: 1px solid var(--border-subtle);
