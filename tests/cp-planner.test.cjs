@@ -180,37 +180,45 @@ test("passive prediction remains accurate without celebrations", () => {
 	assert.ok(Math.abs(result.seconds - day * 2) < 0.001);
 });
 
-test("main forecast does not assume that historical building growth continues", () => {
-	const result = tsp.predictSettlement({
-		totalCp: 991,
-		passiveRate: 159 / day,
-		passiveAccel: 35 / (day * day),
-		target: 2000,
-	});
-	assert.ok(Math.abs(result.seconds - ((2000 - 991) / 159) * day) < 0.001);
-});
-test("main forecast continues measured growth, capped by the history trend", () => {
+test("main forecast continues the history growth trend, not measured swings", () => {
 	const base = { totalCp: 0, passiveRate: 100 / day, target: 110 };
 	// 100 CP/day growing 20 CP/day per day: 100 + 20 / 2 = 110 CP after a day.
-	const measured = tsp.predictSettlement({
-		...base,
-		measuredAccel: 20 / (day * day),
-		passiveAccel: 35 / (day * day),
-	});
-	assert.ok(Math.abs(measured.seconds - day) < 1);
-	const capped = tsp.predictSettlement({
+	for (const measured of [0, 5, 50]) {
+		const result = tsp.predictSettlement({
+			...base,
+			measuredAccel: measured / (day * day),
+			passiveAccel: 20 / (day * day),
+		});
+		assert.ok(Math.abs(result.seconds - day) < 1);
+	}
+});
+test("main forecast falls back to measured growth without a history trend", () => {
+	const base = { totalCp: 0, passiveRate: 100 / day, target: 110 };
+	for (const passiveAccel of [0, undefined]) {
+		const result = tsp.predictSettlement({
+			...base,
+			measuredAccel: 20 / (day * day),
+			passiveAccel,
+		});
+		assert.ok(Math.abs(result.seconds - day) < 1);
+	}
+	const flat = tsp.predictSettlement({ ...base, passiveAccel: 0 });
+	assert.ok(Math.abs(flat.seconds - 1.1 * day) < 1);
+});
+test("growth scenario takes the faster of history and measured growth", () => {
+	const base = { totalCp: 0, passiveRate: 100 / day, target: 110 };
+	const main = tsp.predictSettlement({
 		...base,
 		measuredAccel: 50 / (day * day),
 		passiveAccel: 20 / (day * day),
 	});
-	assert.ok(Math.abs(capped.seconds - day) < 1);
 	const growth = tsp.predictSettlement({
 		...base,
-		measuredAccel: 20 / (day * day),
-		passiveAccel: 35 / (day * day),
+		measuredAccel: 50 / (day * day),
+		passiveAccel: 20 / (day * day),
 		useGrowthTrend: true,
 	});
-	assert.ok(growth.seconds < measured.seconds - 1000);
+	assert.ok(growth.seconds < main.seconds - 1000);
 });
 test("measured growth needs half a day of readings within the window", () => {
 	const at = now + 4 * day * 1000;
@@ -234,6 +242,7 @@ test("growth is a separate scenario and never fabricates current CP", () => {
 		totalCp: 100,
 		passiveRate: 100 / day,
 		passiveAccel: 100 / (day * day),
+		measuredAccel: 200 / (day * day),
 		dt: day,
 		target: 1000,
 	};

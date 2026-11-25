@@ -42,6 +42,25 @@ test("per-slot CP is converted to cumulative CP for target checks", () => {
 	);
 	assert.equal(both.totalCp, 9500);
 });
+test("per-slot CP after a threshold is counted from the threshold reached", () => {
+	const page = (produced) =>
+		`<script>{"culturalPointsOverview":{"usedSlots":2,"cpProducedForNextSlot":${produced},"cpProductionTotal":500}}</script>`;
+	// CP crossed 8000 but the third village is not founded yet: usedSlots
+	// still counts from 2000, so 743 must be read as 8000 + 743.
+	const crossed = data.mergeScan(
+		{ totalCp: 7990, lastUpdate: at - 3600000, speed: 1 },
+		data.parsePage(page(743), origin, at),
+	);
+	assert.equal(crossed.totalCp, 8743);
+	// Before the crossing the slot base is right and stays as it is.
+	const before = data.mergeScan(
+		{ totalCp: 7900, lastUpdate: at - 3600000, speed: 1 },
+		data.parsePage(page(5950), origin, at),
+	);
+	assert.equal(before.totalCp, 7950);
+	// Without an earlier reading there is nothing to correct against.
+	assert.equal(data.mergeScan({}, data.parsePage(page(743), origin, at)).totalCp, 2743);
+});
 test("missing measurements remain missing while real zero is preserved", () => {
 	assert.equal(data.parsePage("<html>Login</html>", origin, at).hasData, false);
 	const scan = data.parsePage(
