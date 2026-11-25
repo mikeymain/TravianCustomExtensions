@@ -210,17 +210,17 @@ test('trade routes are recorded on the marketplace and shown in the production t
   const source = harness('/resources', village(100) + table, { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': saved });
   try {
     await wait(20);
-    const cells = [...source.doc.querySelectorAll('#production tbody tr')].map(r => [...r.querySelectorAll('td.tqol-tr')].map(td => td.textContent));
-    assert.deepEqual(cells, [['−21', '217'], ['−20', '248'], ['0', '238'], ['−40', '3940']]);
-    assert.equal(source.doc.querySelector('#production th').getAttribute('colspan'), '6');
+    const nets = [...source.doc.querySelectorAll('#production td.num')].map(td => td.textContent);
+    assert.deepEqual(nets, ['217', '248', '238', '3940']);
+    assert.equal(source.doc.querySelector('#production td.num span').title, 'Production 238, trade routes −21');
     source.w.TravianQoL.features.find(f => f.id === 'trade-route-production').destroy();
-    assert.equal(source.doc.querySelectorAll('td.tqol-tr').length, 0);
-    assert.equal(source.doc.querySelector('#production th').getAttribute('colspan'), '4');
+    assert.equal(source.doc.querySelectorAll('.tqol-tr-net').length, 0);
+    assert.equal(source.doc.querySelector('#production td.num').textContent, '‭238‬');
   } finally { source.close(); }
 
   const target = harness('/resources', village(200) + table, { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': saved });
   try {
     await wait(20);
-    assert.equal(target.doc.querySelector('#production tbody tr td.tqol-tr').textContent, '+20');
+    assert.equal(target.doc.querySelector('#production td.num').textContent, '258');
   } finally { target.close(); }
 });
