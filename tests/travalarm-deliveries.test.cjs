@@ -25,7 +25,7 @@ function page(html, url, stored = {}) {
   for (const f of ['state.js', 'helpers.js', 'fetchers.js', 'deliveries.js']) {
     vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), dom.getInternalVMContext());
   }
-  return { w, data, close: () => w.close() };
+  return { w, data, ready: w.eval('deliveriesReady'), close: () => w.close() };
 }
 
 const rallyRes = (a) => `<div class="res"><div class="inlineIconList resourceWrapper">${
@@ -62,8 +62,9 @@ const MARKET_URL = 'https://ts9.x1.example.travian.com/building?t=5&id=17';
 
 const KEY = '[ts9.x1.example]_777';
 
-test('rally overview caches returning raids with a bounty only', () => {
+test('rally overview caches returning raids with a bounty only', async () => {
   const p = page(rally(returning(600, [1, 2, 3, 4]) + returning(1200, [0, 0, 0, 0]) + returning(300) + outgoing), RALLY_URL);
+  await p.ready;
   try {
     const before = Date.now();
     p.w.scanDeliveries();
@@ -77,7 +78,7 @@ test('rally overview caches returning raids with a bounty only', () => {
 test('rally overview with no returning troops clears the village raids', () => {
   const stored = { _w4deliv: { [KEY]: { raids: [{ at: Date.now() + 3600000, res: [5, 5, 5, 5] }], merchants: [] } } };
   const p = page(rally(''), RALLY_URL, stored);
-  return new Promise(r => setTimeout(r, 0)).then(() => {
+  return p.ready.then(() => {
     try {
       p.w.scanDeliveries();
       assert.equal(p.data._w4deliv[KEY], undefined);
@@ -85,23 +86,43 @@ test('rally overview with no returning troops clears the village raids', () => {
   });
 });
 
+test('the rally point opened from the village view (/slot, no tab) is read as the overview', async () => {
+  const p = page(rally(returning(600, [7, 0, 0, 0])), 'https://ts9.x1.example.travian.com/slot?id=39');
+  await p.ready;
+  try {
+    p.w.scanDeliveries();
+    assert.equal(p.data._w4deliv[KEY].raids[0].res[0], 7);
+  } finally { p.close(); }
+});
+
+test('other rally point tabs are not read as the overview', async () => {
+  const stored = { _w4deliv: { [KEY]: { raids: [{ at: Date.now() + 3600000, res: [5, 5, 5, 5] }], merchants: [] } } };
+  const p = page(rally(''), 'https://ts9.x1.example.travian.com/building?id=16&tt=2', stored);
+  await p.ready;
+  try {
+    p.w.scanDeliveries();
+    assert.equal(p.data._w4deliv[KEY].raids.length, 1);
+  } finally { p.close(); }
+});
+
 test('a filtered rally view without returning troops keeps cached raids', async () => {
   const at = Date.now() + 3600000;
   const stored = { _w4deliv: { [KEY]: { raids: [{ at, res: [5, 5, 5, 5] }], merchants: [] } } };
   const p = page(rally(outgoing), RALLY_URL + '&filter=2', stored);
-  await new Promise(r => setTimeout(r, 0));
+  await p.ready;
   try {
     p.w.scanDeliveries();
     assert.equal(p.data._w4deliv[KEY].raids[0].at, at);
   } finally { p.close(); }
 });
 
-test('marketplace caches incoming deliveries and ignores outgoing and returning merchants', () => {
+test('marketplace caches incoming deliveries and ignores outgoing and returning merchants', async () => {
   const html = market({
     incoming: [marketDelivery('transport', [0, 0, 0, '6,206'], '01:57:44')],
     outgoing: [marketDelivery('transport', [75, 75, 75, 75], '00:01:56'), marketDelivery('return', [0, 0, 0, 600], '00:16:19')],
   });
   const p = page(html, MARKET_URL);
+  await p.ready;
   try {
     const before = Date.now();
     p.w.scanDeliveries();
@@ -115,7 +136,7 @@ test('marketplace caches incoming deliveries and ignores outgoing and returning 
 test('marketplace without an incoming group clears cached merchants', async () => {
   const stored = { _w4deliv: { [KEY]: { raids: [], merchants: [{ at: Date.now() + 3600000, res: [1, 1, 1, 1] }] } } };
   const p = page(market({ outgoing: [marketDelivery('transport', [75, 75, 75, 75], '00:01:56')] }), MARKET_URL, stored);
-  await new Promise(r => setTimeout(r, 0));
+  await p.ready;
   try {
     p.w.scanDeliveries();
     assert.equal(p.data._w4deliv[KEY], undefined);
@@ -127,7 +148,7 @@ test('a collapsed incoming list keeps cached deliveries after the last shown', a
   const stored = { _w4deliv: { [KEY]: { raids: [], merchants: [{ at: late, res: [1, 1, 1, 1] }] } } };
   const html = market({ incoming: [marketDelivery('transport', [100, 0, 0, 0], '00:10:00')], showAll: true });
   const p = page(html, MARKET_URL, stored);
-  await new Promise(r => setTimeout(r, 0));
+  await p.ready;
   try {
     p.w.scanDeliveries();
     const m = p.data._w4deliv[KEY].merchants;
@@ -143,7 +164,7 @@ test('upcomingDeliveries returns the active village events in hours, past ones d
     '[ts9.x1.example]_888': { raids: [{ at: now + 60000, res: [1, 1, 1, 1] }], merchants: [] },
   } };
   const p = page('', 'https://ts9.x1.example.travian.com/village', stored);
-  await new Promise(r => setTimeout(r, 0));
+  await p.ready;
   try {
     const ev = p.w.upcomingDeliveries();
     assert.equal(ev.length, 2);
@@ -152,8 +173,28 @@ test('upcomingDeliveries returns the active village events in hours, past ones d
   } finally { p.close(); }
 });
 
-test('unchanged deliveries are not written again', () => {
+test('a scan before the cache loads writes nothing; afterwards other entries survive', async () => {
+  const later = Date.now() + 3600000;
+  const stored = { _w4deliv: {
+    '[ts9.x1.example]_888': { raids: [{ at: later, res: [1, 1, 1, 1] }], merchants: [] },
+    [KEY]: { raids: [], merchants: [{ at: later, res: [0, 0, 0, 9] }] },
+  } };
+  const p = page(rally(returning(600, [1, 2, 3, 4])), RALLY_URL, stored);
+  try {
+    p.w.scanDeliveries();
+    assert.equal(Object.keys(p.data._w4deliv).length, 2);
+    assert.deepEqual([...p.data._w4deliv[KEY].raids], []);
+    await p.ready;
+    p.w.scanDeliveries();
+    assert.equal(p.data._w4deliv['[ts9.x1.example]_888'].raids[0].at, later);
+    assert.equal(p.data._w4deliv[KEY].merchants[0].at, later);
+    assert.equal(p.data._w4deliv[KEY].raids.length, 1);
+  } finally { p.close(); }
+});
+
+test('unchanged deliveries are not written again', async () => {
   const p = page(rally(returning(600, [1, 2, 3, 4])), RALLY_URL);
+  await p.ready;
   try {
     let writes = 0;
     const set = p.w.chrome.storage.local.set;
