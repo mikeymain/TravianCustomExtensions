@@ -40,6 +40,55 @@ test('npcEtaHours returns 0 when affordable and Infinity when unreachable', () =
   assert.equal(w.npcEtaHours([100, 100, 100, 100], [10, 10, 10, 10], [100, 100, 100, 100], 500), Infinity);
 });
 
+const BIG = [1e6, 1e6, 1e6, 1e6];
+
+test('npcEtaWithEvents with no events equals npcEtaHours', () => {
+  close(w.npcEtaWithEvents([450, 100, 100, 50], [100, 100, 100, 100], [500, 500, 500, 500], 1000, []), 0.5 + 100 / 300);
+});
+
+test('npcEtaWithEvents: a delivery makes the cost affordable on arrival', () => {
+  // 400/h from 400 needs 1h alone. A 600 delivery at 0.25h lifts the total from 500 to 1100.
+  close(w.npcEtaWithEvents([100, 100, 100, 100], [100, 100, 100, 100], BIG, 800, [
+    { inHours: 0.25, res: [600, 0, 0, 0] },
+  ]), 0.25);
+});
+
+test('npcEtaWithEvents: production reaches the cost before a later delivery', () => {
+  close(w.npcEtaWithEvents([100, 100, 100, 100], [100, 100, 100, 100], BIG, 800, [
+    { inHours: 2, res: [5000, 0, 0, 0] },
+  ]), 1);
+});
+
+test('npcEtaWithEvents: delivery overflow above the cap is lost', () => {
+  // At 0.1h wood is 410 and the delivery caps it at 500; total 520.
+  // Clay and iron then grow 200/h: 80 more takes 0.4h.
+  close(w.npcEtaWithEvents([400, 0, 0, 0], [100, 100, 100, 0], [500, 500, 500, 500], 600, [
+    { inHours: 0.1, res: [1000, 0, 0, 0] },
+  ]), 0.5);
+});
+
+test('npcEtaWithEvents: a crop delivery refills draining crop', () => {
+  // Crop drains to 0 at 1h. At 2h wood is 300; the 300 crop delivery makes 600.
+  close(w.npcEtaWithEvents([100, 0, 0, 100], [100, 0, 0, -100], BIG, 500, [
+    { inHours: 2, res: [0, 0, 0, 300] },
+  ]), 2);
+});
+
+test('npcEtaWithEvents ignores past and malformed events', () => {
+  close(w.npcEtaWithEvents([100, 100, 100, 100], [100, 100, 100, 100], BIG, 800, [
+    { inHours: -1, res: [5000, 0, 0, 0] },
+    { inHours: 0.5 },
+    { inHours: 0.5, res: [NaN, -50, 0, 0] },
+  ]), 1);
+});
+
+test('npcEtaWithEvents: a delivery makes an otherwise unreachable cost reachable', () => {
+  assert.equal(w.npcEtaHours([100, 100, 100, 100], [0, 0, 0, 0], BIG, 800), Infinity);
+  close(w.npcEtaWithEvents([100, 100, 100, 100], [0, 0, 0, 0], BIG, 800, [
+    { inHours: 3, res: [200, 200, 0, 0] },
+  ]), 3);
+});
+
 test('readPageResources reads the game inline resources script', () => {
   const page = load(`<script type="text/javascript">
     var resources = {
