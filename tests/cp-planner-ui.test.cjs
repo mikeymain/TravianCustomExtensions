@@ -390,10 +390,10 @@ test("ETA chart wheel zoom narrows the view and resets on double-click", async (
 	assert.equal(doc.querySelector("#etaPopout").hidden, false);
 	assert.deepEqual(p.errors, []);
 });
-test("ETA chart 8h range keeps only the last eight hours", async (t) => {
+test("ETA chart 48h range keeps only the last two days", async (t) => {
 	const HOUR = 3600000;
-	const log = Array.from({ length: 24 }, (_, i) => ({
-		t: at - (23 - i) * HOUR,
+	const log = Array.from({ length: 72 }, (_, i) => ({
+		t: at - (71 - i) * HOUR,
 		target: 2000,
 		eta: { parties: at + 9e7 - i * HOUR },
 	}));
@@ -404,8 +404,8 @@ test("ETA chart 8h range keeps only the last eight hours", async (t) => {
 	});
 	t.after(p.close);
 	const doc = p.w.document;
-	doc.querySelector('[data-range="8h"]').click();
+	doc.querySelector('[data-range="48h"]').click();
 	await p.flush();
-	assert.equal(doc.querySelectorAll("#etaChart circle").length, 9);
-	assert.equal(p.data.tsp_eta_chart.range, "8h");
+	assert.equal(doc.querySelectorAll("#etaChart circle").length, 49);
+	assert.equal(p.data.tsp_eta_chart.range, "48h");
 });
