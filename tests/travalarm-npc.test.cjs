@@ -62,3 +62,12 @@ test('readStorageCaps reads warehouse and granary from stockBar', () => {
   assert.deepEqual([...page.readStorageCaps()], [12000, 12000, 12000, 9600]);
   assert.deepEqual([...w.readStorageCaps()], [Infinity, Infinity, Infinity, Infinity]);
 });
+
+test('formatNpcCountdown shows hours and minutes, rounded up', () => {
+  assert.equal(w.formatNpcCountdown(0), '0m');
+  assert.equal(w.formatNpcCountdown(1), '1m');
+  assert.equal(w.formatNpcCountdown(45 * 60000), '45m');
+  assert.equal(w.formatNpcCountdown(60 * 60000), '1h 0m');
+  assert.equal(w.formatNpcCountdown((2 * 60 + 14) * 60000 + 1), '2h 15m');
+  assert.equal(w.formatNpcCountdown(-5000), '0m');
+});

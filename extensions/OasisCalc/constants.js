@@ -507,7 +507,6 @@ let scannedKeys = new Set();
 let sessionScannedOases = new Set();
 // Tombstones prevent async storage restoration from resurrecting cleared targets.
 let resolvedOases = new Set();
-let skippedOases = [];
 // Unit ids the user has toggled off in the Troops tab — excluded from all
 // troop calculations and the preview unit pool. Persisted in settings.
 let disabledUnits = new Set();

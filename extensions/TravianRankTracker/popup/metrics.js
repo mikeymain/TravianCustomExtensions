@@ -1,8 +1,8 @@
 /**
  * Rank Tracker 5.0 — chart metric definitions and history transforms.
  *
- * Dataset labels are storage keys for `graphPrefs` and `customGroups`; they
- * must stay byte-identical across versions. Colours are free to change.
+ * Datasets use their label as a storage key unless storageLabel provides
+ * the original name. Keep storage keys byte-identical across versions.
  */
 
 /**
@@ -10,6 +10,7 @@
  * (dashed line). `group` maps the metric into the picker.
  */
 const DATASETS_CONFIG = [
+	{ key: "rankAvg", label: "Average rank", color: "#f8f0da", dash: [6, 3], axis: "y", defHidden: true, group: "overview" },
 	{ key: "pointsOff", label: "Offensive Strength", color: "#ff9a9a", dash: [2, 2], axis: "y1", defHidden: true, ceil: true, group: "military" },
 	{ key: "pointsDef", label: "Defensive Strength", color: "#9de8a0", dash: [2, 2], axis: "y1", defHidden: true, ceil: true, group: "military" },
 	{ key: "rankOff", label: "Offensive Strength Rank", color: "#e06666", dash: null, axis: "y", defHidden: true, group: "military" },
@@ -26,6 +27,9 @@ const DATASETS_CONFIG = [
 	{ key: "valPop", label: "Population", color: "#f1efe9", dash: [2, 2], axis: "y1", defHidden: true, group: "population" },
 	{ key: "rankProd", label: "Prod/Day Rank", color: "#e7c24a", dash: null, axis: "y", defHidden: true, group: "production" },
 	{ key: "valProd", label: "Production per Hour", color: "#4fe0d2", dash: [2, 2], axis: "y1", defHidden: false, group: "production" },
+	{ key: "fieldsAndRaids", label: "Fields + raiding", color: "#a8df73", dash: [4, 2], axis: "y1", defHidden: true, perHour: true, group: "production" },
+	{ key: "raidIncome", label: "Raiding", storageLabel: "Raids", color: "#ff9d60", dash: [4, 2], axis: "y1", defHidden: true, perHour: true, group: "production" },
+	{ key: "raidIncomeNoAnimals", label: "Raiding (no animals)", storageLabel: "Raids (no animals)", color: "#e3b45f", dash: [4, 2], axis: "y1", defHidden: true, perHour: true, group: "production" },
 	{ key: "rankProdSoFar", label: "Prod So Far Rank", color: "#b8952c", dash: null, axis: "y", defHidden: true, group: "production" },
 	{ key: "valProdSoFar", label: "Total Production", color: "#2fb5a8", dash: [4, 2], axis: "y1", defHidden: false, group: "production" },
 	{ key: "valBounty", label: "Bounty (Raid Gained)", color: "#ff8f4d", dash: [4, 2], axis: "y1", defHidden: false, group: "raids" },
@@ -35,22 +39,27 @@ const DATASETS_CONFIG = [
 	{ key: "valCpSoFar", label: "Total CP", color: "#3fc46a", dash: [4, 2], axis: "y1", defHidden: true, group: "culture" },
 ];
 
+const DEFAULT_GRAPH_RANKS = DATASETS_CONFIG
+	.filter(({ axis, key }) => axis === "y" && !["rankAvg", "rankPvp", "rankDefTop"].includes(key))
+	.map(({ label }) => label);
+
 /** Picker sections in display order; `keys` lists DATASETS_CONFIG keys. */
 const METRIC_GROUPS = [
+	{ id: "overview", title: "Overview", keys: ["rankAvg"] },
 	{ id: "weekly", title: "Weekly", keys: ["rankPvp", "rankDefTop", "rankRob", "rankPve"] },
 	{ id: "raids", title: "Raiding", keys: ["valRob", "valRobExcludingPve", "valPve", "valPveResources", "valBounty"] },
 	{ id: "population", title: "Population", keys: ["rankPop", "valPop"] },
-	{ id: "production", title: "Production", keys: ["rankProd", "valProd", "rankProdSoFar", "valProdSoFar"] },
+	{ id: "production", title: "Production", keys: ["rankProd", "valProd", "fieldsAndRaids", "raidIncome", "raidIncomeNoAnimals", "rankProdSoFar", "valProdSoFar"] },
 	{ id: "culture", title: "Culture", keys: ["rankCp", "cpProd", "rankCpSoFar", "valCpSoFar"] },
 	{ id: "military", title: "Military", keys: ["rankOff", "pointsOff", "rankDef", "pointsDef"] },
 ];
 
-/** Picker labels inside a section; the full dataset label stays the storage key and tooltip. */
+/** Picker labels inside a section; the full dataset label stays the tooltip. */
 const METRIC_SHORT_LABELS = {
 	rankPvp: "Attack rank", rankDefTop: "Defense rank", rankRob: "Robbers rank", rankPve: "PvE rank",
 	valRob: "Raided", valRobExcludingPve: "Raided excl. PvE", valPve: "Animals killed", valPveResources: "Animal resources", valBounty: "Bounty",
 	rankPop: "Rank", valPop: "Population",
-	rankProd: "Rank", valProd: "Per hour", rankProdSoFar: "Total rank", valProdSoFar: "Total",
+	rankProd: "Rank", valProd: "Fields", rankProdSoFar: "Total rank", valProdSoFar: "Total",
 	rankCp: "Rank", cpProd: "Per day", rankCpSoFar: "Total rank", valCpSoFar: "Total",
 	rankOff: "Offense rank", pointsOff: "Offense", rankDef: "Defense rank", pointsDef: "Defense",
 };
@@ -98,7 +107,7 @@ const RANK_KEYS = [
  */
 function prepareHistory(hist) {
 	const points = (hist || []).map((item) => {
-		const point = { ...item };
+		const point = { ...item, rankAvg: calcAvgRank(item) };
 		if (point.valProd != null || point.pointsProd != null) point.valProd = grossProdOf(point);
 		if (point.valRob > 100_000_000_000) point.valRob = null;
 		if (point.valRob == null && point.valRes != null) point.valRob = point.valRes;
@@ -382,35 +391,16 @@ function withRolling3h(velocity, prepared) {
 	});
 }
 
-/** Hourly raid averages from raw, reset-safe totals, in either graph mode. */
-function withRaidHourly(data, prepared) {
-	const timestamps = data.map((point) => point.timestamp);
-	const rates = {};
-	for (const [key, source] of [["valRaidHourly", "valRobTotal"], ["valRaidHourlyExcludingPve", "valRobExcludingPveTotal"]]) {
-		const samples = prepared.filter((point) => Number.isFinite(point[source]))
-			.map((point) => ({ timestamp: point.timestamp, value: point[source] }));
-		rates[key] = rollingWindowGain(samples, timestamps).map((gain) => gain == null ? null : Math.round(gain / 3));
-	}
-	return data.map((point, i) => ({ ...point, valRaidHourly: rates.valRaidHourly[i], valRaidHourlyExcludingPve: rates.valRaidHourlyExcludingPve[i] }));
-}
-
-/**
- * Hourly raid averages for interval buckets: the average gain per hour
- * inside each bucket, in place of the trailing 3h window.
- *
- * @param {Array<Object>} buckets  - Output of aggregateInterval (or its rates).
- * @param {Array<Object>} prepared - Output of prepareHistory (raw, sorted).
- * @param {number} intervalMs
- * @returns {Array<Object>} New points.
- */
-function withRaidIntervalHourly(buckets, prepared, intervalMs) {
-	const rates = {};
-	for (const [key, source] of [["valRaidHourly", "valRobTotal"], ["valRaidHourlyExcludingPve", "valRobExcludingPveTotal"]]) {
-		const samples = prepared.filter((point) => Number.isFinite(point[source]))
-			.map((point) => ({ timestamp: point.timestamp, value: point[source] }));
-		rates[key] = buckets.map((bucket) => bucketRate(samples, bucket.timestamp, bucket.timestamp + intervalMs));
-	}
-	return buckets.map((point, i) => ({ ...point, valRaidHourly: rates.valRaidHourly[i], valRaidHourlyExcludingPve: rates.valRaidHourlyExcludingPve[i] }));
+/** Hourly income at each saved observation, using the same readers as Now. */
+function withHourlyIncome(prepared) {
+	const raids = preparedRaidRateReader(prepared, "valBountyTotal");
+	const noAnimals = preparedRaidRateReader(prepared, "valRobExcludingPveTotal");
+	return prepared.map(point => ({
+		...point,
+		fieldsAndRaids: incomeOf(point, raids),
+		raidIncome: raids(point),
+		raidIncomeNoAnimals: noAnimals(point),
+	}));
 }
 
 /**
@@ -579,7 +569,11 @@ function hvValueAxisPlugin() {
 			const rankVisible = chart.data.datasets.some((ds, i) => ds.yAxisID === "y" && chart.isDatasetVisible(i));
 			const { y, y1 } = chart.options.scales;
 			const position = rankVisible ? "right" : "left";
-			if (y.display === rankVisible && y1.position === position) return;
+			const values = chart.data.datasets.filter((ds, i) => ds.yAxisID === "y1" && chart.isDatasetVisible(i));
+			const title = values.length && values.every(ds => ds.hourlyResources)
+				? "Resources / h" : popupState.isVelocityMode ? "Value / h" : "Value";
+			if (y.display === rankVisible && y1.position === position && y1.title.text === title) return;
+			y1.title.text = title;
 			y.display = rankVisible;
 			y1.position = position;
 			y1.grid.drawOnChartArea = !rankVisible;
@@ -588,10 +582,15 @@ function hvValueAxisPlugin() {
 	};
 }
 
+/** Tooltip number: grouped, at most one decimal, so 605.7 never reads as 605,727. */
+function hvTooltipNum(n) {
+	return n.toLocaleString(undefined, { maximumFractionDigits: 1 });
+}
+
 /** Tooltip label: value plus change from the previous non-null point. */
 function hvTooltipLabel(context) {
 	let lbl = context.dataset.label ? `${context.dataset.label}: ` : "";
-	if (context.parsed.y !== null) lbl += context.parsed.y.toLocaleString();
+	if (context.parsed.y !== null) lbl += hvTooltipNum(context.parsed.y);
 	if (context.dataset.perHour) lbl += " / h";
 	if (!popupState.isVelocityMode && context.dataIndex > 0) {
 		const values = context.dataset.comparisonData || context.dataset.data;
@@ -605,7 +604,7 @@ function hvTooltipLabel(context) {
 		}
 		if (prev != null && curr != null) {
 			const d = curr - prev;
-			if (d !== 0) lbl += ` (${d > 0 ? "+" : ""}${d.toLocaleString()})`;
+			if (Math.abs(d) >= 0.05) lbl += ` (${d > 0 ? "+" : ""}${hvTooltipNum(d)})`;
 		}
 	}
 	return lbl;

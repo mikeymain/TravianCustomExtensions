@@ -1,7 +1,13 @@
 {
+	"browser_specific_settings": {
+		"gecko": {
+			"id": "travalarm@travian-extensions.mikeymain"
+		}
+	},
 	"manifest_version": 3,
+	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA33wv5ae90ycn0WVFQs2t/vM1UCz1eLOubWZSRH6Wksayi5lNJU+T/HKLyAiSKUf+vSkCDVfP1j69j8GKLs9SnIDvJax0nJ9KGrx/SWKyyMG6ftOe4yzY6iCnwsTMt2r+9+FmwydBe9IJMAkT+Peoc1GcGQ6z1H37ksu60E2G0CJI5eyxvvNOIG/zEtONIAcosrBjO2B5bvl/GOFNSPJQJiDuYEonwgpZ7LL9bUSd3nTj6aDt4PK2yxT9aoeDlMrmkcue4T5RcHpyuQlP1UhzCAb8qB2RVyvpHyaeU/hrw4P/skjpbg00tjlA2ybnlbQ7aT230YQhHNTrmuSjGWtJmwIDAQAB",
 	"name": "TravAlarm",
-	"version": "3.60",
+	"version": "3.67",
 	"description": "Get incoming attack alerts and track Travian building, troop training and research timers, plus custom reminders.",
 	"permissions": [
 		"notifications",
@@ -13,7 +19,12 @@
 	],
 	"host_permissions": ["*://*.travian.com/*"],
 	"background": {
-		"service_worker": "background.js"
+		"service_worker": "background.js",
+		"scripts": ["attack-state.js", "offscreen.js", "background.js"]
+	},
+	"action": {
+		"default_title": "TravAlarm",
+		"default_popup": "popup.html"
 	},
 	"icons": {
 		"16": "icon16.png",
@@ -36,6 +47,7 @@
 				"fetchers.js",
 				"scanners.js",
 				"world-timers.js",
+				"layout.js",
 				"ui.js",
 				"server-ignore.js",
 				"content.js"

@@ -1,8 +1,13 @@
 {
+	"browser_specific_settings": {
+		"gecko": {
+			"id": "night-mode@travian-extensions.mikeymain"
+		}
+	},
 	"manifest_version": 3,
-	"name": "Travian Dark Mod",
-	"version": "2.7.2",
-	"description": "Unofficial dark theme for Travian: Legends, with an on/off toggle and custom button colours.",
+	"name": "Travian Dark Mode",
+	"version": "2.7.4",
+	"description": "Unofficial Travian: Legends dark theme. Night-time village and field assets are on by default, with a toggle to turn them off.",
 	"author": "Miguel Rocha",
 	"icons": {
 		"16": "icons/icon16.png",

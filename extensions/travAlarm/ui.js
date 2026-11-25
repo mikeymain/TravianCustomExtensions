@@ -138,6 +138,19 @@ const TRAINING_BUILDING_COLORS = [
   ["Hospital", "tw-type-red"],
 ];
 
+/**
+ * Key for a user-chosen colour (see layout.js): the category, or
+ * "t:<Building>" for training rows that have their own building colour.
+ */
+function getColorKey(a) {
+  const type = classifyAlarm(a);
+  if (type === "training") {
+    const hit = TRAINING_BUILDING_COLORS.find(([b]) => a.name.includes(`🎓 ${b}`));
+    if (hit) return `t:${hit[0]}`;
+  }
+  return SECTION_META[type] ? type : "building";
+}
+
 function getTypeColorClass(a) {
   const type = classifyAlarm(a);
   if (type === "training") {
@@ -691,7 +704,7 @@ function createSectionNode(type, meta) {
   section.innerHTML = `
         <div class="tw-section-header">
             ${iconHtml}
-            <span class="tw-section-label" style="color: ${meta.color}">${meta.label}</span>
+            <span class="tw-section-label" style="color: var(--tw-sec-${type}, ${meta.color})">${meta.label}</span>
             <span class="tw-section-next-village"></span>
             <span class="tw-section-count">0</span>
             <button type="button" class="tw-section-clear" title="Clear all ${meta.label} timers" aria-label="Clear all ${meta.label} timers">${makeUiIcon("trash")}</button>
@@ -815,6 +828,7 @@ function createAlarmNode(a, uniqueId) {
   const div = document.createElement("div");
   div.className = `tw-alarm ${typeClass} ${pinnedClass}`;
   div.dataset.uid = uniqueId;
+  div.dataset.cat = getColorKey(a);
 
   const editBtnHtml = isCustom
     ? `<button type="button" class="tw-act-edit" title="Edit" aria-label="Edit">${makeUiIcon("pencil")}</button>`
@@ -1130,7 +1144,7 @@ function tick() {
       if (ref.finishNode) ref.finishNode.textContent = fTime;
     }
 
-    const s = Math.max(0, ((a.scheduledTime - now) / 1000) | 0);
+    const s = Math.max(0, Math.ceil((a.scheduledTime - now) / 1000));
     const isSilenced = silencedAlarms.has(uniqueId) || a.silenced;
     const newText = s === 0 ? "DONE" : formatHMS(s);
     if (ref.lastText !== newText) ref.timeNode.textContent = newText;
@@ -1536,6 +1550,11 @@ function createWidget() {
       syncState();
     }
   };
+
+  // Drag by the titlebar and apply the toolbar-popup display settings.
+  initWidgetLayout(div, () => {
+    if (!div.classList.contains("is-minimized")) minBtn.onclick();
+  }).catch((error) => console.warn("TravAlarm layout settings failed", error));
 
   return { timerWidget: div, listContainer, toggleBtn, audioBtn };
 }

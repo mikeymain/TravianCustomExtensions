@@ -644,7 +644,6 @@ function createUI() {
 
             <div class="_vpfooter _vpactions">
                 <button id="_vpclear-db" class="_vpbtn _vpbtn-sm">Clear DB</button>
-                <button id="_vperrors-btn" class="_vpbtn _vpbtn-warn">Errors</button>
                 <button id="_vpview-db" class="_vpbtn _vpbtn-sm">View DB</button>
                 <span id="_vpdb-count" class="_vpdb-count">0 stored</span>
             </div>
@@ -870,7 +869,6 @@ function createUI() {
   });
 
   document.getElementById("_vpclear-db").onclick = clearDatabase;
-  document.getElementById("_vperrors-btn").onclick = showErrors;
   document.getElementById("_vpview-db").onclick = viewDatabase;
   document.getElementById("_vpdb-close").onclick = closeDatabaseView;
   document.getElementById("_vpmodal-clear").onclick = () => {

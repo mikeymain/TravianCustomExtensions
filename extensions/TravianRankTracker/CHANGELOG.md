@@ -1,5 +1,48 @@
 # Rank Tracker changelog
 
+## Rank Tracker 5.1.17 — 2026-11-24
+
+- Adds raid income to the game's production figures: the Production per hour table on the resources page, and the Production and Full in / Empty in lines in the stock bar tooltips. Raid income per hour is split evenly over the four resources and is ignored when the latest statistics sample is over 24 hours old.
+
+## Rank Tracker 5.1.16 — 2026-11-24
+
+- Sends the raid income per hour to TravAlarm for its FNPC time, through extension messaging only. Nothing is written to the game page.
+
+## Rank Tracker 5.1.15 — 2026-11-24
+
+- Graph tooltips show at most one decimal, so an average rank of 605.7 no longer reads as 605,727.
+- Moves Absolute / Per hour next to Time Interval, removing the empty gap in the Graph toolbar.
+
+## Rank Tracker 5.1.14 — 2026-11-22
+
+- Adds Average rank under Graph → Filters → Overview, using the same calculation as Now.
+- Renames the graph controls to Filters, Time Interval, and Average Over, and clarifies the Fields and Raiding labels. Saved metric selections and groups retain their existing references.
+
+## Rank Tracker 5.1.13 — 2026-11-21
+
+- Moves Choose metrics to the top of Graph and clarifies the Show last and Group points controls.
+- Starts Graph with the Ranks group, which includes general ranks plus weekly PvE and Robbers.
+
+## Rank Tracker 5.1.12 — 2026-11-21
+
+- Makes the background script compatible with both service workers and background pages.
+
+## Rank Tracker 5.1.11 — 2026-11-21
+
+- Aligns graph time controls on the left and puts Metrics, saved groups, and Scale on the right above the chart.
+
+## Rank Tracker 5.1.10 — 2026-11-21
+
+- Gives the chart the full popup width, puts Window and Interval controls above it, and opens all metric categories from one button.
+
+## Rank Tracker 5.1.9 — 2026-11-20
+
+- Graph metric categories expand one at a time so the picker fits without scrolling.
+
+## Rank Tracker 5.1.8 — 2026-11-20
+
+- History → Production now plots **Fields + raiding**, **Raids**, and **Raids (no animals)** in resources per hour. Each uses the same trailing hour as Now. Only the combined line includes field production.
+
 ## Rank Tracker 5.1.5 — 2026-11-19
 
 - Now: the average rank no longer shows the change since the last open; 1h, 3h, 1d and 7d remain.

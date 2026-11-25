@@ -25,7 +25,7 @@ independently — there is no shared build step.
 | [TravAlarm](extensions/travAlarm/) | Incoming attack alerts, building and training timers, and custom reminders. |
 | [`TravianQoL`](extensions/TravianQoL/) | Small quality-of-life tweaks; each feature toggles independently. |
 | [`TravianRankTracker`](extensions/TravianRankTracker/) | Tracks Top 10 ranks, General stats and village strength. |
-| [`travian_night_mode`](extensions/travian_night_mode/) | Dark theme overlay with a persistent toggle. |
+| [Travian Dark Mode](extensions/travian_night_mode/) | Dark theme with optional night-time village and field assets, enabled by default. |
 | [`WorldWatch`](extensions/WorldWatch/) | Tracks a world's public map.sql over time: spawn ring, population gains, alliances. |
 
 [`extensions/shared-assets/`](extensions/shared-assets/) holds resource and troop

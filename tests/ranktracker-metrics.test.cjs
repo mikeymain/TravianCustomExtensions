@@ -8,30 +8,13 @@ const root = path.join(__dirname, '../extensions/TravianRankTracker');
 const FILES = ['utils.js', 'popup/format.js', 'popup/metrics.js', 'popup/now-view.js'];
 const HOUR = 3_600_000;
 
-test('graph raid averages include and exclude animals over a full trailing 3h', () => {
+test('history separates fields, raid income and raid income excluding animals', () => {
   const run = load();
-  const hist = JSON.stringify([
-    { timestamp: 0, valRob: 9000, valPve: 10 },
-    { timestamp: HOUR, valRob: 10000, valPve: 12 },
-    { timestamp: 2 * HOUR, valRob: 500, valPve: 1 },
-    { timestamp: 3 * HOUR, valRob: 1500, valPve: 3 },
-  ]);
-  const out = run(`(() => {
-    const prepared = prepareHistory(${hist});
-    return withRaidHourly(prepared, prepared).map(p => [p.valRaidHourly, p.valRaidHourlyExcludingPve]);
-  })()`);
-  assert.deepEqual(JSON.parse(JSON.stringify(out)), [[null, null], [null, null], [null, null], [833, 567]]);
-  assert.equal(run('withRaidHourly([{timestamp: 0}], [])[0].valRaidHourly'), null);
-  const modes = run(`(() => {
-    const prepared = prepareHistory(${hist});
-    const times = [{timestamp: 3 * ${HOUR}}];
-    return [withRaidHourly(times, prepared), withRaidHourly(withRolling3h(toVelocity(times), prepared), prepared)]
-      .map(points => [points[0].valRaidHourly, points[0].valRaidHourlyExcludingPve]);
-  })()`);
-  assert.deepEqual(JSON.parse(JSON.stringify(modes)), [[833, 567], [833, 567]]);
-  assert.equal(run(`withRaidHourly([{timestamp: 3 * ${HOUR}}], prepareHistory([
-    {timestamp: 0, valRob: 0}, {timestamp: 3 * ${HOUR}, valRob: 3000}
-  ]))[0].valRaidHourlyExcludingPve`), null);
+  const values = run(`withHourlyIncome(prepareHistory([
+    {timestamp: 0, valProd: 1000, valBounty: 8000, valRob: 9000, valPve: 10},
+    {timestamp: 3600000, valProd: 1200, valBounty: 8500, valRob: 9600, valPve: 12}
+  ])).map(p => [p.fieldsAndRaids, p.raidIncome, p.raidIncomeNoAnimals])`);
+  assert.deepEqual(JSON.parse(JSON.stringify(values)), [[1000, null, null], [1700, 500, 280]]);
 });
 
 function load() {
@@ -100,32 +83,32 @@ test('drag compare finds the nearest values inside the selection', () => {
   assert.equal(run('compareEdgeValues([null, 4, null], 0, 2)'), null);
 });
 
-test('prod per hour Fields + raiding adds trailing 3h raid income per hour to production', () => {
+test('prod per hour Fields + raiding adds trailing 1h raid income per hour to production', () => {
   const run = load();
-  // Bounty grows 3000 every hour: raid income 3000/h over the trailing 3h.
+  // Bounty grows 3000 every hour: raid income 3000/h over the trailing hour.
   const hist = JSON.stringify(Array.from({ length: 5 }, (_, i) => ({ timestamp: i * HOUR, valProd: 1000, valBounty: i * 3000 })));
   const out = run(`(() => {
     const hist = ${hist};
     const data = hist[hist.length - 1];
     const rate = raidRateReader(hist.slice(0, -1), data);
     const parts = incomeParts(rate, raidRateReader(hist.slice(0, -1), data, "valRobExcludingPveTotal")).map((p) => [p.name, p.read(data)]);
-    return { now: incomeOf(data, rate), early: incomeOf(hist[1], rate), parts };
+    return { now: incomeOf(data, rate), early: incomeOf(hist[0], rate), parts };
   })()`);
   assert.equal(out.now, 4000);
   assert.equal(out.early, 1000); // window starts before the first sample: production only
   assert.deepEqual(JSON.parse(JSON.stringify(out.parts)), [['Fields + raiding', 4000], ['Raids', 3000], ['Raids (no animals)', null]]);
 });
 
-test('raid income per hour averages the past 3 hours only', () => {
+test('raid income per hour averages the past hour only', () => {
   const run = load();
-  // No raids for 2h, then 2000 per hour: 3h window gives 1333/h (a 2h window would give 2000/h).
+  // No raids for 2h, then 2000 per hour: the latest hour earns 2000.
   const hist = JSON.stringify([0, 0, 0, 2000, 4000].map((bounty, i) => ({ timestamp: i * HOUR, valProd: 1000, valBounty: bounty })));
   const out = run(`(() => {
     const hist = ${hist};
     const data = hist[hist.length - 1];
     return raidRateReader(hist.slice(0, -1), data)(data);
   })()`);
-  assert.equal(out, 1333);
+  assert.equal(out, 2000);
 });
 
 test('prod per hour uses gross production per day / 24, as the rank does', () => {
@@ -145,7 +128,7 @@ test('prod per hour uses gross production per day / 24, as the rank does', () =>
     { timestamp: 2 * HOUR, valRob: 500, valPve: 1 },
     { timestamp: 3 * HOUR, valRob: 1500, valPve: 3 },
   ]);
-  assert.equal(run(`(() => { const h = ${hist}; return raidRateReader(h, h[3], "valRobExcludingPveTotal")(h[3]); })()`), 567);
+  assert.equal(run(`(() => { const h = ${hist}; return raidRateReader(h, h[3], "valRobExcludingPveTotal")(h[3]); })()`), 680);
   assert.equal(run(`raidRateReader([{timestamp: 0, valRob: 0}], {timestamp: ${3 * HOUR}, valRob: 3000}, "valRobExcludingPveTotal")({timestamp: ${3 * HOUR}})`), null);
 });
 
@@ -189,4 +172,32 @@ test('weekly buckets start on Monday 00:00 local time', () => {
   const hours = run('new Date(bucketStart(Date.UTC(2026, 10, 19, 15), GRAPH_INTERVALS["1w"])).getHours()');
   assert.equal(day, 1);
   assert.equal(hours, 0);
+});
+
+
+test('the default graph group matches the nine ranks used in the overview', () => {
+  const run = load();
+  assert.deepEqual([...run('DEFAULT_GRAPH_RANKS')].sort(), [...run(`DATASETS_CONFIG
+    .filter(cfg => NOW_GEN_RANK_KEYS.includes(cfg.key))
+    .map(cfg => cfg.label)`)].sort());
+});
+
+test('graph average rank matches Now for historical snapshots and is opt-in', () => {
+  const run = load();
+  assert.deepEqual([...run(`prepareHistory([
+    {timestamp: 0, rankPop: 20, rankPvp: 1, rankDefTop: 1, top10: [{label: 'PvE of the week', rank: 30}]},
+    {timestamp: 3600000, rankPop: 14, rankPve: 26},
+    {timestamp: 7200000, rankPvp: 1}
+  ]).map(point => point.rankAvg)`)], [25, 20, null]);
+  assert.equal(run('METRIC_GROUPS[0].keys.includes("rankAvg")'), true);
+  assert.equal(run('DEFAULT_GRAPH_RANKS.includes("Average rank")'), false);
+});
+
+test('renamed raiding metrics keep the storage labels used by existing saved groups', () => {
+  const run = load();
+  assert.deepEqual(JSON.parse(JSON.stringify(run(`DATASETS_CONFIG
+    .filter(cfg => cfg.key === "raidIncome" || cfg.key === "raidIncomeNoAnimals")
+    .map(cfg => [cfg.label, cfg.storageLabel])`))), [
+    ['Raiding', 'Raids'], ['Raiding (no animals)', 'Raids (no animals)']
+  ]);
 });

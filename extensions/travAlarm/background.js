@@ -8,7 +8,7 @@
 
 /* global chrome */
 
-importScripts("attack-state.js");
+if (typeof importScripts === "function") importScripts("attack-state.js");
 
 let alarms = [];
 let dismissedAttacks = [];
@@ -70,6 +70,7 @@ if (chrome.idle) {
 }
 
 const DUPLICATE_THRESHOLD_MS = 5000; // two alarms with the same name within 5s = duplicate
+const isStickyPreset = (type) => type === "farmlist" || type === "daily";
 
 // ==========================================
 // CONTEXT MENU
@@ -160,7 +161,16 @@ function schedulePreciseTick() {
 const generateId = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
+async function sendAudioMessage(message) {
+  if (typeof handleTravAlarmAudio === "function") {
+    handleTravAlarmAudio(message);
+    return;
+  }
+  await chrome.runtime.sendMessage(message);
+}
+
 async function ensureOffscreen() {
+  if (!chrome.offscreen) return;
   try {
     await chrome.offscreen.createDocument({
       url: "offscreen.html",
@@ -217,7 +227,7 @@ function syncAlarmSound(attackEvents, normal) {
       !a.noSound && a.scheduledTime <= Date.now() && isCategoryAudible(classifyAlarmCategory(a)));
     message.volume = volume;
     try {
-      await chrome.runtime.sendMessage(message);
+      await sendAudioMessage(message);
     } catch (error) {
       if (normal || attackEvents.length) throw error;
     }
@@ -226,7 +236,7 @@ function syncAlarmSound(attackEvents, normal) {
 
 function stopAlarmSound() {
   syncAlarmSound([], false);
-  soundQueue = soundQueue.then(() => chrome.runtime.sendMessage({ type: "STOP_SOUND" }))
+  soundQueue = soundQueue.then(() => sendAudioMessage({ type: "STOP_SOUND" }))
     .catch(error => console.warn("TravAlarm audio stop failed", error));
 }
 
@@ -453,6 +463,9 @@ function handleMessage(msg, sender, sendResponse) {
           return;
         }
 
+        const stickyPreset = isStickyPreset(newB.customType);
+        const matchesName = (a) => a.name === newB.name &&
+          (a.customType === newB.customType || (!stickyPreset && !isStickyPreset(a.customType)));
         // For refreshable types, update an existing alarm in-place rather than creating a duplicate.
         // resource/storage: skip update if silenced and already past due (user dismissed it).
         // culture: update time but keep silenced state (no auto-un-silence on cultural alarms).
@@ -479,14 +492,12 @@ function handleMessage(msg, sender, sendResponse) {
               (a) => a.customType === "hero" && a.name.endsWith(newServerTag),
             );
           } else {
-            existing = alarms.find((a) => a.name === newB.name);
+            existing = alarms.find(matchesName);
           }
           if (existing) {
-            if (newB.customType === "farmlist" || newB.customType === "daily") {
-              existing.scheduledTime = newScheduledTime;
-              existing.notified = false;
-              existing.silenced = false;
-              return;
+            if (stickyPreset) {
+              existing.createdAt = now;
+              existing.recurring = newB.recurring ?? existing.recurring;
             }
 
             if (newB.customType === "hero") {
@@ -503,7 +514,7 @@ function handleMessage(msg, sender, sendResponse) {
 
         const isDuplicate = alarms.some(
           (a) =>
-            a.name === newB.name &&
+            matchesName(a) &&
             Math.abs(a.scheduledTime - newScheduledTime) <
               DUPLICATE_THRESHOLD_MS,
         );
@@ -612,9 +623,16 @@ function handleMessage(msg, sender, sendResponse) {
       const alarmToEdit = alarms.find((a) => a.id === msg.id);
       if (alarmToEdit && alarmToEdit.customType !== "attack") {
         if (msg.newName) alarmToEdit.name = msg.newName;
-        if (msg.newDelay) {
-          alarmToEdit.scheduledTime = Date.now() + msg.newDelay;
-          alarmToEdit.createdAt = Date.now();
+        // A Farm List card sends a delay without a name when clicked to reset.
+        // Use the saved interval because the card may still have an older copy.
+        const delay = alarmToEdit.customType === "farmlist" && msg.newName === undefined &&
+          msg.newDelay !== undefined && alarmToEdit.recurring > 0
+          ? alarmToEdit.recurring
+          : msg.newDelay;
+        if (delay) {
+          const now = Date.now();
+          alarmToEdit.scheduledTime = now + delay;
+          alarmToEdit.createdAt = now;
           alarmToEdit.notified = false;
           alarmToEdit.silenced = false;
         }
@@ -722,9 +740,9 @@ function handleMessage(msg, sender, sendResponse) {
       if (!sender.tab) break;
       volume = msg.volume;
       saveState();
-      ensureOffscreen().then(() => {
-        chrome.runtime.sendMessage({ type: "SET_VOLUME", volume });
-      });
+      ensureOffscreen()
+        .then(() => sendAudioMessage({ type: "SET_VOLUME", volume }))
+        .catch(error => console.warn("TravAlarm audio volume update failed", error));
       break;
   }
 }
@@ -738,4 +756,35 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (pending !== true) sendResponse({ ok: true });
   }).catch(error => sendResponse({ ok: false, error: String(error) }));
   return true;
+});
+
+// Raid income per hour pushed by Travian Rank Tracker's background for the
+// FNPC time. Only extensions can send these messages; values are validated
+// and stored per game origin under _w4raid.
+const RAID_INCOME_KEY = "_w4raid";
+const RAID_ORIGIN_RE = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.travian\.(com|org|net|us|de)$/;
+const RAID_PER_HOUR_MAX = 1e6;
+
+function validRaidIncome(msg) {
+  return (
+    msg?.type === "RAID_INCOME" &&
+    typeof msg.origin === "string" &&
+    RAID_ORIGIN_RE.test(msg.origin) &&
+    Number.isFinite(msg.perHour) &&
+    msg.perHour >= 0 &&
+    msg.perHour <= RAID_PER_HOUR_MAX &&
+    Number.isFinite(msg.updatedAt) &&
+    msg.updatedAt <= Date.now() + 60000
+  );
+}
+
+chrome.runtime.onMessageExternal.addListener((msg) => {
+  if (!validRaidIncome(msg)) return;
+  chrome.storage.local.get(RAID_INCOME_KEY).then((r) => {
+    const all = r[RAID_INCOME_KEY] || {};
+    const prev = all[msg.origin];
+    if (prev && prev.perHour === msg.perHour && prev.updatedAt === msg.updatedAt) return;
+    const next = { ...all, [msg.origin]: { perHour: msg.perHour, updatedAt: msg.updatedAt } };
+    return chrome.storage.local.set({ [RAID_INCOME_KEY]: next });
+  }).catch(() => {});
 });

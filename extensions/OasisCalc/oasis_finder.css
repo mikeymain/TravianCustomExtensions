@@ -1045,15 +1045,6 @@
 ._vpbtn-sm:hover {
   color: #e6e8ea;
 }
-._vpbtn-warn {
-  color: #e8786b;
-  background: #1d1416;
-  border: 1px solid #3a2226;
-  padding: 3px 7px;
-}
-._vpbtn-warn:hover {
-  color: #ef8d80;
-}
 #_vppanel ._vpfooter > ._vpbtn {
   padding: 2px 7px;
   font-size: 10px;
@@ -1070,7 +1061,7 @@
   color: #848a94;
 }
 
-/* ============================ DB / Errors modal ============================ */
+/* ============================ Database modal ============================ */
 ._vpmodal {
   display: none;
   position: fixed;
@@ -1304,8 +1295,8 @@
   color: #8b929c;
 }
 
-._vpmodal-dialog:not(._vpmodal-errors) ._vpdb-colhead,
-._vpmodal-dialog:not(._vpmodal-errors) ._vpmodal-item {
+._vpmodal-dialog ._vpdb-colhead,
+._vpmodal-dialog ._vpmodal-item {
   display: grid;
   grid-template-columns: 74px 50px 118px minmax(0, 1fr) 56px;
   gap: 8px;
@@ -1332,8 +1323,8 @@
 ._vpcol-res,
 ._vpdb-res { text-align: right; }
 
-._vpmodal-dialog:not(._vpmodal-errors) ._vpmodal-coords,
-._vpmodal-dialog:not(._vpmodal-errors) ._vpmodal-dist { width: auto; }
+._vpmodal-dialog ._vpmodal-coords,
+._vpmodal-dialog ._vpmodal-dist { width: auto; }
 ._vpdb-types {
   display: flex;
   flex-wrap: wrap;
@@ -1383,13 +1374,6 @@
 }
 ._vpmodal-open + ._vpmodal-clear { margin-left: 0; }
 ._vpmodal-clear { min-height: 28px; }
-
-/* errors view reuses the modal without the database controls */
-._vpmodal-errors ._vpdb-tools,
-._vpmodal-errors ._vpdb-colhead,
-._vpmodal-errors ._vpdb-shown,
-._vpmodal-errors ._vpmodal-open,
-._vpmodal-errors ._vpmodal-clear { display: none; }
 
 /* scrollbars */
 ._vpresults::-webkit-scrollbar,

@@ -466,7 +466,6 @@ function renderHeroTab() {
 
   const sortMode = document.getElementById("_vpsort-order").value || "score";
   const scanMode = document.getElementById("_vpmode")?.value || "GRID";
-  skippedOases = [];
 
   const source = getSourceMap(scanMode);
   const list = [];
@@ -476,11 +475,6 @@ function renderHeroTab() {
     const validHp = parseInt(m.hp) <= settings.maxHp;
     if (inRadius && validHp) {
       list.push({ ...o, ...m });
-    } else {
-      const reason = !inRadius
-        ? `Dist ${m.dist} > ${settings.radius}`
-        : `HP -${m.hp}% > ${settings.maxHp}%`;
-      skippedOases.push({ x: o.x, y: o.y, reason });
     }
   });
 

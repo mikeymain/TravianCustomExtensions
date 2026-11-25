@@ -107,37 +107,6 @@ function updateDBCount() {
   if (modalCount) modalCount.innerText = `${knownOases.size} stored`;
 }
 
-function showErrors() {
-  const modal = document.getElementById("_vpdb-modal");
-  const list = document.getElementById("_vpdb-list");
-  document.getElementById("_vpmodal-title").innerText = "SKIPPED & ERRORS";
-  const modalCount = document.getElementById("_vpmodal-count");
-  if (modalCount) modalCount.innerText = `${skippedOases.length} skipped`;
-  // DB filters, sortable header and the open action do not apply here.
-  modal.querySelector("._vpmodal-dialog")?.classList.add("_vpmodal-errors");
-
-  list.innerHTML = "";
-  let html = "";
-
-  if (skippedOases.length > 0) {
-    skippedOases.forEach((o) => {
-      html += `
-                <div class="_vpmodal-item">
-                    <a href="/position_details.php?x=${escapeHTML(o.x)}&y=${escapeHTML(o.y)}" target="_blank" class="_vpmodal-coords">${escapeHTML(o.x)}|${escapeHTML(o.y)}</a>
-                    <span class="_vpmodal-gar _vpresult-xp">${escapeHTML(o.reason)}</span>
-                </div>
-            `;
-    });
-  }
-
-  if (html === "") {
-    html = '<div class="_vpresults-empty">No errors or skipped items yet.</div>';
-  }
-
-  list.innerHTML = html;
-  modal.style.display = "flex";
-}
-
 // Routes Travian serves the rally point on (legacy and current).
 const RALLY_PATHS = ["/build.php", "/building"];
 

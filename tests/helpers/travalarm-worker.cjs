@@ -14,7 +14,7 @@ async function worker(initial = {}, options = {}) {
   let release;
   const loaded = options.cold ? new Promise(resolve => { release = resolve; }) : Promise.resolve();
   const chrome = {
-    runtime: { onMessage: event(), onInstalled: event(), onStartup: event(), async sendMessage(msg) { messages.push(structuredClone(msg)); } },
+    runtime: { onMessage: event(), onMessageExternal: event(), onInstalled: event(), onStartup: event(), async sendMessage(msg) { messages.push(structuredClone(msg)); } },
     storage: { local: { async get() { await loaded; return structuredClone(data); }, async set(value) { Object.assign(data, structuredClone(value)); } } },
     alarms: { onAlarm: event(), get(name, cb) { cb(timers.get(name)); }, create(name, value) { timers.set(name, value); }, async clear(name) { timers.delete(name); } },
     contextMenus: { create() {}, onClicked: event() },

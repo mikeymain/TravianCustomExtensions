@@ -1,7 +1,12 @@
 {
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "oasis-finder@travian-extensions.mikeymain"
+    }
+  },
   "manifest_version": 3,
   "name": "Travian Best Oasis Finder",
-  "version": "70.9",
+  "version": "70.12",
   "description": "Oasis scoring and farm-list sorting for Travian.",
   "icons": {
     "16": "icon16.png",
@@ -12,7 +17,8 @@
   "permissions": ["storage"],
   "host_permissions": ["*://*.travian.com/*"],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
   },
   "externally_connectable": {
     "ids": ["kglfeknoojikombokgbemggkllbfkjgj"]

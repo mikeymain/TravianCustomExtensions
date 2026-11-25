@@ -53,7 +53,7 @@ async function hvPersistPrefs(chart) {
 	const r = await api.storage.local.get(["graphPrefs"]);
 	const newPrefs = { ...(r.graphPrefs || {}) };
 	chart.data.datasets.forEach((d, i) => {
-		newPrefs[d.label] = !chart.isDatasetVisible(i);
+		newPrefs[d.storageLabel] = !chart.isDatasetVisible(i);
 	});
 	await api.storage.local.set({ graphPrefs: newPrefs });
 }
@@ -179,7 +179,7 @@ function hvRenderPicker(chart) {
 function hvRenderGroups(chart) {
 	const list = document.getElementById("group-list");
 	if (!list) return;
-	const chips = Object.entries(hvGroups).map(([groupName, groupLabels]) => {
+	const chips = Object.entries({ Ranks: DEFAULT_GRAPH_RANKS, ...hvGroups }).map(([groupName, groupLabels]) => {
 		const chip = h("span", "group-chip");
 		const name = h("button", "group-chip-name", groupName);
 		name.type = "button";
@@ -187,27 +187,30 @@ function hvRenderGroups(chart) {
 			if (chart !== window.myChart) return;
 			// If ANY in group are hidden → show all; else → hide all
 			const anyHidden = chart.data.datasets.some(
-				(ds, i) => groupLabels.includes(ds.label) && !chart.isDatasetVisible(i),
+				(ds, i) => groupLabels.includes(ds.storageLabel) && !chart.isDatasetVisible(i),
 			);
 			chart.data.datasets.forEach((ds, i) => {
-				if (groupLabels.includes(ds.label)) chart.setDatasetVisibility(i, anyHidden);
+				if (groupLabels.includes(ds.storageLabel)) chart.setDatasetVisibility(i, anyHidden);
 			});
 			chart.update("none");
 			hvSyncPicker(chart);
 			hvCloseCompare();
 			await hvPersistPrefs(chart);
 		});
-		const del = h("button", "group-chip-x", "×");
-		del.type = "button";
-		del.setAttribute("aria-label", `Delete group ${groupName}`);
-		del.addEventListener("click", async () => {
-			const next = { ...hvGroups };
-			delete next[groupName];
-			hvGroups = next;
-			await api.storage.local.set({ customGroups: next });
-			if (chart === window.myChart) hvRenderGroups(chart);
-		});
-		chip.append(name, del);
+		chip.append(name);
+		if (Object.hasOwn(hvGroups, groupName)) {
+			const del = h("button", "group-chip-x", "×");
+			del.type = "button";
+			del.setAttribute("aria-label", `Delete group ${groupName}`);
+			del.addEventListener("click", async () => {
+				const next = { ...hvGroups };
+				delete next[groupName];
+				hvGroups = next;
+				await api.storage.local.set({ customGroups: next });
+				if (chart === window.myChart) hvRenderGroups(chart);
+			});
+			chip.append(del);
+		}
 		return chip;
 	});
 	list.replaceChildren(...chips);
@@ -295,9 +298,11 @@ async function loadGraph(filter, storageKey) {
 	const res = await api.storage.local.get([storageKey, "graphPrefs", "graphZoom", "graphRange"]);
 	if (loadVersion !== graphLoadVersion) return;
 	const hist = res[storageKey] || [];
-	const prefs = res.graphPrefs || {};
+	const prefs = res.graphPrefs;
 	const savedZoom = { ...(res.graphZoom || {}) };
-	const isHidden = (label, defaultHidden) => (prefs[label] !== undefined ? prefs[label] : defaultHidden);
+	const isHidden = (cfg) => prefs
+		? (prefs[cfg.storageLabel ?? cfg.label] ?? cfg.defHidden)
+		: !DEFAULT_GRAPH_RANKS.includes(cfg.label);
 
 	hvCloseCompare();
 	const resetZoomBtn = document.getElementById("btn-zoom-reset");
@@ -313,9 +318,10 @@ async function loadGraph(filter, storageKey) {
 	}
 	hvShowEmpty(false);
 
-	const prepared = prepareHistory(hist);
+	const prepared = withHourlyIncome(prepareHistory(hist));
 	const intervalMs = GRAPH_INTERVALS[filter];
-	let data = intervalMs ? aggregateInterval(prepared, intervalMs) : interpolateGaps(prepared);
+	const observations = intervalMs ? aggregateInterval(prepared, intervalMs) : interpolateGaps(prepared);
+	let data = observations;
 	if (!(savedZoom.min >= 0 && savedZoom.max > savedZoom.min && savedZoom.max < data.length)) {
 		delete savedZoom.min;
 		delete savedZoom.max;
@@ -324,13 +330,12 @@ async function loadGraph(filter, storageKey) {
 	if (popupState.isVelocityMode) {
 		data = intervalMs ? intervalVelocity(data, prepared) : withRolling3h(toVelocity(data), prepared);
 	}
-	data = intervalMs ? withRaidIntervalHourly(data, prepared, intervalMs) : withRaidHourly(data, prepared);
 
 	// A quick range (3h … 1w) always anchors to the newest point.
 	const rangeHours = Number(res.graphRange) || 0;
 	hvSetPressed("seg-range", (b) => Number(b.dataset.h) === rangeHours);
 	// 1w on a raiding-only graph spans the game week: Monday 00:00 to now.
-	const raidingOnly = hvRaidingOnly(DATASETS_CONFIG.map((cfg) => !isHidden(cfg.label, cfg.defHidden)));
+	const raidingOnly = hvRaidingOnly(DATASETS_CONFIG.map((cfg) => !isHidden(cfg)));
 	const win = rangeHours ? rangeWindow(data.map((x) => x.timestamp), rangeHours, rangeHours === 168 && raidingOnly) : null;
 	if (win) {
 		savedZoom.min = win.min;
@@ -352,6 +357,7 @@ async function loadGraph(filter, storageKey) {
 
 	const timestamps = data.map((x) => x.timestamp);
 	const seriesFor = (cfg) => {
+		if (cfg.perHour) return observations.map(point => point[cfg.key] ?? null);
 		const raw = data.map((x) => (cfg.ceil ? (x[cfg.key] != null ? Math.ceil(x[cfg.key]) : null) : x[cfg.key] ?? null));
 		return popupState.isVelocityMode && !intervalMs ? smoothSeries(raw, RATE_SMOOTH_RADIUS) : raw;
 	};
@@ -359,7 +365,9 @@ async function loadGraph(filter, storageKey) {
 		const raidRate = popupState.isVelocityMode && RESET_VALUE_KEYS.includes(cfg.key);
 		return {
 		label: cfg.label,
+		storageLabel: cfg.storageLabel ?? cfg.label,
 		perHour: !!cfg.perHour || raidRate,
+		hourlyResources: !!cfg.perHour || (!popupState.isVelocityMode && cfg.key === "valProd"),
 		...(raidRate ? { cubicInterpolationMode: "monotone" } : {}),
 		data: seriesFor(cfg),
 		comparisonData: !popupState.isVelocityMode && RESET_VALUE_KEYS.includes(cfg.key)
@@ -370,7 +378,7 @@ async function loadGraph(filter, storageKey) {
 		pointBorderColor: tokens.tooltipBg,
 		borderDash: cfg.dash || [],
 		yAxisID: cfg.axis,
-		hidden: isHidden(cfg.label, cfg.defHidden),
+		hidden: isHidden(cfg),
 		spanGaps: true,
 		};
 	});
@@ -480,7 +488,7 @@ function initHistoryControls() {
 		const newPrefs = {};
 		chart.data.datasets.forEach((ds, i) => {
 			chart.setDatasetVisibility(i, false);
-			newPrefs[ds.label] = true;
+			newPrefs[ds.storageLabel] = true;
 		});
 		chart.update("none");
 		hvSyncPicker(chart);
@@ -508,7 +516,7 @@ function initHistoryControls() {
 		const chart = window.myChart;
 		const name = nameInput?.value.trim();
 		if (!chart || !name) return;
-		const visible = chart.data.datasets.filter((_, i) => chart.isDatasetVisible(i)).map((ds) => ds.label);
+		const visible = chart.data.datasets.filter((_, i) => chart.isDatasetVisible(i)).map((ds) => ds.storageLabel);
 		if (visible.length === 0) return;
 		if (name in hvGroups && !confirm(`Replace group "${name}"?`)) return;
 		const next = { ...hvGroups, [name]: visible };

@@ -13,7 +13,7 @@ function audioHarness() {
     pause() { this.paused = true; }
     end() { this.paused = true; this.onended?.(); }
   }
-  const context = vm.createContext({ Audio: Sound, console,
+  const context = vm.createContext({ Audio: Sound, console, location: { pathname: '/offscreen.html' },
     Date: { now: () => now },
     setTimeout(fn, ms) { const id = ++seq; timers.set(id, { fn, due: now + ms }); return id; },
     clearTimeout(id) { timers.delete(id); },

@@ -33,6 +33,7 @@ function harness(alarms) {
   for (const f of scripts) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   return {
     w, doc: w.document, requests: () => requests,
+    tickAt: now => { w.Date.now = () => now; vm.runInContext('tick()', ctx); },
     change: keys => changeListeners.forEach(fn => fn(Object.fromEntries(keys.map(k => [k, { newValue: 1 }])), 'local')),
     close: () => w.close(),
   };
@@ -69,5 +70,19 @@ test('widget renders alarms, counts down each second and resyncs only on storage
     h.change(['_tw_sections']);
     await wait(120);
     assert.equal(h.requests(), before + 1, 'unrelated keys do not sync');
+  } finally { h.close(); }
+});
+
+test('a Farm List countdown shows the last second until its deadline', async () => {
+  const due = Date.now() + 60_000;
+  const h = harness([{ id: 'farm', name: 'Farm List | Home [s1]', customType: 'farmlist', scheduledTime: due }]);
+  try {
+    await wait(100);
+    const card = h.doc.querySelector('.tw-alarm[data-uid="farm"]');
+    h.tickAt(due - 1);
+    assert.equal(card.querySelector('.t').textContent, '0:01');
+    assert.equal(card.classList.contains('is-done'), false);
+    h.tickAt(due);
+    assert.equal(card.querySelector('.t').textContent, 'DONE');
   } finally { h.close(); }
 });

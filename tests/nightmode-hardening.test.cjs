@@ -60,6 +60,35 @@ test('a toggle saved from another tab applies without a popup message', async ()
   } finally { h.close(); }
 });
 
+test('switching the artwork on and off leaves the existing dark styles active', async () => {
+  const h = harness({}, { bodyTheme: 'default' });
+  try {
+    await tick();
+    const style = themeStyle(h.doc);
+    assert.ok(style);
+    assert.equal(h.doc.body.getAttribute('data-theme'), 'night');
+    h.change({ nightAssets: { newValue: false } });
+    assert.equal(h.doc.body.getAttribute('data-theme'), 'default');
+    assert.equal(themeStyle(h.doc), style);
+    h.change({ nightAssets: { newValue: true } });
+    assert.equal(h.doc.body.getAttribute('data-theme'), 'night');
+    assert.equal(themeStyle(h.doc), style);
+  } finally { h.close(); }
+});
+
+test('loads daytime artwork and restores the original game theme when Dark Mode is disabled', async () => {
+  const h = harness({ nightAssets: false }, { bodyTheme: 'night' });
+  try {
+    await tick();
+    assert.ok(themeStyle(h.doc));
+    assert.equal(h.doc.body.getAttribute('data-theme'), 'default');
+    h.change({ nightMode: { newValue: false } });
+    assert.equal(h.doc.body.getAttribute('data-theme'), 'night');
+    h.change({ nightAssets: { newValue: true } });
+    assert.equal(themeStyle(h.doc), null);
+  } finally { h.close(); }
+});
+
 test('an invalid stored button color keeps the native buttons', async () => {
   const h = harness({ purpleButtonColor: 'not-a-color' });
   try {
