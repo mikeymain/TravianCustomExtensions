@@ -5,18 +5,18 @@ const { JSDOM } = require('jsdom');
 
 const page = path.join(__dirname, '..', 'extensions', 'TravianQoL', 'options', 'options.html');
 
-async function openOptions() {
+async function openOptions(localData = {}) {
   const dom = await JSDOM.fromFile(page, {
     runScripts: 'dangerously',
     resources: 'usable',
     beforeParse(w) {
-      const area = {
+      const makeArea = (data) => ({
         // Async like the real chrome.storage callback.
-        get: (k, cb) => { if (cb) setTimeout(() => cb({}), 0); return Promise.resolve({}); },
+        get: (k, cb) => { if (cb) setTimeout(() => cb({ ...data }), 0); return Promise.resolve({ ...data }); },
         set: (o, cb) => { cb?.(); return Promise.resolve(); },
-      };
+      });
       w.chrome = {
-        storage: { sync: area, local: area, onChanged: { addListener() {} } },
+        storage: { sync: makeArea({}), local: makeArea(localData), onChanged: { addListener() {} } },
         runtime: { sendMessage() {}, onMessage: { addListener() {} } },
         tabs: { query: (q, cb) => { cb?.([]); return Promise.resolve([]); } },
       };
@@ -73,5 +73,59 @@ test('"Arrives in" sets the arrival time from a countdown', async () => {
     const unchanged = doc.getElementById('ca-arrival').value;
     arrivesIn.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
     assert.equal(doc.getElementById('ca-arrival').value, unchanged, 'invalid countdown ignored');
+  } finally { dom.window.close(); }
+});
+
+const tick = (dom) => new Promise((r) => dom.window.setTimeout(r, 10));
+
+test('troops move x2 on a 3x server, not x3', async () => {
+  const dom = await openOptions();
+  try {
+    await tick(dom);
+    setCounter(dom, { boots: '1', ts: '0' });
+    const doc = dom.window.document;
+    doc.getElementById('ca-server-speed').value = '3';
+    doc.getElementById('tab-counter').dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    // 30 fields at 4 f/h x2 = 3:45:00.
+    assert.match(doc.querySelector('.ca__raw').textContent, /travel 3:45:00/);
+  } finally { dom.window.close(); }
+});
+
+test('"Land after" moves the counter launch later by that many seconds', async () => {
+  const dom = await openOptions();
+  try {
+    await tick(dom);
+    setCounter(dom, { boots: '1', ts: '0' });
+    const doc = dom.window.document;
+    const launch = () => doc.querySelector('.ca__seq-row[data-kind="counter"] .ca__seq-time').textContent;
+    const before = launch();
+    const delay = doc.querySelector('[data-int="delay"]');
+    delay.value = '30';
+    delay.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    const toSec = (t) => t.slice(-8).split(':').reduce((a, n) => a * 60 + Number(n), 0);
+    assert.equal((toSec(launch()) - toSec(before) + 86400) % 86400, 30);
+    assert.ok(doc.querySelector('.ca__seq').textContent.includes('Counter lands'));
+  } finally { dom.window.close(); }
+});
+
+test('village table lists every village and a row sets the interceptor', async () => {
+  const dom = await openOptions({
+    'travianQoL.villages': { list: [
+      { name: 'Near', x: 0, y: 40 },
+      { name: 'Far', x: 0, y: 60 },
+    ] },
+  });
+  try {
+    await tick(dom);
+    setCounter(dom, { boots: '1', ts: '0' });
+    const doc = dom.window.document;
+    const rows = [...doc.querySelectorAll('.ca__vt tbody tr')];
+    assert.equal(rows.length, 2);
+    // Far needs the longer trip, so it launches first.
+    assert.match(rows[0].textContent, /Far/);
+    assert.match(rows[0].textContent, /30\.0/);
+    rows[1].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    assert.equal(doc.querySelector('[data-int="coords"]').value, '(0|40)');
+    assert.ok(doc.querySelector('.ca__vt tbody tr.ca__vt-sel').textContent.includes('Near'));
   } finally { dom.window.close(); }
 });
