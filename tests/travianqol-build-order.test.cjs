@@ -70,11 +70,12 @@ function dorf1(stored = {}) {
   return { w, doc: w.document, feature, local, listeners };
 }
 
-test('dorf1: best field glows, steps are numbered, no in-game panel, fields saved', async () => {
+test('dorf1: only the best field glows, no in-game panel, fields saved', async () => {
   const h = dorf1();
   h.feature.init();
   await wait(20);
   const first = h.doc.querySelector('a.resourceField[data-tqol-bo="1"]');
+  assert.equal(h.doc.querySelectorAll('a.resourceField[data-tqol-bo]').length, 1, 'one field marked');
   assert.ok(first.classList.contains('buildingSlot8'));
   assert.ok(h.doc.getElementById('tqol-bo-style'));
   assert.equal(h.doc.getElementById('tqol-bo-panel'), null, 'list lives in the settings tab');
