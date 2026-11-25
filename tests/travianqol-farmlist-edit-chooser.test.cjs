@@ -99,7 +99,7 @@ test('map dialog lists one edit link per farm list without troop presets', async
   } finally { h.close(); }
 });
 
-test('map dialog notes lists that are not loaded yet', async () => {
+test('map dialog adds nothing when the target is in only one known list', async () => {
   const stored = { [KEY]: { lists: {
     10: { name: 'inactives', village: 'v1', order: 0, slotIds: ['101'], slots: { 101: [-11, -75] } },
     20: { name: 'ALL 0-10', village: 'v1', order: 1, slotIds: ['201'], slots: {} },
@@ -107,7 +107,20 @@ test('map dialog notes lists that are not loaded yet', async () => {
   const h = harness('/karte.php?x=-11&y=-75', mapDialog, stored);
   try {
     await wait(300);
-    assert.equal(addedLinks(h.doc).length, 1);
+    assert.equal(addedOptions(h.doc).length, 0, 'no links and no not-loaded hint');
+  } finally { h.close(); }
+});
+
+test('map dialog notes lists that are not loaded yet', async () => {
+  const stored = { [KEY]: { lists: {
+    10: { name: 'inactives', village: 'v1', order: 0, slotIds: ['101'], slots: { 101: [-11, -75] } },
+    20: { name: 'ALL 0-10', village: 'v1', order: 1, slotIds: ['201'], slots: { 201: [-11, -75] } },
+    30: { name: 'oases', village: 'v1', order: 2, slotIds: ['301'], slots: {} },
+  } } };
+  const h = harness('/karte.php?x=-11&y=-75', mapDialog, stored);
+  try {
+    await wait(300);
+    assert.equal(addedLinks(h.doc).length, 2);
     assert.match(hintOf(h.doc).textContent, /^1 farm list not loaded: expand it once/);
   } finally { h.close(); }
 });
