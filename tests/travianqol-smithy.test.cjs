@@ -35,6 +35,16 @@ test('break-even matches Friso for level 1', () => {
   assert.equal(S.smithyShare(4, 3), 2285 / 3); // level 4 matches the Europe 1 smithy page
 });
 
+test('offensive units are rated on attack, defensive on total defence', () => {
+  const S = loadCore();
+  const hd = S.unitById(26), tt = S.unitById(24), phalanx = S.unitById(21);
+  assert.equal(S.mainStat(hd, 0), 140); // Haeduan: attack, not 60 + 165 defence
+  assert.equal(Math.round(S.mainStat(hd, 20) * 10) / 10, 180.2);
+  assert.equal(Math.round(S.mainStat(tt, 20) * 10) / 10, 127.8);
+  assert.equal(S.mainStat(phalanx, 0), 90); // Phalanx: 40 + 50 defence
+  assert.equal(S.mainStat(S.unitById(27), 0), 50); // Gaul ram: attack
+});
+
 test('unknown units are skipped', () => {
   const S = loadCore();
   assert.equal(S.unitById(71), null); // Spartans: no data yet
