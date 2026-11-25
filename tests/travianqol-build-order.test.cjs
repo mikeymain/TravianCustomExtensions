@@ -151,3 +151,17 @@ test('village centre: building levels are saved next to the fields', async () =>
   feature.destroy();
   w.close();
 });
+
+test('dorf1: a field already being upgraded is skipped, the glow moves on', async () => {
+  const h = dorf1();
+  h.feature.init();
+  await wait(20);
+  const glow = () => h.doc.querySelector('a.resourceField[data-tqol-bo="1"]');
+  assert.ok(glow().classList.contains('buildingSlot8'), 'best field first');
+  h.doc.querySelector('a.buildingSlot8').classList.add('underConstruction');
+  await wait(250);
+  assert.equal(h.doc.querySelectorAll('a.resourceField[data-tqol-bo]').length, 1, 'still one glow');
+  assert.ok(!glow().classList.contains('buildingSlot8'), 'queued field no longer glows');
+  h.feature.destroy();
+  h.w.close();
+});
