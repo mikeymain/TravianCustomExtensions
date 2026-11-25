@@ -224,6 +224,20 @@ test('combat simulator gets total resources gained and net rows, rebuilt per sim
   } finally { h.close(); }
 });
 
+test('combat simulator shows the net row for a village attack with nothing gained', async () => {
+  const icon = (cls, v) => `<td><div class="inlineIcon "><i class="${cls}"></i><span class="value">‭${v}‬</span></div></td>`;
+  const sim = `<div id="combatSimulator"><div class="results"><div class="combatStatistics"><table class="transparent"><tbody>
+    <tr><th>Combat strength</th>${icon('offence_medium', '31,602')}${icon('defence_medium', '10,038')}</tr>
+    <tr><th>Resources lost</th>${icon('resources_medium', '51,230')}${icon('resources_medium', '48,510')}</tr>
+    </tbody></table></div></div></div>`;
+  const h = harness('/building?id=16&tt=3&screen=combatSimulator', sim);
+  try {
+    await wait(30);
+    assert.equal(h.doc.querySelector('.tlw-sim-total-row'), null, 'no gained row');
+    assert.deepEqual([...h.doc.querySelectorAll('.tlw-net-row td .value')].map(v => v.textContent), ['-51,230', '48,510']);
+  } finally { h.close(); }
+});
+
 test('trade routes are recorded on the marketplace and shown in the production table', async () => {
   const village = did => `<div class="villageList"><div class="listEntry village active" data-did="${did}"><span class="name">v</span></div></div>`;
   const row = n => `<tr><td class="resources"><div><div><i class="lumber_small"></i><span class="value">${n}</span></div><div><i class="clay_small"></i><span class="value">${n}</span></div><div><i class="iron_small"></i><span class="value">0</span></div><div><i class="crop_small"></i><span class="value">${n * 2}</span></div></div></td></tr>`;
