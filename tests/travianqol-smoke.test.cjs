@@ -226,20 +226,25 @@ test('trade routes are recorded on the marketplace and shown in the production t
   } finally { target.close(); }
 });
 
-test('early script hides production values only while stored routes may change them', async () => {
-  const run = (local, enabled = {}) => {
-    const dom = new JSDOM('<html><head></head><body></body></html>', { url: 'https://ts1.x1.europe.travian.com/resources', runScripts: 'outside-only' });
+test('early script writes net values as soon as the table is parsed', async () => {
+  const table = `<div class="villageList"><div class="listEntry active" data-did="1"></div></div><table id="production"><tbody>${
+    [100, 100, 100, 100].map(n => `<tr><td class="num">${n}</td></tr>`).join('')}</tbody></table>`;
+  const run = (body, local, enabled = {}) => {
+    const dom = new JSDOM(`<html><head></head><body>${body}</body></html>`, { url: 'https://ts1.x1.europe.travian.com/resources', runScripts: 'outside-only' });
     dom.window.chrome = { storage: {
       sync: { get: (k, cb) => cb({ 'travianQoL.enabled': enabled }) },
       local: { get: (k, cb) => cb(local) },
     } };
-    vm.runInContext(fs.readFileSync(path.join(dir, 'features/trade-route-production/early.js'), 'utf8'), dom.getInternalVMContext());
-    const hidden = !!dom.window.document.getElementById('tqol-tr-hide');
+    const ctx = dom.getInternalVMContext();
+    for (const f of ['core.js', 'early.js']) vm.runInContext(fs.readFileSync(path.join(dir, 'features/trade-route-production', f), 'utf8'), ctx);
+    const doc = dom.window.document;
+    const out = { hidden: !!doc.getElementById('tqol-tr-hide'), first: doc.querySelector('#production td.num')?.textContent };
     dom.window.close();
-    return hidden;
+    return out;
   };
-  const routes = { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': { 1: { targets: {} } } };
-  assert.equal(run(routes), true);
-  assert.equal(run({}), false);
-  assert.equal(run(routes, { 'trade-route-production': false }), false);
+  const routes = { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': { 1: { targets: { 2: { perDay: [480, 0, 0, 0] } } } } };
+  assert.deepEqual(run(table, routes), { hidden: false, first: '80' });
+  assert.deepEqual(run('', routes), { hidden: true, first: undefined }, 'stays hidden until the table is parsed');
+  assert.deepEqual(run(table, {}), { hidden: false, first: '100' });
+  assert.deepEqual(run(table, routes, { 'trade-route-production': false }), { hidden: false, first: '100' });
 });
