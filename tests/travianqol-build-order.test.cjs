@@ -51,47 +51,50 @@ function dorf1(stored = {}) {
     const uc = s === '12' || s === '13';
     return `<a class="notNow level colorLayer resourceField gid${gid} buildingSlot${s} ${uc ? 'underConstruction' : ''} level${uc ? level - 1 : level}" href="/slot?id=${s}"><div class="labelLayer">${level}</div></a>`;
   }).join('');
-  const body = `<div class="villageList"><div class="listEntry active" data-did="77"></div></div>
+  const body = `<div class="villageList"><div class="listEntry active" data-did="77"><span class="name">Home</span></div></div>
     <div id="resourceFieldContainer">${anchors}</div><table id="production"><tbody></tbody></table>`;
   const dom = new JSDOM(`<html><head></head><body>${body}</body></html>`, { url: 'https://ts1.x1.europe.travian.com/dorf1.php', runScripts: 'outside-only' });
-  const w = dom.window, local = { ...stored };
-  w.chrome = { storage: { local: {
-    get: (k, cb) => cb(k in local ? { [k]: local[k] } : {}),
-    set: (o) => Object.assign(local, o),
-  } } };
+  const w = dom.window, local = { ...stored }, listeners = [];
+  w.chrome = { storage: {
+    local: {
+      get: (k, cb) => cb(k in local ? { [k]: local[k] } : {}),
+      set: (o) => Object.assign(local, o),
+    },
+    onChanged: { addListener: (fn) => listeners.push(fn), removeListener() {} },
+  } };
   const ctx = dom.getInternalVMContext();
   for (const f of ['lib/registry.js', 'features/build-order/core.js', 'features/build-order/index.js']) {
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   }
   const feature = w.TravianQoL.features.find((f) => f.id === 'build-order');
-  return { w, doc: w.document, feature, local };
+  return { w, doc: w.document, feature, local, listeners };
 }
 
-test('dorf1: best field glows, steps are numbered, panel lists them', async () => {
+test('dorf1: best field glows, steps are numbered, no in-game panel, fields saved', async () => {
   const h = dorf1();
   h.feature.init();
   await wait(20);
   const first = h.doc.querySelector('a.resourceField[data-tqol-bo="1"]');
   assert.ok(first.classList.contains('buildingSlot8'));
   assert.ok(h.doc.getElementById('tqol-bo-style'));
-  assert.equal(h.doc.querySelectorAll('#tqol-bo-panel li').length, 5);
-  assert.match(h.doc.querySelector('#tqol-bo-panel li').textContent, /Cropland 4 → 5/);
+  assert.equal(h.doc.getElementById('tqol-bo-panel'), null, 'list lives in the settings tab');
+  const snap = h.local['travianQoL.buildFields.ts1.x1.europe.travian.com'][77];
+  assert.equal(snap.name, 'Home');
+  assert.equal(snap.fields.length, 18);
+  assert.deepEqual({ ...snap.fields.find((f) => f.slot === 12) }, { slot: 12, gid: 4, level: 5 });
   h.feature.destroy();
   assert.equal(h.doc.querySelectorAll('[data-tqol-bo]').length, 0);
-  assert.equal(h.doc.getElementById('tqol-bo-panel'), null);
   h.w.close();
 });
 
-test('dorf1: saved per-village bonus is used and edits are stored', async () => {
+test('dorf1: saved per-village bonus is used, settings edits re-rank live', async () => {
   const key = 'travianQoL.buildOrder.ts1.x1.europe.travian.com';
   const h = dorf1({ [key]: { 77: [0, 0, 300, 0] } });
   h.feature.init();
   await wait(20);
   assert.ok(h.doc.querySelector('a.resourceField[data-tqol-bo="1"]').classList.contains('gid3'));
-  const input = h.doc.querySelector('#tqol-bo-panel input[data-res="3"]');
-  input.value = '50';
-  input.dispatchEvent(new h.w.Event('change', { bubbles: true }));
-  assert.deepEqual(h.local[key][77], [0, 0, 300, 50]);
+  h.listeners.forEach((fn) => fn({ [key]: { newValue: { 77: [0, 0, 0, 0] } } }, 'local'));
+  assert.ok(h.doc.querySelector('a.resourceField[data-tqol-bo="1"]').classList.contains('buildingSlot8'));
   h.feature.destroy();
   h.w.close();
 });
