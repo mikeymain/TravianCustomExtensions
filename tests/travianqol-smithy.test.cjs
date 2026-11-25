@@ -29,8 +29,10 @@ test('break-even matches Friso for level 1', () => {
   const phalanx = S.unitById(21), tt = S.unitById(24);
   assert.equal(S.breakEven(phalanx, 1), 642);
   // Friso with "Include Smithy cost": smithy level 1 (1090) split over the 2 units.
-  assert.equal(S.breakEven(phalanx, 1, total(phalanx, 1) + 545), 769);
-  assert.equal(S.breakEven(tt, 1, total(tt, 1) + 545), 327);
+  assert.equal(S.smithyShare(1, 2), 545);
+  assert.equal(S.breakEven(phalanx, 1, total(phalanx, 1) + S.smithyShare(1, 2)), 769);
+  assert.equal(S.breakEven(tt, 1, total(tt, 1) + S.smithyShare(1, 2)), 327);
+  assert.equal(S.smithyShare(4, 3), 2285 / 3); // level 4 matches the Europe 1 smithy page
 });
 
 test('unknown units are skipped', () => {
@@ -62,7 +64,8 @@ test('smithy page: one break-even line per upgrade, removed on destroy', async (
   const ours = () => [...h.doc.querySelectorAll('.information > div')].filter((d) => /is efficient from/.test(d.textContent));
   const lines = ours().map((d) => d.textContent);
   assert.equal(lines.length, 3);
-  assert.match(lines[0], /^Level 2 is efficient from [\d,]+ Phalanx \(you have 449\)$/);
+  // Phalanx 1 -> 2: 4,820 own cost + 1,395 / 3 smithy level 2 share.
+  assert.equal(lines[0], 'Level 2 is efficient from 1,236 Phalanx (you have 449)');
   assert.match(lines[2], /^Level 3 is efficient from [\d,]+ Theutates Thunder \(you have 286\)$/);
   assert.equal(h.doc.querySelector('[class*="tqol"], [id*="tqol"], [data-tqol]'), null, 'no extension markers');
   h.feature.destroy();
