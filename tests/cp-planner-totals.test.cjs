@@ -175,3 +175,17 @@ test("historyPoints splits the history per CP target", () => {
 	assert.deepEqual(cpd.map((p) => p.t), log.slice(5, 16).map((e) => e.t));
 	assert.ok(cpd.every((p) => !p.reached));
 });
+
+test("historyPoints skips CP readings below the earlier peak", () => {
+	vm.runInContext(fs.readFileSync(path.join(root, "eta-history.js"), "utf8"), context);
+	const HOUR = 3600000,
+		now = 1800000000000;
+	// Six samples climb toward 8000; two in the middle misread CP far too low.
+	const cps = [7000, 7100, 1150, 1200, 7300, 7400];
+	const log = cps.map((cp, i) => {
+		const t = now - (cps.length - i) * HOUR;
+		return { t, obsAt: t, target: 8000, cp, daily: 2400, eta: { parties: now + (cp < 2000 ? 99 : 5) * HOUR } };
+	});
+	const points = tsp.historyPoints(log, { target: 8000, floor: 2000, now });
+	assert.deepEqual(points.map((p) => p.cp), [7000, 7100, 7300, 7400]);
+});
