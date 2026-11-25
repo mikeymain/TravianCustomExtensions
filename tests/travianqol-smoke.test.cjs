@@ -207,9 +207,10 @@ test('trade routes are recorded on the marketplace and shown in the production t
 
   const prodRows = [238, 268, 238, 3980].map(n => `<tr><td class="ico"></td><td class="res">R:</td><td class="num">&#8237;${n}&#8236;</td></tr>`).join('');
   const table = `<table id="production"><thead><tr><th colspan="4">Production per hour:</th></tr></thead><tbody>${prodRows}</tbody></table>`;
-  const source = harness('/resources', village(100) + table, { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': saved });
+  const source = harness('/resources', '<style id="tqol-tr-hide"></style>' + village(100) + table, { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': saved });
   try {
     await wait(20);
+    assert.equal(source.doc.getElementById('tqol-tr-hide'), null, 'values revealed after net is written');
     const nets = [...source.doc.querySelectorAll('#production td.num')].map(td => td.textContent);
     assert.deepEqual(nets, ['217', '248', '238', '3940']);
     assert.equal(source.doc.querySelector('#production td.num span').title, 'Production 238, trade routes −21');
@@ -223,4 +224,22 @@ test('trade routes are recorded on the marketplace and shown in the production t
     await wait(20);
     assert.equal(target.doc.querySelector('#production td.num').textContent, '258');
   } finally { target.close(); }
+});
+
+test('early script hides production values only while stored routes may change them', async () => {
+  const run = (local, enabled = {}) => {
+    const dom = new JSDOM('<html><head></head><body></body></html>', { url: 'https://ts1.x1.europe.travian.com/resources', runScripts: 'outside-only' });
+    dom.window.chrome = { storage: {
+      sync: { get: (k, cb) => cb({ 'travianQoL.enabled': enabled }) },
+      local: { get: (k, cb) => cb(local) },
+    } };
+    vm.runInContext(fs.readFileSync(path.join(dir, 'features/trade-route-production/early.js'), 'utf8'), dom.getInternalVMContext());
+    const hidden = !!dom.window.document.getElementById('tqol-tr-hide');
+    dom.window.close();
+    return hidden;
+  };
+  const routes = { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': { 1: { targets: {} } } };
+  assert.equal(run(routes), true);
+  assert.equal(run({}), false);
+  assert.equal(run(routes, { 'trade-route-production': false }), false);
 });
