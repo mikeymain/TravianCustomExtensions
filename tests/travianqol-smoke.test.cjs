@@ -165,6 +165,44 @@ test('bounty sort runs on /building, flips direction on a second pick, keeps the
   } finally { h.close(); }
 });
 
+test('enabled-first toggle groups disabled slots last, keeps bounty order, persists', async () => {
+  const row = (name, bounty, off) => `<tr class="slot${off ? ' disabled' : ''}"><td class="state"></td><td class="target">${name}</td>
+    <td class="lastRaidBounty"><span class="value">${bounty}</span></td><td class="distance"><span>1</span></td></tr>`;
+  const farmList = `<div class="buildRallyPointFarmList"><table class="slots"><thead><tr><th class="state"></th><th class="target sortable"></th></tr></thead><tbody>
+    ${row('A', 100, true)}${row('B', 300, false)}${row('C', 200, true)}${row('D', 50, false)}<tr class="addTarget"><td>+</td></tr>
+  </tbody></table>
+  <div class="contextMenuWrapper"><div class="contextMenu sorting"><a class="bounty">Bounty</a></div></div></div>`;
+  const h = harness('/building?tt=99&id=16', farmList);
+  const order = () => [...h.doc.querySelectorAll('tr.slot .target')].map(td => td.textContent).join('');
+  try {
+    await wait(30);
+    const toggle = h.doc.querySelector('th.state > div');
+    assert.ok(toggle, 'toggle added to the state header');
+    assert.ok(toggle.querySelector('svg.sortingArrow.inactive'), 'off by default');
+    toggle.click();
+    assert.equal(order(), 'BDAC', 'enabled first, current order kept within groups');
+    assert.equal(h.doc.querySelector('tbody tr:last-child').className, 'addTarget');
+    assert.ok(!toggle.querySelector('svg').classList.contains('inactive'), 'arrow lit while on');
+    assert.ok(h.sets.some(o => o['travianQoL.enabledSort.active'] === true), 'mode saved');
+    h.doc.querySelector('a.bounty').click();
+    assert.equal(order(), 'BDCA', 'bounty order inside each group');
+    toggle.click();
+    assert.ok(h.sets.some(o => o['travianQoL.enabledSort.active'] === false), 'toggled off');
+    assert.equal(h.doc.querySelector('[class*="tqol"], [data-tqol]'), null, 'no extension markers');
+  } finally { h.close(); }
+});
+
+test('enabled-first mode restores from storage', async () => {
+  const row = (name, off) => `<tr class="slot${off ? ' disabled' : ''}"><td class="target">${name}</td></tr>`;
+  const farmList = `<div class="buildRallyPointFarmList"><table class="slots"><thead><tr><th class="state"></th></tr></thead><tbody>
+    ${row('A', true)}${row('B', false)}</tbody></table></div>`;
+  const h = harness('/building?tt=99&id=16', farmList, { 'travianQoL.enabledSort.active': true });
+  try {
+    await wait(30);
+    assert.equal([...h.doc.querySelectorAll('tr.slot .target')].map(td => td.textContent).join(''), 'BA');
+  } finally { h.close(); }
+});
+
 test('combat simulator gets total resources gained and net rows, rebuilt per simulation', async () => {
   const icon = (cls, v) => `<td><div class="inlineIcon "><i class="${cls}"></i><span class="value">‭${v}‬</span></div></td>`;
   const res = (r, v) => `<div class="inlineIcon resources"><i class="r${r}"></i><span class="value">${v}</span></div>`;
