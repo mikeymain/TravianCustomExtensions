@@ -98,3 +98,55 @@ test('dorf1: saved per-village bonus is used, settings edits re-rank live', asyn
   h.feature.destroy();
   h.w.close();
 });
+
+test('boost buildings: suggested once their field is ready, and raise field bonus', () => {
+  const B = loadCore();
+  const crop10 = Array.from({ length: 6 }, (_, i) => ({ slot: i + 1, gid: 4, level: 10 }));
+  const steps = B.plan(crop10, [0, 0, 0, 0], 3, { buildings: { 15: 10 } });
+  assert.equal(steps[0].kind, 'building');
+  assert.equal(steps[0].name, 'Grain Mill');
+  assert.deepEqual([steps[0].from, steps[0].to], [0, 1]);
+  assert.equal(B.plan(crop10, [0, 0, 0, 0], 1).length, 0, 'no extra: fields only, all maxed');
+  const low = [{ slot: 1, gid: 1, level: 9 }];
+  const lowSteps = B.plan(low, [0, 0, 0, 0], 3, { buildings: { 15: 10 } });
+  const saw = lowSteps.findIndex((s) => s.name === 'Sawmill');
+  const wood10 = lowSteps.findIndex((s) => s.kind === 'field' && s.to === 10);
+  assert.ok(saw === -1 || saw > wood10, 'sawmill only after woodcutter 10');
+  assert.equal(B.plan(low, [0, 0, 0, 0], 3, { buildings: { 15: 3 } }).some((s) => s.name === 'Sawmill'), false, 'sawmill needs main building 5');
+  assert.equal(B.boostPct({ 8: 5, 9: 2 }, 3), 35);
+});
+
+test('planned oasis: Hero\'s Mansion step to 10 for the first oasis', () => {
+  const B = loadCore();
+  const crop = Array.from({ length: 15 }, (_, i) => ({ slot: i + 1, gid: 4, level: 10 }));
+  const steps = B.plan(crop, [0, 0, 0, 0], 6, { buildings: { 15: 10, 8: 5, 9: 5, 37: 9 }, plannedOases: [[0, 0, 0, 50]], ownedOases: 0 });
+  const oasis = steps.find((s) => s.kind === 'oasis');
+  assert.ok(oasis, 'oasis step planned');
+  assert.deepEqual([oasis.from, oasis.to], [9, 10]);
+  assert.equal(steps.filter((s) => s.kind === 'oasis').length, 1, 'taken once');
+});
+
+test('village centre: building levels are saved next to the fields', async () => {
+  const body = `<div class="villageList"><div class="listEntry active" data-did="77"><span class="name">Home</span></div></div>
+    <div id="villageContent">
+      <div class="buildingSlot a33 g37" data-gid="37"><a data-level="9" class="level"></a></div>
+      <div class="buildingSlot a35 g8" data-gid="8"><a data-level="4" class="level underConstruction"></a></div>
+      <div class="buildingSlot a26 g15" data-gid="15"><a data-level="15" class="level"></a></div>
+    </div>`;
+  const key = 'travianQoL.buildFields.ts1.x1.europe.travian.com';
+  const dom = new JSDOM(`<html><head></head><body>${body}</body></html>`, { url: 'https://ts1.x1.europe.travian.com/village', runScripts: 'outside-only' });
+  const w = dom.window, local = { [key]: { 77: { name: 'Home', fields: [{ slot: 1, gid: 4, level: 3 }], updatedAt: 1 } } };
+  w.chrome = { storage: { local: { get: (k, cb) => cb(k in local ? { [k]: local[k] } : {}), set: (o) => Object.assign(local, o) }, onChanged: { addListener() {}, removeListener() {} } } };
+  const ctx = dom.getInternalVMContext();
+  for (const f of ['lib/registry.js', 'features/build-order/core.js', 'features/build-order/index.js']) {
+    vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
+  }
+  const feature = w.TravianQoL.features.find((f) => f.id === 'build-order');
+  feature.init();
+  await wait(20);
+  const entry = local[key][77];
+  assert.deepEqual({ ...entry.buildings }, { 5: 0, 6: 0, 7: 0, 8: 5, 9: 0, 15: 15, 37: 9 });
+  assert.equal(entry.fields.length, 1, 'fields kept');
+  feature.destroy();
+  w.close();
+});
