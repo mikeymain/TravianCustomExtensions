@@ -185,3 +185,42 @@ test('combat simulator gets total resources gained and net rows, rebuilt per sim
     assert.deepEqual(cells('.tlw-net-row'), ['3,000', '2,000']);
   } finally { h.close(); }
 });
+
+test('trade routes are recorded on the marketplace and shown in the production table', async () => {
+  const village = did => `<div class="villageList"><div class="listEntry village active" data-did="${did}"><span class="name">v</span></div></div>`;
+  const row = n => `<tr><td class="resources"><div><div><i class="lumber_small"></i><span class="value">${n}</span></div><div><i class="clay_small"></i><span class="value">${n}</span></div><div><i class="iron_small"></i><span class="value">0</span></div><div><i class="crop_small"></i><span class="value">${n * 2}</span></div></div></td></tr>`;
+  const routes = `<div id="tradeRoutes">
+    <div class="tradeRouteCollection"><div class="headline"><a href="/building?id=17&t=3&newdid=200">v3</a></div>
+      <form><table><tbody>${row(120).repeat(4)}<tr><td class="addRoute">Add</td></tr></tbody></table></form></div>
+    <div class="tradeRouteCollection"><div class="headline"><a href="/building?id=17&t=3&newdid=300">v1</a></div></div>
+  </div>`;
+  const stored = { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': { 100: { targets: { 300: { name: 'v1', perDay: [24, 0, 0, 0] } } } } };
+  const market = harness('/building', village(100) + routes, stored);
+  let saved;
+  try {
+    await wait(20);
+    saved = market.sets.at(-1)['travianQoL.tradeRoutes.ts1.x1.europe.travian.com'];
+    // 4 departures x 120 = 480/day to v3; collapsed v1 keeps its stored totals.
+    assert.deepEqual([...saved[100].targets[200].perDay], [480, 480, 0, 960]);
+    assert.deepEqual([...saved[100].targets[300].perDay], [24, 0, 0, 0]);
+  } finally { market.close(); }
+
+  const prodRows = [238, 268, 238, 3980].map(n => `<tr><td class="ico"></td><td class="res">R:</td><td class="num">&#8237;${n}&#8236;</td></tr>`).join('');
+  const table = `<table id="production"><thead><tr><th colspan="4">Production per hour:</th></tr></thead><tbody>${prodRows}</tbody></table>`;
+  const source = harness('/resources', village(100) + table, { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': saved });
+  try {
+    await wait(20);
+    const cells = [...source.doc.querySelectorAll('#production tbody tr')].map(r => [...r.querySelectorAll('td.tqol-tr')].map(td => td.textContent));
+    assert.deepEqual(cells, [['−21', '217'], ['−20', '248'], ['0', '238'], ['−40', '3940']]);
+    assert.equal(source.doc.querySelector('#production th').getAttribute('colspan'), '6');
+    source.w.TravianQoL.features.find(f => f.id === 'trade-route-production').destroy();
+    assert.equal(source.doc.querySelectorAll('td.tqol-tr').length, 0);
+    assert.equal(source.doc.querySelector('#production th').getAttribute('colspan'), '4');
+  } finally { source.close(); }
+
+  const target = harness('/resources', village(200) + table, { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': saved });
+  try {
+    await wait(20);
+    assert.equal(target.doc.querySelector('#production tbody tr td.tqol-tr').textContent, '+20');
+  } finally { target.close(); }
+});
