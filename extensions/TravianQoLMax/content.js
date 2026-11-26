@@ -10,7 +10,7 @@
 	function applyState(enabledMap) {
 		for (const feature of features) {
 			// Default to enabled if the user hasn't explicitly toggled the feature.
-			const want = enabledMap[feature.id] !== false;
+			const want = enabledMap[feature.id] !== false && window.TravianQoL.hostAllowed(feature);
 			const isLive = live.has(feature.id);
 			if (want && !isLive) {
 				try {

@@ -5,8 +5,8 @@
 		}
 	},
 	"manifest_version": 3,
-	"name": "Travian QoL",
-	"version": "1.6.23",
+	"name": "Travian QoL Max",
+	"version": "2.0.0",
 	"description": "Collection of small quality-of-life tweaks for Travian. Each feature is independently toggleable.",
 	"permissions": ["storage", "contextMenus"],
 	"host_permissions": [
@@ -64,7 +64,8 @@
 				"*://*.travian.ae/*"
 			],
 			"js": [
-				"lib/registry.js",
+				"lib/storage.js",
+			"lib/registry.js",
 				"features/farmlist-multi-select/index.js",
 				"features/farmlist-bounty-sort/index.js",
 				"features/farmlist-edit-chooser/index.js",

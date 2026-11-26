@@ -11,6 +11,8 @@
 // disabled in chrome.storage.sync, so the QoL toggle in the options page
 // is the single source of truth.
 
+importScripts('lib/storage.js', 'background/router.js');
+
 const ENABLED_KEY = 'travianQoL.enabled';
 const CONTEXT_MENU_ID = 'travianqol-loot-calc';
 
@@ -35,15 +37,13 @@ const isTravianUrl = (url) => {
 		return false;
 	}
 };
-chrome.runtime.onMessage.addListener((request, sender) => {
-	if (!request || sender.id !== chrome.runtime.id) return;
-	if (request.action === 'qol_open_tabs' && Array.isArray(request.urls)) {
-		request.urls.filter(isTravianUrl).forEach((url, index) => {
-			const open = () => chrome.tabs.create({ url, active: false });
-			if (request.farmTargets && index > 0) setTimeout(open, index * 180);
-			else open();
-		});
-	}
+TravianQoL.bg.on('qol_open_tabs', (request) => {
+	if (!Array.isArray(request.urls)) return;
+	request.urls.filter(isTravianUrl).forEach((url, index) => {
+		const open = () => chrome.tabs.create({ url, active: false });
+		if (request.farmTargets && index > 0) setTimeout(open, index * 180);
+		else open();
+	});
 });
 
 // --- Context menu lifecycle ---
@@ -73,3 +73,6 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 			// Content script not loaded on this page (e.g. chrome://new-tab) — ignore.
 		});
 });
+
+// Merged modules (one importScripts line each) live in background/modules.js.
+importScripts('background/modules.js');
