@@ -442,6 +442,26 @@ function renderHero(data, refs) {
 	}
 }
 
+/** Columns that fall back to the oldest saved point while history is shorter than their window. */
+const NOW_FALLBACK_TAGS = new Set(["1d", "7d"]);
+
+/**
+ * Reference point for one change column. While history does not yet reach
+ * back to a 1d or 7d target (early server), use the oldest saved point so the
+ * column shows the full change recorded so far.
+ *
+ * @param {Array<object>} history
+ * @param {number} targetTime
+ * @param {number} index - Index into NOW_DELTA_TAGS.
+ * @returns {object|null}
+ */
+function nowRefPoint(history, targetTime, index) {
+	const point = getHistoryPoint(history, targetTime);
+	if (point || !NOW_FALLBACK_TAGS.has(NOW_DELTA_TAGS[index]) || !history.length) return point;
+	const oldest = history.reduce((a, b) => (b.timestamp < a.timestamp ? b : a));
+	return oldest.timestamp > targetTime ? oldest : null;
+}
+
 /**
  * Render the "Now" view with live stats and change comparisons.
  *
@@ -459,9 +479,9 @@ function renderUI(data, history) {
 		now - 24 * 60 * 60 * 1000,
 		now - 7 * 24 * 60 * 60 * 1000,
 	];
-	const generalRefs = offsets.map((t) => getHistoryPoint(history, t));
 	const weeklyHistory = history.filter((point) => point.top10?.length);
-	const weeklyRefs = offsets.map((t) => getHistoryPoint(weeklyHistory, t));
+	const generalRefs = offsets.map((t, i) => nowRefPoint(history, t, i));
+	const weeklyRefs = offsets.map((t, i) => nowRefPoint(weeklyHistory, t, i));
 
 	/** Four cells of rank/value deltas for one metric. */
 	const deltaCells = (currRank, currVal, readRank, readVal, isTop10) =>
