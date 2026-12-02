@@ -184,29 +184,13 @@ Object.assign(
 			return { slope, at: (t) => meanV + slope * (t - meanT) };
 		}
 
-		/** Tukey fence width, in interquartile ranges, before values clip. */
-		const FENCE_IQR = 1.5,
-			FENCE_MIN_POINTS = 5;
-		const quantile = (sorted, q) => {
-			const pos = (sorted.length - 1) * q,
-				low = Math.floor(pos);
-			return sorted[low] + (sorted[Math.min(low + 1, sorted.length - 1)] - sorted[low]) * (pos - low);
-		};
 		/**
-		 * Y bounds that ignore outliers, such as the huge ETAs logged while a
-		 * new account's production is still tiny. Outliers clip to the edge.
+		 * Y bounds that fit every plotted value, so no part of the curve is
+		 * cut off. A flat series is widened to `minSpan`.
 		 */
-		function robustBounds(values, minSpan) {
+		function fitBounds(values, minSpan) {
 			let min = Math.min(...values),
 				max = Math.max(...values);
-			if (values.length >= FENCE_MIN_POINTS) {
-				const sorted = [...values].sort((a, b) => a - b);
-				const q1 = quantile(sorted, 0.25),
-					q3 = quantile(sorted, 0.75);
-				const iqr = Math.max(q3 - q1, minSpan);
-				min = Math.max(min, q1 - FENCE_IQR * iqr);
-				max = Math.min(max, q3 + FENCE_IQR * iqr);
-			}
 			if (max - min < minSpan) {
 				min -= minSpan / 2;
 				max += minSpan / 2;
@@ -377,7 +361,7 @@ Object.assign(
 			const plotted = [...smooth.value];
 			for (const key of overlays)
 				for (const v of smooth[key]) if (v !== null) plotted.push(v);
-			let [minV, maxV] = robustBounds(
+			let [minV, maxV] = fitBounds(
 				plotted,
 				options.mode === "cpd" ? 1 : 60000,
 			);
@@ -917,7 +901,7 @@ Object.assign(
 			historyPoints,
 			etaSeries,
 			trendFit,
-			robustBounds,
+			fitBounds,
 			nearestIndex,
 			renderEtaChart,
 			createEtaHistory,
