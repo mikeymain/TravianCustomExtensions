@@ -11,7 +11,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 function harness(alarms) {
   const dom = new JSDOM('<html><body><div id="content"></div></body></html>', { url: 'https://ts1.x1.europe.travian.com/dorf2.php', runScripts: 'outside-only', pretendToBeVisual: true });
-  const w = dom.window, changeListeners = [];
+  const w = dom.window, changeListeners = [], sent = [];
   let requests = 0;
   Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; }, set(v) { this.textContent = v; } });
   w.fetch = async () => ({ ok: false, status: 500, text: async () => '' });
@@ -19,6 +19,7 @@ function harness(alarms) {
     runtime: {
       id: 'test-extension',
       sendMessage: async (m) => {
+        sent.push(m);
         if (m.type === 'GET_ACTIVE_ALARMS') { requests++; return { alarms: alarms.map(a => ({ ...a })), soundCategories: {}, volume: 50 }; }
         return { ok: true };
       },
@@ -33,7 +34,7 @@ function harness(alarms) {
   const ctx = dom.getInternalVMContext();
   for (const f of scripts) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   return {
-    w, doc: w.document, requests: () => requests,
+    w, doc: w.document, requests: () => requests, sent,
     tickAt: now => { w.Date.now = () => now; vm.runInContext('tick()', ctx); },
     change: keys => changeListeners.forEach(fn => fn(Object.fromEntries(keys.map(k => [k, { newValue: 1 }])), 'local')),
     close: () => w.close(),
@@ -105,5 +106,22 @@ test('training card updates its remaining units as the timer ticks', async () =>
     h.tickAt(due);
     assert.equal(card.querySelector('.t').textContent, 'DONE');
     assert.equal(name.textContent.trim(), 'Stable 0 units remain');
+  } finally { h.close(); }
+});
+
+test('a script-generated click or key on a Farm List card does not restart it', async () => {
+  const due = Date.now() + 30_000;
+  const h = harness([{
+    id: 'farm', name: '30m | Home [s1]', customType: 'farmlist',
+    scheduledTime: due, recurring: 30 * 60_000, createdAt: due - 30 * 60_000,
+  }]);
+  try {
+    await wait(100);
+    const content = h.doc.querySelector('.tw-alarm[data-uid="farm"] .tw-alarm-content');
+    content.click();
+    content.dispatchEvent(new h.w.MouseEvent('click', { bubbles: true }));
+    content.dispatchEvent(new h.w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await wait(20);
+    assert.deepEqual(h.sent.filter(m => m.type === 'EDIT_ALARM'), []);
   } finally { h.close(); }
 });

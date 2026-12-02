@@ -82,3 +82,20 @@ test('a worker waking after the Farm List deadline rings immediately and keeps t
   assert.equal(ringing(restored), true);
   assert.equal(restored.data._w4a[0].scheduledTime, deadline);
 });
+
+test('each Farm List restart is recorded in a short local log', async () => {
+  const w = await worker();
+  await preset(w, 'farmlist', interval);
+  const { id, scheduledTime } = w.data._w4a[0];
+  await w.tick(interval);
+  await w.send({ type: 'EDIT_ALARM', id, newDelay: interval, expectedScheduledTime: scheduledTime });
+  assert.deepEqual(w.data._w4flog, [{
+    at: w.now(), via: 'EDIT_ALARM', from: scheduledTime, to: w.now() + interval, url: '',
+  }]);
+  for (let i = 0; i < 12; i++) {
+    const current = w.data._w4a[0].scheduledTime;
+    await w.tick(1000);
+    await w.send({ type: 'EDIT_ALARM', id, newDelay: interval, expectedScheduledTime: current });
+  }
+  assert.equal(w.data._w4flog.length, 10);
+});

@@ -70,6 +70,22 @@ if (chrome.idle) {
 }
 
 const DUPLICATE_THRESHOLD_MS = 5000; // two alarms with the same name within 5s = duplicate
+
+// The last few Farm List restarts, kept locally so an unexpected one can be traced.
+const FARM_LOG_KEY = "_w4flog";
+const FARM_LOG_SIZE = 10;
+let farmLogQueue = Promise.resolve();
+function logFarmRestart(alarm, via, from, sender) {
+  if (alarm.customType !== "farmlist" || from === alarm.scheduledTime) return;
+  const entry = { at: Date.now(), via, from, to: alarm.scheduledTime, url: sender?.tab?.url || "" };
+  farmLogQueue = farmLogQueue
+    .then(async () => {
+      const res = await chrome.storage.local.get(FARM_LOG_KEY);
+      const log = Array.isArray(res[FARM_LOG_KEY]) ? res[FARM_LOG_KEY] : [];
+      await chrome.storage.local.set({ [FARM_LOG_KEY]: [...log, entry].slice(-FARM_LOG_SIZE) });
+    })
+    .catch(() => {});
+}
 const isStickyPreset = (type) => type === "farmlist" || type === "daily";
 
 // ==========================================
@@ -514,7 +530,9 @@ function handleMessage(msg, sender, sendResponse) {
             if (newB.customType === "training" || newB.customType === "settler") {
               existing.unitBatches = newB.unitBatches;
             }
+            const previousTime = existing.scheduledTime;
             existing.scheduledTime = newScheduledTime;
+            logFarmRestart(existing, "REFRESH_ALARMS", previousTime, sender);
             existing.notified = false;
             if (newB.customType !== "culture" && newB.customType !== "world")
               existing.silenced = false;
@@ -644,7 +662,9 @@ function handleMessage(msg, sender, sendResponse) {
           : msg.newDelay;
         if (delay) {
           const now = Date.now();
+          const previousTime = alarmToEdit.scheduledTime;
           alarmToEdit.scheduledTime = now + delay;
+          logFarmRestart(alarmToEdit, "EDIT_ALARM", previousTime, sender);
           alarmToEdit.createdAt = now;
           alarmToEdit.notified = false;
           alarmToEdit.silenced = false;
