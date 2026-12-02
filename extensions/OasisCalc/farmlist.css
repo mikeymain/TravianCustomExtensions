@@ -42,11 +42,13 @@ table.slots tr._vpfl-oasis td.distance, table.slots tr._vpfl-oasis td.troops { v
 table.slots tr._vpfl-oasis td.target, table.slots tr._vpfl-oasis td.lastRaid { padding-bottom: 6px; }
 table.slots td.lastRaid .lastRaidWrapper > * { margin-left: 0 !important; margin-right: 0 !important; }
 
-._vpfl-animals > span { white-space: nowrap; }
-._vpfl-animals .unit { vertical-align: middle; }
+/* The header grows to fit the defence buttons instead of spilling them over
+   the first row; each caption stays on one line. */
+table.slots thead th.target { height: auto !important; overflow: visible; }
 th.target button[data-vpfl-def] {
   font: inherit; font-size: 11px; color: inherit; background: transparent;
-  border: 0; padding: 2px 4px; cursor: pointer;
+  border: 0; padding: 2px 4px; margin-left: 8px; cursor: pointer;
+  display: inline-block; white-space: nowrap; line-height: 16px;
 }
 th.target button[data-vpfl-def]:hover,
 th.target button[data-vpfl-def][aria-pressed="true"] { text-decoration: underline; }
