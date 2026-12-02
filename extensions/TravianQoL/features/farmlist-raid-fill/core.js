@@ -10,8 +10,8 @@
 		7: [50, 30, 0, 75, 105, 80, 0, 0, 0, 3000], // Huns
 		8: [60, 0, 40, 50, 110, 80, 0, 0, 0, 3000], // Spartans
 	};
-	// Raids averaged per target.
-	const MAX_RAIDS = 5;
+	// Raids kept and averaged per target: every raid seen, up to this many.
+	const MAX_RAIDS = 1000;
 
 	const num = (text) => parseInt(String(text ?? '').replace(/[^\d]/g, ''), 10);
 

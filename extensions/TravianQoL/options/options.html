@@ -30,20 +30,20 @@
 				</div>
 
 				<nav class="tabs" aria-label="Settings sections" role="tablist">
-					<button id="tabbtn-build-order" class="tabs__item is-active" data-tab="build-order" role="tab" aria-selected="true" aria-controls="tab-build-order">
+					<button id="tabbtn-build-order" class="tabs__item is-active" data-tab="build-order" role="tab" title="Build order" aria-selected="true" aria-controls="tab-build-order">
 						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<path d="M3 20h18M6 20V10M12 20V4M18 20v-7"/>
 						</svg>
 						<span>Build order</span>
 					</button>
-					<button id="tabbtn-loot-calc" class="tabs__item" data-tab="loot-calc" role="tab" aria-selected="false" aria-controls="tab-loot-calc" tabindex="-1">
+					<button id="tabbtn-loot-calc" class="tabs__item" data-tab="loot-calc" role="tab" title="Loot Calculator" aria-selected="false" aria-controls="tab-loot-calc" tabindex="-1">
 						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<rect x="4" y="3" width="16" height="18" rx="2"/>
 							<path d="M8 7h8M8 11h8M8 15h5"/>
 						</svg>
 						<span>Loot Calculator</span>
 					</button>
-					<button id="tabbtn-counter" class="tabs__item" data-tab="counter" role="tab" aria-selected="false" aria-controls="tab-counter" tabindex="-1">
+					<button id="tabbtn-counter" class="tabs__item" data-tab="counter" role="tab" title="Counter-attack" aria-selected="false" aria-controls="tab-counter" tabindex="-1">
 						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<polyline points="23 4 23 10 17 10"/>
 							<polyline points="1 20 1 14 7 14"/>
@@ -51,13 +51,19 @@
 						</svg>
 						<span>Counter-attack</span>
 					</button>
-					<button id="tabbtn-farm-targets" class="tabs__item" data-tab="farm-targets" role="tab" aria-selected="false" aria-controls="tab-farm-targets" tabindex="-1">
+					<button id="tabbtn-farm-targets" class="tabs__item" data-tab="farm-targets" role="tab" title="Farm targets" aria-selected="false" aria-controls="tab-farm-targets" tabindex="-1">
 						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
 						</svg>
 						<span>Farm targets</span>
 					</button>
-					<button id="tabbtn-features" class="tabs__item" data-tab="features" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-features">
+					<button id="tabbtn-oasis-history" class="tabs__item" data-tab="oasis-history" role="tab" title="Oasis history" aria-selected="false" aria-controls="tab-oasis-history" tabindex="-1">
+						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+						</svg>
+						<span>Oasis history</span>
+					</button>
+					<button id="tabbtn-features" class="tabs__item" data-tab="features" role="tab" title="Features" aria-selected="false" tabindex="-1" aria-controls="tab-features">
 						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
 						</svg>
@@ -95,6 +101,7 @@
 						<h1 class="panel__title">Farm targets</h1>
 						<div class="panel__meta">
 							<span class="count" id="ft-count"></span>
+							<span id="ft-open-all"></span>
 							<div class="server-pick">
 								<label for="ft-server">Server</label>
 								<select id="ft-server" class="select"></select>
@@ -102,6 +109,20 @@
 						</div>
 					</header>
 					<div id="ft-root" class="ft"></div>
+				</section>
+
+				<section id="tab-oasis-history" class="panel" role="tabpanel" aria-labelledby="tabbtn-oasis-history" tabindex="0">
+					<header class="panel__head">
+						<h1 class="panel__title">Oasis history</h1>
+						<div class="panel__meta">
+							<span class="count" id="oh-count"></span>
+							<div class="server-pick">
+								<label for="oh-server">Server</label>
+								<select id="oh-server" class="select"></select>
+							</div>
+						</div>
+					</header>
+					<div id="oh-root" class="ft"></div>
 				</section>
 
 				<section id="tab-build-order" class="panel is-active" role="tabpanel" aria-labelledby="tabbtn-build-order" tabindex="0">
@@ -322,5 +343,6 @@
 		<script src="counter.js"></script>
 		<script src="build-order.js"></script>
 		<script src="farm-targets.js"></script>
+		<script src="oasis-history.js"></script>
 	</body>
 </html>

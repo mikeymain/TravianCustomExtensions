@@ -166,6 +166,9 @@ body {
 	font-weight: 550;
 }
 .tabs__item.is-active svg { color: var(--amber); }
+/* The 800px frame fits six tabs only as icons: the active tab keeps its label. */
+.tabs__item:not(.is-active) { padding: 0 9px; }
+.tabs__item:not(.is-active) span { display: none; }
 
 .bar__status {
 	margin-left: auto;

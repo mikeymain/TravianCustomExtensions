@@ -1,5 +1,6 @@
-// Farm list oasis kills. For oasis targets, shows the animals killed in the
-// past hour before the bounty sum, read from each raid's report page.
+// Farm list oasis kills. Records the animals killed at each oasis target in
+// the past hour, read from each raid's report page. Shown in the Farm targets
+// settings tab, not on the farm list page.
 //
 // No raid is missed: besides the farm list's last raid, an oasis with a raid
 // in the last 30 minutes has its tile report list checked every 15-20
@@ -9,6 +10,8 @@
 // randomised waits and pause while the tab is hidden.
 (function () {
 	const STORE_KEY = 'travianQoL.oasisKills';
+	// Bag fill history (farmlist-raid-fill): tile reports carry bounty/capacity.
+	const FILL_KEY = 'travianQoL.raidFill';
 	const START_MS = [4000, 9000];
 	const GAP_MS = [2000, 6000];
 	const SWEEP_TICK_MS = [60000, 120000];
@@ -18,7 +21,6 @@
 	const ACTIVE_FOR_MS = 30 * 60000;
 	const MAX_QUEUE = 60;
 	const SCAN_DELAY_MS = 300;
-	const BADGE_CLASS = 'tqol-oasis-kills';
 
 	let store = {};
 	let loaded = false;
@@ -30,7 +32,6 @@
 	let storageListener = null;
 	const queue = [];
 	const queued = new Set();
-	const added = new Set();
 
 	const k = () => window.TravianQoLOasisKills;
 	const rand = ([min, max]) => min + Math.random() * (max - min);
@@ -96,6 +97,21 @@
 		}
 	}
 
+	/** Adds the tile's raids with a known carry to the bag fill history. */
+	async function recordFills(id, reports) {
+		const fill = window.TravianQoLRaidFill;
+		const known = reports.filter((r) => r.carry);
+		if (!fill || !known.length) return;
+		const all = (await chrome.storage.local.get(FILL_KEY))?.[FILL_KEY] || {};
+		const prev = all[id] || [];
+		let list = prev;
+		for (const r of known) {
+			list = fill.addRaid(list, { key: r.id, fill: Math.min(1, r.carry.bounty / r.carry.cap) }, r.at);
+		}
+		if (list === prev) return;
+		await chrome.storage.local.set({ [FILL_KEY]: { ...all, [id]: [...list].sort((a, b) => a.t - b.t) } });
+	}
+
 	async function runJob(job) {
 		if (job.kind === 'report') {
 			const kills = await fetchKills(job.href);
@@ -111,6 +127,7 @@
 		const newest = reports.reduce((m, r) => Math.max(m, r.at), entry.raidAt || 0);
 		update(job.id, { raidAt: newest });
 		save();
+		await recordFills(job.id, reports);
 		for (const r of reports) {
 			if (now - r.at >= k().WINDOW_MS || entry.seen.includes(r.id)) continue;
 			enqueue({ kind: 'report', id: job.id, reportId: r.id, href: r.href, at: r.at }, r.id);
@@ -159,52 +176,6 @@
 		enqueue({ kind: 'tile', id, x: e.x, y: e.y }, `tile:${id}`);
 	}
 
-	function setIfChanged(obj, prop, value) {
-		if (obj[prop] !== value) obj[prop] = value;
-	}
-
-	function render(row, entry) {
-		const wrapper = row.querySelector('.lastRaidWrapper');
-		if (!wrapper) return;
-		const existing = wrapper.querySelector(`:scope > .${BADGE_CLASS}`);
-		const kills = k().killsLastHour(entry);
-		if (!kills) {
-			existing?.remove();
-			return;
-		}
-		let el = existing;
-		if (!el) {
-			const avgEl = wrapper.querySelector(':scope > .averageRaidBounty');
-			if (!avgEl) return;
-			el = document.createElement('div');
-			el.className = BADGE_CLASS;
-			// Same box as the bounty sum next to it.
-			const cs = getComputedStyle(avgEl);
-			el.style.display = cs.display;
-			el.style.alignItems = cs.alignItems;
-			el.style.columnGap = cs.columnGap;
-			el.style.marginLeft = cs.marginLeft;
-			el.style.marginRight = cs.marginRight;
-			const icon = document.createElement('img');
-			icon.src = '/img/x.gif';
-			icon.alt = '';
-			const value = document.createElement('span');
-			value.className = 'value';
-			el.append(icon, value);
-			avgEl.before(el);
-			added.add(el);
-		}
-		const total = kills.reduce((a, b) => a + b, 0);
-		const top = kills.indexOf(Math.max(...kills));
-		setIfChanged(el.firstChild, 'className', `unit u${31 + top}`);
-		setIfChanged(el.lastChild, 'textContent', String(total));
-		const detail = kills
-			.map((n, i) => (n ? `${k().NATURE_NAMES[i]} ${n}` : null))
-			.filter(Boolean)
-			.join(' · ');
-		setIfChanged(el, 'title', detail || '0');
-	}
-
 	function scan() {
 		if (!loaded || !k()) return;
 		const host = location.hostname;
@@ -233,7 +204,6 @@
 				changed = true;
 				enqueue({ kind: 'report', id, reportId, href, at: now }, reportId);
 			}
-			render(row, store[id]);
 		}
 		if (changed) save();
 	}
@@ -250,7 +220,7 @@
 	window.TravianQoL.register({
 		id: 'farmlist-oasis-kills',
 		label: 'Farm list oasis kills',
-		description: 'Animals killed at each oasis in the past hour, before the bounty sum. Reads oasis raid reports in the background.',
+		description: 'Animals killed at each oasis in the past hour, in the Farm targets tab. Reads oasis raid reports in the background.',
 		init() {
 			if (!/\.travian\.com$/.test(location.hostname)) return;
 			stopped = false;
@@ -281,8 +251,6 @@
 			sweepTimer = null;
 			if (storageListener) chrome.storage.onChanged.removeListener?.(storageListener);
 			storageListener = null;
-			added.forEach((el) => el.remove());
-			added.clear();
 			loaded = false;
 		},
 	});

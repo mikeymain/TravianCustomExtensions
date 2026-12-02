@@ -6,6 +6,8 @@
 	const NATURE_NAMES = ['Rat', 'Spider', 'Snake', 'Bat', 'Wild boar', 'Wolf', 'Bear', 'Crocodile', 'Tiger', 'Elephant'];
 	const WINDOW_MS = 60 * 60 * 1000;
 	const SEEN_KEEP = 40;
+	// Raid reports kept per oasis for the History tab.
+	const KILLS_KEEP = 2000;
 
 	const num = (text) => parseInt(String(text ?? '').replace(/[^\d]/g, ''), 10);
 	// Travian wraps numbers in bidi marks and uses U+2212 for minus.
@@ -38,14 +40,21 @@
 		return Number.isFinite(ts) ? ts : null;
 	}
 
-	/** Reports listed on an oasis tile: [{ id, href, at }], newest first as listed. */
+	/** Bounty and carry capacity from a tile row's carry icon ("16/75"), or null. */
+	function tileCarry(a) {
+		const alt = a.closest('tr')?.querySelector('img.carry')?.getAttribute('alt') || '';
+		const m = alt.replace(/[^\d/]/g, '').match(/^(\d+)\/(\d+)$/);
+		return m && Number(m[2]) > 0 ? { bounty: Number(m[1]), cap: Number(m[2]) } : null;
+	}
+
+	/** Reports listed on an oasis tile: [{ id, href, at, carry }], newest first as listed. */
 	function parseTileReports(root) {
 		const out = [];
 		for (const a of root.querySelectorAll('a[href*="report?id="]')) {
 			const href = a.getAttribute('href');
 			const id = reportId(href);
 			const at = parseTravianDate(a.textContent);
-			if (id && at && !out.some((r) => r.id === id)) out.push({ id, href, at });
+			if (id && at && !out.some((r) => r.id === id)) out.push({ id, href, at, carry: tileCarry(a) });
 		}
 		return out;
 	}
@@ -62,11 +71,18 @@
 		return Array.from({ length: 10 }, (_, i) => num(cells[i]?.textContent) || 0);
 	}
 
-	/** Entry with the report marked seen and, when given, its kills added at `at`. */
-	function addReport(entry, id, kills, at = Date.now(), now = Date.now()) {
+	/**
+	 * Entry with the report marked seen and, when given, its kills added at `at`.
+	 * Every read report is kept (last KILLS_KEEP, oldest first) for the History tab.
+	 */
+	function addReport(entry, id, kills, at = Date.now()) {
 		const seen = [...(entry?.seen || []).filter((s) => s !== id), id].slice(-SEEN_KEEP);
-		const recent = (entry?.kills || []).filter((k) => now - k.t < WINDOW_MS);
-		return { ...entry, seen, kills: kills ? [...recent, { t: at, n: kills }] : recent };
+		const old = entry?.kills || [];
+		if (!kills) return { ...entry, seen, kills: old };
+		const next = [...old.filter((k) => k.id !== id), { id, t: at, n: kills }]
+			.sort((a, b) => a.t - b.t)
+			.slice(-KILLS_KEEP);
+		return { ...entry, seen, kills: next };
 	}
 
 	/** Kills per species in the last hour, or null when no raid was read in it. */
@@ -77,7 +93,7 @@
 	}
 
 	window.TravianQoLOasisKills = {
-		NATURE_NAMES, WINDOW_MS, isOasisRow, reportHref, reportId, rowCoords,
+		NATURE_NAMES, WINDOW_MS, KILLS_KEEP, isOasisRow, reportHref, reportId, rowCoords,
 		parseTravianDate, parseTileReports, parseKills, addReport, killsLastHour,
 	};
 })();

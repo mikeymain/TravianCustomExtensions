@@ -11,15 +11,16 @@ const HOST = 'ts1.x1.europe.travian.com';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 function page(stored) {
-  const dom = new JSDOM('<html><body><span id="ft-count"></span><select id="ft-server"></select><div id="ft-root"></div></body></html>',
+  const dom = new JSDOM('<html><body><span id="ft-count"></span><span id="ft-open-all"></span><select id="ft-server"></select><div id="ft-root"></div></body></html>',
     { url: 'chrome-extension://abc/options/options.html', runScripts: 'outside-only' });
   const w = dom.window;
-  w.chrome = { storage: { local: { get: async () => stored }, onChanged: { addListener() {} } } };
+  const sent = [];
+  w.chrome = { storage: { local: { get: async () => stored }, onChanged: { addListener() {} } }, runtime: { sendMessage: m => sent.push(m) } };
   const ctx = dom.getInternalVMContext();
   for (const f of ['features/farmlist-raid-fill/core.js', 'features/farmlist-oasis-kills/core.js', 'options/server.js', 'options/farm-targets.js']) {
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   }
-  return { w, doc: w.document, close: () => w.close() };
+  return { w, doc: w.document, sent, close: () => w.close() };
 }
 
 const now = Date.now();
@@ -74,5 +75,21 @@ test('no recorded targets shows what to do', async () => {
   try {
     await wait(20);
     assert.match(p.doc.querySelector('.ft__empty').textContent, /Farm List page/);
+  } finally { p.close(); }
+});
+
+test('open oases buttons send the list and all active oasis map links', async () => {
+  const p = page(stored);
+  try {
+    await wait(20);
+    const url = `https://${HOST}/karte.php?x=-25&y=-70`;
+    const all = p.doc.querySelector('#ft-open-all button');
+    assert.equal(all.textContent, 'Open all oases (1)');
+    all.click();
+    assert.deepEqual(JSON.parse(JSON.stringify(p.sent.at(-1))), { action: 'qol_open_tabs', farmTargets: true, urls: [url] });
+    const perList = [...p.doc.querySelectorAll('.ft__group-head .ft__open')];
+    assert.equal(perList.length, 1, 'only list B has an oasis');
+    perList[0].click();
+    assert.deepEqual([...p.sent.at(-1).urls], [url]);
   } finally { p.close(); }
 });

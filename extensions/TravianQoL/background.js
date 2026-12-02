@@ -73,3 +73,98 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 			// Content script not loaded on this page (e.g. chrome://new-tab) — ignore.
 		});
 });
+
+// --- farmlist-start-reorder: learn the Start API format ---
+// When the content script lets the first Start click through, we observe
+// the request via chrome.webRequest, extract the endpoint and payload
+// structure, and store it for future intercepts.
+const START_FORMAT_KEY = 'travianQoL.startApiFormat';
+let startLearning = false;
+
+chrome.runtime.onMessage.addListener((request, sender) => {
+	if (!request || sender.id !== chrome.runtime.id) return;
+	if (request.action === 'qol_start_learn') {
+		startLearning = true;
+		// Auto-reset after 10 s — the request should arrive quickly.
+		setTimeout(() => {
+			startLearning = false;
+		}, 10000);
+	}
+});
+
+if (chrome.webRequest) {
+	const TRAVIAN_URLS = [
+		'*://*.travian.com/*',
+		'*://*.travian.de/*',
+		'*://*.travian.co.uk/*',
+		'*://*.travian.us/*',
+		'*://*.travian.net/*',
+		'*://*.travian.fr/*',
+		'*://*.travian.it/*',
+		'*://*.travian.cz/*',
+		'*://*.travian.pl/*',
+		'*://*.travian.ru/*',
+		'*://*.travian.tr/*',
+		'*://*.travian.ae/*',
+	];
+	chrome.webRequest.onBeforeRequest.addListener(
+		(details) => {
+			if (!startLearning) return;
+			if (details.method !== 'POST') return;
+			if (!details.requestBody?.raw?.length) return;
+
+			const decoder = new TextDecoder();
+			let bodyText;
+			try {
+				bodyText = details.requestBody.raw
+					.map((r) => decoder.decode(new Uint8Array(r.bytes)))
+					.join('');
+			} catch {
+				return;
+			}
+
+			let body;
+			try {
+				body = JSON.parse(bodyText);
+			} catch {
+				return;
+			}
+
+			// Look for an array of numeric IDs — the slot ID list.
+			const arrayFields = Object.entries(body).filter(
+				([, v]) =>
+					Array.isArray(v) &&
+					v.length > 0 &&
+					v.every(
+						(id) =>
+							typeof id === 'number' || /^\d+$/.test(String(id)),
+					),
+			);
+			if (arrayFields.length === 0) return;
+
+			const format = {
+				url: details.url,
+				bodyTemplate: { ...body },
+				slotIdField: arrayFields[0][0],
+			};
+			delete format.bodyTemplate[format.slotIdField];
+
+			// Identify a list-id field: single numeric value with key
+			// containing "list" or "farm".
+			const idFields = Object.entries(body).filter(
+				([k, v]) =>
+					/list|farm/i.test(k) &&
+					(typeof v === 'number' || /^\d+$/.test(String(v))),
+			);
+			if (idFields.length) {
+				format.listIdField = idFields[0][0];
+				delete format.bodyTemplate[format.listIdField];
+			}
+
+			chrome.storage.local.set({ [START_FORMAT_KEY]: format });
+			startLearning = false;
+		},
+		{ urls: TRAVIAN_URLS },
+		['requestBody'],
+	);
+}

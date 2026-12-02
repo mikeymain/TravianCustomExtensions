@@ -385,10 +385,13 @@
 					queued += Number(count?.replace(/\D/g, '')) || 0;
 				}
 				const remaining = kind === 'farm' && farmProgress.farmTraining ? 0 : Math.max(0, target.count - present - queued);
-				const label = duration.querySelector('.' + TRAINING_COUNT) || document.createElement('span');
-				if (!label.parentElement) {
+				// Keep the label out of the timer box: Travian lays the clock out at a fixed width,
+				// so text appended there draws over the countdown.
+				const anchor = duration.closest('.action.troop').querySelector('.furtherInfo') || duration;
+				const label = anchor.parentElement.querySelector('.' + TRAINING_COUNT) || document.createElement('span');
+				if (label.previousElementSibling !== anchor) {
 					label.className = TRAINING_COUNT;
-					duration.append(label);
+					anchor.after(label);
 				}
 				label.title = 'Starting guide · ' + target.label;
 				const text = ' · ' + remaining + ' left';

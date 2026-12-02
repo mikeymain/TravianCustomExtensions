@@ -29,10 +29,17 @@
 	const STATE_KEY = 'travianQoL.bountySort.active';
 	const DIR_KEY = 'travianQoL.bountySort.dir'; // 'desc' | 'asc'
 	const ENABLED_KEY = 'travianQoL.enabledSort.active';
+	const BAG_KEY = 'travianQoL.bagSort.active';
+	const BAG_DIR_KEY = 'travianQoL.bagSort.dir'; // 'desc' | 'asc'
+	const FILL_KEY = 'travianQoL.raidFill';
 	const RESORT_DELAY_MS = 120;
 	let active = false;
 	let enabledFirst = false;
+	let bagActive = false;
+	let bagDir = 'desc';
+	let fillCache = {}; // hostname|slotId -> [{key, fill, t}, ...]
 	const headerControls = new Set(); // our toggles inside th.state
+	const bagControls = new Set(); // our toggles inside th.lastRaid
 	let dir = 'desc';
 	let applying = false; // re-entry guard for our own appendChild calls
 	let clickHandler = null;
@@ -48,6 +55,15 @@
 		return cleaned ? parseFloat(cleaned) : NaN;
 	}
 
+	function readBagFill(slot) {
+		const slotId = slot.querySelector('input[data-slot-id]')?.dataset?.slotId;
+		if (!slotId) return null;
+		const key = `${location.hostname}|${slotId}`;
+		const list = fillCache[key];
+		if (!list || !list.length) return null;
+		return window.TravianQoLRaidFill?.averageFill(list) ?? null;
+	}
+
 	function readRow(slot) {
 		const bounty = parseNum(slot.querySelector('.lastRaidBounty .value')?.textContent);
 		// The .distance cell holds the number in a plain <span> with no class,
@@ -57,7 +73,8 @@
 			slot.querySelector('.distance .value')?.textContent ??
 				slot.querySelector('.distance')?.textContent,
 		);
-		return { bounty, distance, disabled: slot.classList.contains('disabled') };
+		const bagFill = bagActive ? readBagFill(slot) : null;
+		return { bounty, distance, bagFill, disabled: slot.classList.contains('disabled') };
 	}
 
 	// Rows without a bounty always go last, whichever the direction.
@@ -67,6 +84,19 @@
 			const aB = Number.isFinite(a.bounty) ? a.bounty : missing;
 			const bB = Number.isFinite(b.bounty) ? b.bounty : missing;
 			if (aB !== bB) return dir === 'asc' ? aB - bB : bB - aB;
+			const aD = Number.isFinite(a.distance) ? a.distance : Infinity;
+			const bD = Number.isFinite(b.distance) ? b.distance : Infinity;
+			return aD - bD;
+		});
+	}
+
+	// Rows without a bag fill always go last, whichever the direction.
+	function byBagFill(rowData) {
+		const missing = bagDir === 'asc' ? Infinity : -Infinity;
+		return rowData.slice().sort((a, b) => {
+			const aF = a.bagFill != null ? a.bagFill : missing;
+			const bF = b.bagFill != null ? b.bagFill : missing;
+			if (aF !== bF) return bagDir === 'asc' ? aF - bF : bF - aF;
 			const aD = Number.isFinite(a.distance) ? a.distance : Infinity;
 			const bD = Number.isFinite(b.distance) ? b.distance : Infinity;
 			return aD - bD;
@@ -84,7 +114,7 @@
 		const rows = [...tbody.querySelectorAll(':scope > tr.slot')];
 		if (rows.length < 2) return;
 		const rowData = rows.map((row) => ({ row, ...readRow(row) }));
-		let sorted = active ? byBounty(rowData) : rowData;
+		let sorted = bagActive ? byBagFill(rowData) : active ? byBounty(rowData) : rowData;
 		if (enabledFirst) sorted = enabledFirstOrder(sorted);
 		// Quick check: if the rows are already in the desired order, skip the
 		// appendChild loop entirely. Avoids triggering our own observer.
@@ -105,7 +135,34 @@
 		if (window.scrollX !== scrollX || window.scrollY !== scrollY) window.scrollTo(scrollX, scrollY);
 	}
 
-	const isSorting = () => active || enabledFirst;
+	const isSorting = () => active || enabledFirst || bagActive;
+
+	function setBagActive(value) {
+		bagActive = !!value;
+		chrome.storage.local.set({ [BAG_KEY]: bagActive });
+		if (bagActive) sortAll();
+	}
+
+	function setBagDir(value) {
+		bagDir = value === 'asc' ? 'asc' : 'desc';
+		chrome.storage.local.set({ [BAG_DIR_KEY]: bagDir });
+	}
+
+	function toggleBagSort() {
+		if (bagActive) {
+			if (bagDir === 'desc') {
+				setBagDir('asc');
+				sortAll();
+			} else {
+				setBagActive(false);
+			}
+		} else {
+			// Bag sort and bounty sort are mutually exclusive.
+			if (active) setActive(false);
+			setBagDir('desc');
+			setBagActive(true);
+		}
+	}
 
 	// Toggle in the empty th.state header: a copy of the game's sorting arrow,
 	// greyed out (game class "inactive") while the mode is off.
@@ -123,6 +180,36 @@
 			control.firstElementChild.classList.toggle('inactive', !enabledFirst);
 		}
 		for (const c of headerControls) if (!c.isConnected) headerControls.delete(c);
+		ensureBagControls();
+	}
+
+	// Bag fill % sort toggle in the th.lastRaid header.
+	// Guard every DOM write with a value check: textContent assignment
+	// replaces the text node (a childList mutation) even when the value
+	// is identical, which would re-trigger the subtree MutationObserver
+	// and loop infinitely.
+	function ensureBagControls() {
+		const wantText = bagActive ? (bagDir === 'desc' ? '%↓' : '%↑') : '%';
+		const wantOpacity = bagActive ? '1' : '0.5';
+		const wantWeight = bagActive ? 'bold' : 'normal';
+		for (const th of document.querySelectorAll('table.slots thead th.lastRaid')) {
+			let control = [...bagControls].find((c) => c.parentElement === th);
+			if (!control) {
+				control = document.createElement('span');
+				control.className = 'tqol-bag-sort';
+				// Set once: the game converts title attributes into tooltips and
+				// strips them, so re-setting it stacks extra tooltips.
+				control.title = 'Bag fill';
+				control.style.cssText =
+					'cursor:pointer;font-size:10px;margin-left:4px;vertical-align:middle;user-select:none;';
+				th.appendChild(control);
+				bagControls.add(control);
+			}
+			if (control.style.opacity !== wantOpacity) control.style.opacity = wantOpacity;
+			if (control.style.fontWeight !== wantWeight) control.style.fontWeight = wantWeight;
+			if (control.textContent !== wantText) control.textContent = wantText;
+		}
+		for (const c of bagControls) if (!c.isConnected) bagControls.delete(c);
 	}
 
 	function sortNow() {
@@ -243,6 +330,14 @@
 	}
 
 	function onClick(ev) {
+		// Bag fill % toggle — stopPropagation so it does not trigger the
+		// game's sort dropdown that also lives in th.lastRaid.
+		if (ev.target.closest('.tqol-bag-sort') && [...bagControls].some((c) => c.contains(ev.target))) {
+			ev.stopPropagation();
+			ev.preventDefault();
+			toggleBagSort();
+			return;
+		}
 		const stateTh = ev.target.closest('table.slots thead th.state');
 		if (stateTh && [...headerControls].some((c) => stateTh.contains(c))) {
 			setEnabledFirst(!enabledFirst);
@@ -250,7 +345,8 @@
 		}
 		const kind = classifySortClick(ev);
 		if (kind === 'bounty') {
-			// First pick: high to low. Picking it again: flip the direction.
+			// Bounty sort and bag sort are mutually exclusive.
+			if (bagActive) setBagActive(false);
 			if (active) {
 				setDir(dir === 'desc' ? 'asc' : 'desc');
 				sortAll();
@@ -258,7 +354,10 @@
 				setDir('desc');
 				setActive(true);
 			}
-		} else if (kind === 'other') setActive(false);
+		} else if (kind === 'other') {
+			setActive(false);
+			if (bagActive) setBagActive(false);
+		}
 	}
 
 	window.TravianQoL.register({
@@ -280,10 +379,13 @@
 			// Restore the persisted active state and start observing/sorting.
 			// Start the re-render observer either way so an activation later in
 			// the session is honoured even if the lists were empty at load.
-			chrome.storage.local.get([STATE_KEY, DIR_KEY, ENABLED_KEY], (res) => {
+			chrome.storage.local.get([STATE_KEY, DIR_KEY, ENABLED_KEY, BAG_KEY, BAG_DIR_KEY, FILL_KEY], (res) => {
 				active = !!res[STATE_KEY];
 				enabledFirst = !!res[ENABLED_KEY];
 				dir = res[DIR_KEY] === 'asc' ? 'asc' : 'desc';
+				bagActive = !!res[BAG_KEY];
+				bagDir = res[BAG_DIR_KEY] === 'asc' ? 'asc' : 'desc';
+				fillCache = res[FILL_KEY] || {};
 				sortAll();
 			});
 
@@ -293,7 +395,14 @@
 				if (changes[DIR_KEY]) dir = changes[DIR_KEY].newValue === 'asc' ? 'asc' : 'desc';
 				if (changes[STATE_KEY]) active = !!changes[STATE_KEY].newValue;
 				if (changes[ENABLED_KEY]) enabledFirst = !!changes[ENABLED_KEY].newValue;
-				if (changes[ENABLED_KEY] || (active && (changes[STATE_KEY] || changes[DIR_KEY]))) sortAll();
+				if (changes[BAG_KEY]) bagActive = !!changes[BAG_KEY].newValue;
+				if (changes[BAG_DIR_KEY]) bagDir = changes[BAG_DIR_KEY].newValue === 'asc' ? 'asc' : 'desc';
+				if (changes[FILL_KEY]) fillCache = changes[FILL_KEY].newValue || {};
+				const needResort =
+					changes[ENABLED_KEY] ||
+					(active && (changes[STATE_KEY] || changes[DIR_KEY])) ||
+					(bagActive && (changes[BAG_KEY] || changes[BAG_DIR_KEY] || changes[FILL_KEY]));
+				if (needResort) sortAll();
 			};
 			chrome.storage.onChanged.addListener(storageListener);
 		},
@@ -314,8 +423,12 @@
 			resortTimer = null;
 			headerControls.forEach((c) => c.remove());
 			headerControls.clear();
+			bagControls.forEach((c) => c.remove());
+			bagControls.clear();
 			active = false;
 			enabledFirst = false;
+			bagActive = false;
+			fillCache = {};
 		},
 	});
 })();

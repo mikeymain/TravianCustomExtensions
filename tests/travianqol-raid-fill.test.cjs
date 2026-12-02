@@ -69,16 +69,16 @@ test('the badge sits before the bounty sum and shows the last raid fill', async 
   } finally { h.close(); }
 });
 
-test('averages the last 5 raids and counts a raid once', async () => {
+test('keeps and averages every raid and counts a raid once', async () => {
   const id = 'ts1.x1.europe.travian.com|40785';
   const old = [0, 0, 0, 0, 0].map((f, i) => ({ key: `old${i}`, fill: f, t: Date.now() }));
   const h = harness(list(row({ bounty: 75, report: 'new' })), { [KEY]: { [id]: old } });
   try {
     await wait(20);
     const stored = h.local[KEY][id];
-    assert.equal(stored.length, 5);
-    assert.equal(stored[4].key, 'new');
-    assert.equal(h.doc.querySelector('.tqol-raid-fill .value').textContent, '20%');
+    assert.equal(stored.length, 6);
+    assert.equal(stored[5].key, 'new');
+    assert.equal(h.doc.querySelector('.tqol-raid-fill .value').textContent, '17%');
     const writes = h.sets.length;
     h.doc.querySelector('.lastRaidWrapper').append(h.doc.createElement('span'));
     await wait(400);

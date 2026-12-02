@@ -37,8 +37,11 @@
 /* One block per farm list, like the game's farm list page. */
 .ft__group + .ft__group .ft__group-head th { padding-top: 14px; }
 .ft__group-head th { padding: 0 0 4px; text-align: left; }
-.ft__table .ft__group-head button {
+.ft__group-bar { display: flex; align-items: stretch; gap: 8px; }
+.ft__open { white-space: nowrap; }
+.ft__table .ft__group-head .ft__group-toggle {
 	all: unset;
+	flex: 1;
 	display: flex;
 	align-items: baseline;
 	gap: 10px;
@@ -50,18 +53,30 @@
 	box-shadow: inset 0 0 0 1px var(--border-subtle);
 	cursor: pointer;
 }
-.ft__table .ft__group-head button::before {
+.ft__table .ft__group-head .ft__group-toggle::before {
 	content: '▾';
 	font-size: 10px;
 	color: var(--text-tertiary);
 	transition: transform 140ms var(--ease);
 }
-.ft__table .ft__group-head button[aria-expanded='false']::before { transform: rotate(-90deg); }
-.ft__table .ft__group-head button:hover { box-shadow: inset 0 0 0 1px var(--amber-line); }
-.ft__table .ft__group-head button:focus-visible { outline: 2px solid var(--amber-line); outline-offset: 2px; }
+.ft__table .ft__group-head .ft__group-toggle[aria-expanded='false']::before { transform: rotate(-90deg); }
+.ft__table .ft__group-head .ft__group-toggle:hover { box-shadow: inset 0 0 0 1px var(--amber-line); }
+.ft__table .ft__group-head .ft__group-toggle:focus-visible { outline: 2px solid var(--amber-line); outline-offset: 2px; }
 .ft__group-name { font-size: 12.5px; font-weight: 650; color: var(--text-primary); }
 .ft__group-meta { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-tertiary); }
 .ft__group-meta.is-low { color: var(--rose); }
 @media (prefers-reduced-motion: reduce) {
-	.ft__table .ft__group-head button::before { transition: none; }
+	.ft__table .ft__group-head .ft__group-toggle::before { transition: none; }
 }
+
+/* Oasis history tab. Reuses the farm targets table. */
+.oh__totals { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 4px 0 12px; font-size: 12.5px; color: var(--text-secondary); }
+.oh__totals strong { color: var(--text-primary); font-weight: 650; }
+.oh__table td:nth-child(5) { white-space: normal; min-width: 160px; }
+.oh__toggle { all: unset; cursor: pointer; color: var(--text-primary); }
+.oh__toggle::before { content: '▸'; display: inline-block; width: 12px; font-size: 10px; color: var(--text-tertiary); }
+.oh__toggle[aria-expanded='true']::before { content: '▾'; }
+.oh__toggle:hover { color: var(--amber-hi); }
+.oh__toggle:focus-visible { outline: 2px solid var(--amber-line); outline-offset: 2px; border-radius: 3px; }
+.oh__raid td { font-size: 11.5px; color: var(--text-tertiary); padding-left: 22px; }
+.oh__raid td + td { padding-left: 10px; }

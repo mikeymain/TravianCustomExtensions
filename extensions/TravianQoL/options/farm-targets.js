@@ -115,7 +115,7 @@
 		if (key === 'fill') {
 			td.textContent = row.fill == null ? '–' : `${Math.round(row.fill * 100)}%`;
 			if (row.fill != null && row.fill < LOW_FILL) td.classList.add('is-low');
-			td.title = row.fills.map((f) => `${Math.round(f * 100)}%`).join(' · ');
+			td.title = `Last: ${row.fills.slice(-10).map((f) => `${Math.round(f * 100)}%`).join(' · ')}`;
 		} else if (key === 'dist') td.textContent = row.dist == null ? '–' : row.dist.toFixed(1);
 		else if (key === 'seenAt') td.textContent = ago(now - row.seenAt);
 		else if (key === 'kills') td.textContent = row.oasis ? fmt(row.kills ?? 0) : '–';
@@ -123,10 +123,31 @@
 		return td;
 	}
 
+	/** Map links of the active oasis targets in `rows`, in row order. */
+	function oasisUrls(rows, host) {
+		return rows
+			.filter((r) => r.oasis && !r.disabled && r.x != null && r.y != null)
+			.map((r) => `https://${host}/karte.php?x=${r.x}&y=${r.y}`);
+	}
+
+	/** Button that opens `urls` as background tabs, or null when there are none. */
+	function openOasesButton(urls, label = 'Open oases') {
+		if (!urls.length) return null;
+		const btn = document.createElement('button');
+		btn.type = 'button';
+		btn.className = 'btn ft__open';
+		btn.textContent = `${label} (${urls.length})`;
+		btn.addEventListener('click', () => {
+			chrome.runtime.sendMessage({ action: 'qol_open_tabs', farmTargets: true, urls });
+		});
+		return btn;
+	}
+
 	async function init() {
 		const root = document.getElementById('ft-root');
 		const hostSelect = document.getElementById('ft-server');
 		const countEl = document.getElementById('ft-count');
+		const openAllEl = document.getElementById('ft-open-all');
 		if (!root || !hostSelect) return;
 		let sort = { key: 'fill', dir: 'asc' };
 		try {
@@ -153,6 +174,8 @@
 			const host = hostSelect.value;
 			const rows = sortRows(buildRows(data[TARGETS_KEY], data[FILL_KEY], data[KILLS_KEY], host, now), sort);
 			countEl.textContent = rows.length ? `${rows.length} targets` : '';
+			const openAll = openOasesButton(oasisUrls(groupByList(rows).flatMap((g) => g.rows), host), 'Open all oases');
+			openAllEl?.replaceChildren(...(openAll ? [openAll] : []));
 			if (!rows.length) {
 				const empty = document.createElement('p');
 				empty.className = 'ft__empty';
@@ -190,8 +213,11 @@
 				headRow.className = 'ft__group-head';
 				const th = document.createElement('th');
 				th.colSpan = COLUMNS.length;
+				const bar = document.createElement('div');
+				bar.className = 'ft__group-bar';
 				const toggle = document.createElement('button');
 				toggle.type = 'button';
+				toggle.className = 'ft__group-toggle';
 				toggle.setAttribute('aria-expanded', String(!isCollapsed));
 				const avg = group.fills.length ? group.fills.reduce((a, b) => a + b, 0) / group.fills.length : null;
 				const name = document.createElement('span');
@@ -208,7 +234,10 @@
 					writePref(COLLAPSED_KEY, JSON.stringify([...collapsed]));
 					render();
 				});
-				th.append(toggle);
+				bar.append(toggle);
+				const openBtn = openOasesButton(oasisUrls(group.rows, host));
+				if (openBtn) bar.append(openBtn);
+				th.append(bar);
 				headRow.append(th);
 				if (isCollapsed) continue;
 				for (const row of group.rows) {
@@ -237,6 +266,6 @@
 		render();
 	}
 
-	window.TravianQoLFarmTargets = { buildRows, sortRows, groupByList };
+	window.TravianQoLFarmTargets = { buildRows, sortRows, groupByList, oasisUrls };
 	if (document.getElementById('ft-root')) init();
 })();

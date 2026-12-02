@@ -72,7 +72,7 @@ test('first sight of a slot records its report without fetching', async () => {
   } finally { h.close(); }
 });
 
-test('a new oasis raid report is fetched once and its kills shown', async () => {
+test('a new oasis raid report is fetched once and its kills stored, not shown on the page', async () => {
   const h = harness(list(row({ report: 'r2' })), {
     stored: { [KEY]: { [ID]: { seen: ['r1'], kills: [] } } },
     reports: { r2: natureReport([3, 2, 0, 0, 0, 0, 0, 0, 0, 0]) },
@@ -82,12 +82,8 @@ test('a new oasis raid report is fetched once and its kills shown', async () => 
     assert.equal(h.fetched.length, 1);
     assert.ok(h.fetched[0].startsWith('https://ts1.x1.europe.travian.com/report?id=r2'));
     await wait(400);
-    const badge = h.doc.querySelector('.tqol-oasis-kills');
-    assert.ok(badge, 'badge added');
-    assert.equal(badge.nextElementSibling.className, 'averageRaidBounty');
-    assert.equal(badge.querySelector('.value').textContent, '5');
-    assert.equal(badge.querySelector('img').className, 'unit u31');
-    assert.equal(badge.title, 'Rat 3 · Spider 2');
+    assert.equal(h.doc.querySelector('.tqol-oasis-kills'), null, 'no badge on the farm list');
+    assert.deepEqual([...h.local[KEY][ID].kills.at(-1).n.slice(0, 2)], [3, 2]);
     h.doc.querySelector('.lastRaidWrapper').append(h.doc.createElement('span'));
     await wait(400);
     assert.equal(h.fetched.length, 1, 'same report not fetched again');
@@ -148,6 +144,23 @@ test('the tile sweep reads raids the farm list missed, with their own times', as
     assert.equal(entry.kills.length, 2);
     assert.ok(entry.kills.every(k => now - k.t < 11 * 60000 && now - k.t > 60000), 'kill times come from the tile list');
     assert.ok(entry.tileAt >= now, 'tile check claimed');
+    const fills = h.local['travianQoL.raidFill'][ID];
+    assert.deepEqual([...fills.map(f => f.key)], ['old', 'r1', 't2', 't3'], 'tile raids added to bag fill, oldest first');
+    assert.ok(fills.every(f => Math.abs(f.fill - 16 / 75) < 1e-9));
+  } finally { h.close(); }
+});
+
+test('every read report is kept with its id, once', () => {
+  const h = harness('');
+  try {
+    const k = h.w.TravianQoLOasisKills;
+    const n = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let e = k.addReport(undefined, 'a', n, 1000);
+    e = k.addReport(e, 'b', n, 3 * 3600000);
+    e = k.addReport(e, 'a', n, 1000);
+    e = k.addReport(e, 'c', null);
+    assert.deepEqual([...e.kills.map(x => x.id)], ['a', 'b']);
+    assert.ok(e.seen.includes('c'));
   } finally { h.close(); }
 });
 

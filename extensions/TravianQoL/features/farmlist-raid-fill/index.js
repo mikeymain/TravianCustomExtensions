@@ -1,5 +1,5 @@
 // Farm list bag fill. In each target's last raid cell, before the bounty sum,
-// shows the average bag fill of the target's last raids (red below 30%).
+// shows the average bag fill of all the target's recorded raids (red below 30%).
 // Raids are recorded as they appear on the farm list page.
 //
 // Compliance note: pure read + DOM annotation. No clicks, no fetches.
@@ -66,7 +66,7 @@
 		setIfChanged(el.firstChild, 'className', icon);
 		setIfChanged(el.lastChild, 'textContent', `${Math.round(avg * 100)}%`);
 		setIfChanged(el.lastChild.style, 'color', avg < LOW_FILL ? LOW_COLOR : '');
-		setIfChanged(el, 'title', list.map((r) => `${Math.round(r.fill * 100)}%`).join(' · '));
+		setIfChanged(el, 'title', `${list.length} raids · last: ` + list.slice(-10).map((r) => `${Math.round(r.fill * 100)}%`).join(' · '));
 	}
 
 	function prune(all, now) {
@@ -135,7 +135,7 @@
 	window.TravianQoL.register({
 		id: 'farmlist-raid-fill',
 		label: 'Farm list bag fill',
-		description: 'Average bag fill of each target\'s last 5 raids, before the bounty sum. Red below 30%.',
+		description: 'Average bag fill of all recorded raids on each target, before the bounty sum. Red below 30%.',
 		init() {
 			if (!isFarmListPage()) return;
 			chrome.storage.local.get([STORE_KEY, TARGETS_KEY], (res) => {
