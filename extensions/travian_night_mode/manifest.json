@@ -6,7 +6,7 @@
 	},
 	"manifest_version": 3,
 	"name": "Travian Dark Mode",
-	"version": "2.7.6",
+	"version": "2.7.7",
 	"description": "Unofficial Travian: Legends dark theme. Night-time village and field assets are on by default, with a toggle to turn them off.",
 	"author": "Miguel Rocha",
 	"icons": {

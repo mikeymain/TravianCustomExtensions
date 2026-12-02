@@ -1442,6 +1442,11 @@ img.hero_on_adventure {
     color: var(--nm-white) !important;
 }
 
+/* Auction fee confirm dialog: "Don't show this message again" label */
+.confirmAuctionFeeDialog #confirmFeeForm label.checkbox > .label {
+  color: var(--nm-white) !important;
+}
+
 .description * {
   color: var(--nm-white) !important;
 }
