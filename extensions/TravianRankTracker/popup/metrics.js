@@ -501,6 +501,17 @@ function hvCompactTick(v) {
 	return sign + val;
 }
 
+/**
+ * Index the hover tooltip and dot use: the nearest drawn point, which skips
+ * null gaps. Falls back to the nearest label when no point is visible.
+ */
+function hvSnapIndex(chart, event, boundedX) {
+	const hits = chart.getElementsAtEventForMode(event, "index", { intersect: false }, false);
+	if (hits.length) return hits[0].index;
+	const idx = Math.round(chart.scales.x.getValueForPixel(boundedX));
+	return Math.max(0, Math.min(idx, chart.data.labels.length - 1));
+}
+
 /** Drag-to-compare plugin: selection band plus compare box updates. */
 function hvDragComparePlugin(timestamps, tokens) {
 	let dragStartIdx = null;
@@ -513,9 +524,7 @@ function hvDragComparePlugin(timestamps, tokens) {
 			if (!["mousedown", "mousemove", "mouseup", "mouseout"].includes(type)) return;
 			const { top, bottom, left, right } = chart.chartArea;
 			if (type === "mousedown" && (y < top || y > bottom)) return;
-			const boundedX = Math.max(left, Math.min(right, x));
-			let idx = Math.round(chart.scales.x.getValueForPixel(boundedX));
-			idx = Math.max(0, Math.min(idx, chart.data.labels.length - 1));
+			const idx = hvSnapIndex(chart, args.event, Math.max(left, Math.min(right, x)));
 
 			if (type === "mousedown") {
 				dragging = true;

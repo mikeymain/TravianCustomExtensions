@@ -1,5 +1,9 @@
 # Rank Tracker changelog
 
+## Rank Tracker 5.1.25 — 2026-12-02
+
+- Drag-to-compare edges snap to the same point as the hover dot, so they line up on series with gaps.
+
 ## Rank Tracker 5.1.24 — 2026-12-01
 
 - 1d and 7d changes use the oldest saved point until history covers the full window, so early in a server they show the full change recorded so far.
