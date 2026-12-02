@@ -100,6 +100,11 @@ Object.assign(
 		 * Each target has its own window: from the sample that reached the
 		 * previous threshold (`floor`) to the sample that reached this one.
 		 */
+		/**
+		 * The first target's chart starts once CP reached this level: the
+		 * ETAs logged before it are inflated by a new account's tiny output.
+		 */
+		const CHART_START_CP = 500;
 		function historyPoints(log, options = {}) {
 			const {
 				target,
@@ -110,7 +115,8 @@ Object.assign(
 				view = null,
 			} = options;
 			const reached = reachedAt(log, target);
-			const started = floor > 0 ? reachedAt(log, floor) : null;
+			const startLevel = Math.max(floor, CHART_START_CP);
+			const started = startLevel < target ? reachedAt(log, startLevel) : null;
 			const from = Math.max(
 				Number.isFinite(range) ? now - range : -Infinity,
 				view ? view[0] : -Infinity,
@@ -371,26 +377,15 @@ Object.assign(
 			const plotted = [...smooth.value];
 			for (const key of overlays)
 				for (const v of smooth[key]) if (v !== null) plotted.push(v);
-			let [minV, maxV] =
-				options.bounds ||
-				robustBounds(plotted, options.mode === "cpd" ? 1 : 60000);
+			let [minV, maxV] = robustBounds(
+				plotted,
+				options.mode === "cpd" ? 1 : 60000,
+			);
 			// A reached arrival is never clipped as an outlier: it is the level
 			// every forecast is judged against. Raw value, not smoothed.
 			if (points.at(-1).reached) {
 				minV = Math.min(minV, points.at(-1).value);
 				maxV = Math.max(maxV, points.at(-1).value);
-			}
-			// Leading samples above the scale (huge ETAs from the first hours)
-			// only leave an empty band: start the chart after them. One pass.
-			if (!options.trimmed) {
-				let skip = 0;
-				while (skip < points.length - 2 && smooth.value[skip] > maxV) skip++;
-				if (skip)
-					return renderEtaChart(target, points.slice(skip), {
-						...options,
-						trimmed: true,
-						bounds: [minV, maxV],
-					});
 			}
 			const inside = (v) => v >= minV && v <= maxV;
 			const x = (t) =>
