@@ -101,10 +101,18 @@ Object.assign(
 		 * previous threshold (`floor`) to the sample that reached this one.
 		 */
 		/**
-		 * The first target's chart starts once CP reached this level: the
-		 * ETAs logged before it are inflated by a new account's tiny output.
+		 * The first target's chart starts at the latest sample with CP at or
+		 * below this level: earlier ETAs are inflated by a new account's
+		 * tiny output.
 		 */
 		const CHART_START_CP = 500;
+		/** Time of the latest sample whose CP was at or below `level`. */
+		function lastAtOrBelow(log, level) {
+			const hit = validSamples(log).findLast(
+				(entry) => Number.isFinite(entry.cp) && entry.cp <= level,
+			);
+			return hit ? hit.t : null;
+		}
 		function historyPoints(log, options = {}) {
 			const {
 				target,
@@ -115,12 +123,16 @@ Object.assign(
 				view = null,
 			} = options;
 			const reached = reachedAt(log, target);
-			const startLevel = Math.max(floor, CHART_START_CP);
-			const started = startLevel < target ? reachedAt(log, startLevel) : null;
+			const started =
+				floor > 0
+					? (reachedAt(log, floor)?.t ?? null)
+					: CHART_START_CP < target
+						? lastAtOrBelow(log, CHART_START_CP)
+						: null;
 			const from = Math.max(
 				Number.isFinite(range) ? now - range : -Infinity,
 				view ? view[0] : -Infinity,
-				started?.t ?? -Infinity,
+				started ?? -Infinity,
 			);
 			const to = Math.min(view ? view[1] : Infinity, reached?.t ?? Infinity);
 			const inWindow = (entry) =>
