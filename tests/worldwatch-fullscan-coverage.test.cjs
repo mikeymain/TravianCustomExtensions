@@ -128,8 +128,8 @@ test("extractPositions finds nested position objects", () => {
 	};
 	const positions = b.extractPositions(payload);
 	assert.equal(positions.length, 2);
-	assert.deepEqual(positions[0], { x: 5, y: 10 });
-	assert.deepEqual(positions[1], { x: -100, y: 200 });
+	assert.deepEqual({ ...positions[0] }, { x: 5, y: 10 });
+	assert.deepEqual({ ...positions[1] }, { x: -100, y: 200 });
 });
 
 test("extractPositions skips out-of-range coordinates", () => {
@@ -142,5 +142,5 @@ test("extractPositions skips out-of-range coordinates", () => {
 	};
 	const positions = b.extractPositions(payload);
 	assert.equal(positions.length, 1);
-	assert.deepEqual(positions[0], { x: 0, y: 0 });
+	assert.deepEqual({ ...positions[0] }, { x: 0, y: 0 });
 });
