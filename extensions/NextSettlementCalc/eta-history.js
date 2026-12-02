@@ -354,6 +354,7 @@ Object.assign(
 		 * Draw the points into an <svg>. X is when the forecast was made, Y is
 		 * the plotted value (later ETA = higher). Returns null under two points.
 		 */
+		let clipCounter = 0;
 		function renderEtaChart(target, points, options = {}) {
 			const overlays = options.overlays || [];
 			target.replaceChildren();
@@ -388,6 +389,35 @@ Object.assign(
 				PAD_Y -
 				((Math.min(maxV, Math.max(minV, v)) - minV) / (maxV - minV)) *
 					(HEIGHT - 2 * PAD_Y);
+			// Curves are not pinned to the edge: an outlier leaves the plot
+			// through the clip instead of drawing a fake flat run. Capped so
+			// huge early ETAs still give a sane path.
+			const yCurve = (v) =>
+				Math.min(
+					3 * HEIGHT,
+					Math.max(
+						-2 * HEIGHT,
+						HEIGHT -
+							PAD_Y -
+							((v - minV) / (maxV - minV)) * (HEIGHT - 2 * PAD_Y),
+					),
+				);
+			const clipId = `eta-clip-${++clipCounter}`;
+			const defs = svg("defs", {});
+			const clip = svg("clipPath", { id: clipId });
+			// Clip to the plot band (plus a stroke width), so an outlier never
+			// lingers as a flat run in the padding above or below it.
+			clip.append(
+				svg("rect", {
+					x: 0,
+					y: PAD_Y - 1,
+					width: WIDTH,
+					height: HEIGHT - 2 * PAD_Y + 2,
+				}),
+			);
+			defs.append(clip);
+			target.append(defs);
+			const curveLayer = svg("g", { "clip-path": `url(#${clipId})` });
 			for (const level of [minV, maxV])
 				target.append(
 					svg("line", {
@@ -415,10 +445,10 @@ Object.assign(
 				const coords = points
 					.map((p, i) => [x(p.t), smooth[key][i]])
 					.filter(([, v]) => v !== null)
-					.map(([px, v]) => [px, y(v)]);
+					.map(([px, v]) => [px, yCurve(v)]);
 				if (coords.length > 1) {
 					curves[key] = curvePath(`eta-overlay-line ${key}`, coords);
-					target.append(curves[key]);
+					curveLayer.append(curves[key]);
 				}
 			}
 			// The crossing sample's ETA is the real arrival: a level to judge
@@ -446,9 +476,10 @@ Object.assign(
 				);
 			const line = curvePath(
 				"eta-line",
-				points.map((p, i) => [x(p.t), y(smooth.value[i])]),
+				points.map((p, i) => [x(p.t), yCurve(smooth.value[i])]),
 			);
-			target.append(line);
+			curveLayer.append(line);
+			target.append(curveLayer);
 			curves.value = line;
 			const dots = points.map((p, index) => {
 				const last = index === points.length - 1;
@@ -694,7 +725,7 @@ Object.assign(
 				// Read each drawn series straight off its curve.
 				for (const [key, path] of Object.entries(chart.curves)) {
 					const y = curveY(path, x);
-					if (y === null) continue;
+					if (y === null || y < PAD_Y - 1 || y > chart.height - PAD_Y + 1) continue;
 					chart.layer.append(
 						svg("circle", {
 							class: `eta-hover-dot ${key}`,
