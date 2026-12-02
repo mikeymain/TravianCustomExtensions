@@ -87,6 +87,12 @@ async function saveScan(origin, scan) {
 	return true;
 }
 
+async function gameTabs(origin) {
+	return (await api.tabs.query({})).filter(
+		(tab) => tab.id != null && serverOrigin(tab.url) === origin,
+	);
+}
+
 async function refreshProtectionStart(origin) {
     for (const tab of await gameTabs(origin)) {
         try {
