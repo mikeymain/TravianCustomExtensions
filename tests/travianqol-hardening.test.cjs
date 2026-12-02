@@ -103,17 +103,24 @@ test('resource field production shows one signed hourly change and removes it wh
 });
 
 test('the background opens only Travian tabs requested by the extension', () => {
-  const created = [], listeners = [];
+  const created = [], listeners = [], timers = [];
   const chrome = {
     runtime: { id: 'qol', onMessage: { addListener: fn => listeners.push(fn) }, onInstalled: { addListener() {} }, onStartup: { addListener() {} } },
     tabs: { create: o => created.push(o.url), sendMessage: async () => {} },
     contextMenus: { removeAll() {}, create() {}, onClicked: { addListener() {} } },
     storage: { sync: { get: (k, cb) => cb({}) } },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(dir, 'background.js'), 'utf8'), { chrome, URL, console });
+  vm.runInNewContext(fs.readFileSync(path.join(dir, 'background.js'), 'utf8'), { chrome, URL, console, setTimeout: (fn, ms) => timers.push({ fn, ms }) });
   const urls = ['https://ts1.x1.europe.travian.com/karte.php?x=1&y=2', 'https://evil.example/', 'javascript:alert(1)', '/karte.php'];
   listeners.forEach(fn => fn({ action: 'qol_open_tabs', urls }, { id: 'someone-else' }));
   assert.deepEqual(created, []);
   listeners.forEach(fn => fn({ action: 'qol_open_tabs', urls }, { id: 'qol' }));
   assert.deepEqual(created, ['https://ts1.x1.europe.travian.com/karte.php?x=1&y=2']);
+  created.length = 0;
+  const targets = [1, 2, 3].map(x => 'https://ts1.x1.europe.travian.com/karte.php?x=' + x);
+  listeners[0]({ action: 'qol_open_tabs', farmTargets: true, urls: targets }, { id: 'qol' });
+  assert.deepEqual(created, targets.slice(0, 1));
+  assert.deepEqual(timers.map(timer => timer.ms), [180, 360]);
+  timers.forEach(timer => timer.fn());
+  assert.deepEqual(created, targets);
 });

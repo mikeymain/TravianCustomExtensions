@@ -255,9 +255,20 @@ test('ambiguous multi-animal rows never replace a known garrison with wrong coun
 test('discovery merges and persists early results after asynchronous storage restoration', async () => {
   const s = setup(); analyze(s, tile(animals));
   s.setRead(async () => ({ 'sc_ts6.x1.europe.travian.com': [['26|56',{x:26,y:56,animals:[{id:32,count:9}]}]] }));
-  await s.run('loadScanData()'); s.flush();
+  await s.run('loadScanData()'); s.flush(); await new Promise(r => setImmediate(r));
   const stored = s.writes.find(w => w['sc_ts6.x1.europe.travian.com']);
   assert.equal(stored['sc_ts6.x1.europe.travian.com'].length, 2);
+});
+test('saving keeps a fresher scan another tab stored and drops oases resolved here', async () => {
+  const s = setup(); analyze(s, tile(animals));
+  s.setRead(async () => ({ 'sc_ts6.x1.europe.travian.com': [
+    ['25|56', { x: 25, y: 56, animals: [{ id: 31, count: 99 }], scannedAt: Date.now() + 60000 }],
+    ['27|56', { x: 27, y: 56, animals: [{ id: 32, count: 4 }], scannedAt: 1 }]] }));
+  s.run('_scanLoaded = true; resolvedOases.add("27|56")'); s.run('saveScanData()'); s.flush();
+  await new Promise(r => setImmediate(r));
+  const saved = new Map(s.writes.at(-1)['sc_ts6.x1.europe.travian.com']);
+  assert.equal(saved.get('25|56').animals[0].count, 99);
+  assert.equal(saved.has('27|56'), false);
 });
 test('oasis bonuses are saved per map response, merged into storage, without a debounce', async () => {
   const s = setup();

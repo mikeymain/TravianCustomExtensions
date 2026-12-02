@@ -1,0 +1,67 @@
+/* Farm targets tab. Matches the build order table. */
+.ft { overflow-x: auto; }
+.ft__table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ft__table th {
+	padding: 8px 10px 6px;
+	text-align: left;
+	white-space: nowrap;
+}
+.ft__table th button {
+	all: unset;
+	cursor: pointer;
+	font-family: var(--font-mono);
+	font-size: 9.5px;
+	font-weight: 500;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--text-tertiary);
+}
+.ft__table th button:hover,
+.ft__table th[aria-sort] button { color: var(--amber-hi); }
+.ft__table th button:focus-visible { outline: 2px solid var(--amber-line); outline-offset: 2px; border-radius: 3px; }
+.ft__table td {
+	padding: 6px 10px;
+	border-top: 1px solid var(--border-subtle);
+	color: var(--text-secondary);
+	white-space: nowrap;
+}
+.ft__table tbody tr:hover td { background: var(--bg-raised); }
+.ft__table .ft__num { text-align: right; font-family: var(--font-mono); font-size: 11.5px; }
+.ft__table a { color: var(--text-primary); text-decoration: none; }
+.ft__table a:hover { color: var(--amber-hi); }
+.ft__coords { margin-left: 7px; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-tertiary); }
+.ft__table td.is-low { color: var(--rose); font-weight: 600; }
+.ft__table tr.is-disabled td { opacity: 0.5; }
+.ft__empty { color: var(--text-secondary); font-size: 12.5px; margin: 24px 0; }
+
+/* One block per farm list, like the game's farm list page. */
+.ft__group + .ft__group .ft__group-head th { padding-top: 14px; }
+.ft__group-head th { padding: 0 0 4px; text-align: left; }
+.ft__table .ft__group-head button {
+	all: unset;
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 7px 10px;
+	border-radius: var(--radius-sm);
+	background: var(--bg-raised);
+	box-shadow: inset 0 0 0 1px var(--border-subtle);
+	cursor: pointer;
+}
+.ft__table .ft__group-head button::before {
+	content: '▾';
+	font-size: 10px;
+	color: var(--text-tertiary);
+	transition: transform 140ms var(--ease);
+}
+.ft__table .ft__group-head button[aria-expanded='false']::before { transform: rotate(-90deg); }
+.ft__table .ft__group-head button:hover { box-shadow: inset 0 0 0 1px var(--amber-line); }
+.ft__table .ft__group-head button:focus-visible { outline: 2px solid var(--amber-line); outline-offset: 2px; }
+.ft__group-name { font-size: 12.5px; font-weight: 650; color: var(--text-primary); }
+.ft__group-meta { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-tertiary); }
+.ft__group-meta.is-low { color: var(--rose); }
+@media (prefers-reduced-motion: reduce) {
+	.ft__table .ft__group-head button::before { transition: none; }
+}

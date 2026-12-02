@@ -279,6 +279,48 @@ globalThis.TSP = (() => {
 		return { lastPage, oldest };
 	}
 
+	const PROTECTION_DAYS = {
+		1: [5, 3],
+		2: [3, 3],
+		3: [3, 3],
+		5: [2, 2],
+		10: [1, 1],
+	};
+
+	/** Infer a newer account start from Travian's protection countdown. */
+	function inferProtectionStart(serverOrigin, observed, cachedStart, serverStart) {
+		const speed = new URL(serverOrigin).hostname.match(/\.x(\d+)\./)?.[1];
+		const durations = PROTECTION_DAYS[speed];
+		const countdown = observed?.countdown?.match(
+			/^(\d+):([0-5]\d):([0-5]\d)$/
+		);
+
+		if (!durations || !countdown || observed.origin !== serverOrigin)
+			return null;
+
+		const [, hours, minutes, seconds] = countdown.map(Number);
+		const day = 86400000;
+		const remaining = ((hours * 60 + minutes) * 60 + seconds) * 1000;
+
+		const [baseDays, extensionDays] = durations;
+		const base = baseDays * day;
+
+		if (remaining <= 0 || remaining > base) return null;
+
+		const start = observed.now + remaining - base;
+		const extendedStart = start - extensionDays * day;
+		const tolerance = 120000;
+
+		if (
+			start < (serverStart ?? 0) - tolerance ||
+			start <= (cachedStart ?? 0) + tolerance
+		) return null;
+
+		const earliestStart = Math.max(serverStart ?? 0, cachedStart ?? 0);
+
+		return extendedStart < earliestStart - tolerance ? start : null;
+	}
+
 	function computeRateSlope(progression) {
 		if (!Array.isArray(progression)) return 0;
 		const byDay = new Map();
@@ -524,6 +566,7 @@ globalThis.TSP = (() => {
 		normalizeSpeed,
 		normalizeTownHall,
 		parseGameNumber,
+		inferProtectionStart,
 		extractJson,
 		extractProgression,
 		extractWorldStart,

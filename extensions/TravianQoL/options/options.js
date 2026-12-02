@@ -83,7 +83,7 @@
 		tools: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
 	};
 	const GROUPS = [
-		{ id: 'farm', name: 'Farm lists', col: 0, ids: ['farmlist-multi-select', 'farmlist-bounty-sort', 'farmlist-edit-chooser'] },
+		{ id: 'farm', name: 'Farm lists', col: 0, ids: ['farmlist-multi-select', 'farmlist-bounty-sort', 'farmlist-raid-fill', 'farmlist-oasis-kills', 'farmlist-edit-chooser'] },
 		{ id: 'reports', name: 'Reports', col: 0, ids: ['report-opener', 'loot-calc'] },
 		{ id: 'hero', name: 'Hero', col: 0, ids: ['adventure-sort'] },
 		{ id: 'resources', name: 'Resources', col: 1, ids: ['village-resource-total', 'resource-full-time', 'trade-route-production', 'upgrade-values', 'build-order'] },
@@ -325,23 +325,6 @@
 		return found.sort((a, b) => a.host.localeCompare(b.host));
 	}
 
-	// Hostname of the Travian tab the user is on, or null. Note this needs no
-	// "tabs" permission: tab.url is populated for any tab the extension holds a
-	// host permission for, which is exactly the Travian domains. (Passing a
-	// `url` filter to query() *would* require it, so we filter ourselves.)
-	async function detectCurrentServer() {
-		try {
-			const tabs = await chrome.tabs.query({});
-			const travian = tabs.filter((t) => t.url && /^https?:\/\/[^/]*\.travian\.[a-z.]+(\/|$)/i.test(t.url));
-			if (travian.length === 0) return null;
-			// The active tab wins; otherwise just take the first Travian tab.
-			const tab = travian.find((t) => t.active) || travian[0];
-			return new URL(tab.url).hostname;
-		} catch {
-			return null;
-		}
-	}
-
 	function el(tag, className, text) {
 		const node = document.createElement(tag);
 		if (className) node.className = className;
@@ -366,22 +349,22 @@
 		const row = el('div', 'lc-line');
 		row.appendChild(el('span', 'lc-line__label', 'Badge position'));
 		const inputs = el('div', 'lc-offset');
-		const make = (axis, value, setting) => {
+		const make = (axis, value, setting, origin) => {
 			const wrap = el('label', 'lc-offset__field');
 			wrap.appendChild(el('span', 'lc-offset__axis', axis));
 			const input = document.createElement('input');
 			input.type = 'number';
 			input.className = 'lc-num';
-			input.value = value;
+			input.value = value - origin;
 			input.setAttribute('aria-label', `Badge position ${axis}`);
 			input.oninput = () => {
 				const v = parseInt(input.value, 10);
-				if (Number.isFinite(v)) chrome.storage.local.set({ [lcKey(setting, server)]: v }, flashSaved);
+				if (Number.isFinite(v)) chrome.storage.local.set({ [lcKey(setting, server)]: origin + v }, flashSaved);
 			};
 			wrap.appendChild(input);
 			return wrap;
 		};
-		inputs.append(make('X', offX, 'offset_x'), make('Y', offY, 'offset_y'));
+		inputs.append(make('X', offX, 'offset_x', DEFAULT_OFFSET_X), make('Y', offY, 'offset_y', DEFAULT_OFFSET_Y));
 		row.appendChild(inputs);
 		return row;
 	}
@@ -416,13 +399,13 @@
 		// Global units are read in both modes: in per-server mode they name the
 		// value the "default" option falls back to.
 		keys.push(...tribeKeys.map((t) => lcKey('auto_unit', LC_GLOBAL, t)));
-		if (!isGlobal) keys.push(lcKey('auto_unit', server), lcKey('auto_enabled', LC_GLOBAL));
+		if (!isGlobal) keys.push(lcKey('auto_unit', server), lcKey('auto_enabled', LC_GLOBAL), lcKey('offset_x', LC_GLOBAL), lcKey('offset_y', LC_GLOBAL));
 		const res = await chrome.storage.local.get(keys);
 
 		// Same fallback chain as features/loot-calc: server, then global, then on.
 		const autoEnabled = res[lcKey('auto_enabled', server)] ?? res[lcKey('auto_enabled', LC_GLOBAL)] ?? true;
-		const offX = res[lcKey('offset_x', server)] ?? DEFAULT_OFFSET_X;
-		const offY = res[lcKey('offset_y', server)] ?? DEFAULT_OFFSET_Y;
+		const offX = res[lcKey('offset_x', server)] ?? res[lcKey('offset_x', LC_GLOBAL)] ?? DEFAULT_OFFSET_X;
+		const offY = res[lcKey('offset_y', server)] ?? res[lcKey('offset_y', LC_GLOBAL)] ?? DEFAULT_OFFSET_Y;
 		// In global scope the tribe picks *which tribe's* default unit you are
 		// editing (a filter, not a saved setting); land on one with a unit saved.
 		let tribe = isGlobal
@@ -512,14 +495,16 @@
 	}
 
 	async function initLootCalcTab() {
-		const servers = await discoverServers();
-		const current = await detectCurrentServer();
+		const Server = window.TravianQoLServer;
+		await Server.ready;
+		const current = Server.detected();
+		const servers = (await discoverServers()).filter(Server.isGameHost);
 		// A server visited for the first time has no keys yet, so discovery
 		// misses it — add it so its settings are editable right away.
-		if (current && !servers.includes(current)) {
-			servers.push(current);
-			servers.sort();
+		for (const host of [current, Server.get()]) {
+			if (host && !servers.includes(host)) servers.push(host);
 		}
+		servers.sort();
 
 		serverSelect.innerHTML = '';
 		// "Default (all servers)" is always present, so the default unit can be
@@ -537,10 +522,17 @@
 			serverSelect.appendChild(opt);
 		}
 
-		const initial = current || LC_GLOBAL;
-		serverSelect.value = initial;
-		serverSelect.onchange = () => renderServerSettings(serverSelect.value);
-		renderServerSettings(initial);
+		serverSelect.value = Server.get() || LC_GLOBAL;
+		serverSelect.onchange = () => {
+			if (serverSelect.value !== LC_GLOBAL) Server.set(serverSelect.value);
+			renderServerSettings(serverSelect.value);
+		};
+		Server.onChange((host) => {
+			if (serverSelect.value === host || !servers.includes(host)) return;
+			serverSelect.value = host;
+			renderServerSettings(host);
+		});
+		renderServerSettings(serverSelect.value);
 	}
 	initLootCalcTab();
 })();

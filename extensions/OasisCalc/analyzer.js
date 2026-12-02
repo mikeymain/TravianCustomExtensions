@@ -103,18 +103,6 @@ function heroIsMounted() {
   return document.getElementById("_vphero-mounted")?.value !== "0";
 }
 
-// Effective oasis defense for an attacker whose offense is `cavShare` cavalry
-// (0 = pure infantry, 1 = pure cavalry) — the game weighs each defender's two
-// defense values by the attacker's offense split.
-function oasisDefense(animals, cavShare) {
-  let def = 0;
-  animals.forEach((u) => {
-    const s = ANIMAL_STATS[u.id];
-    def += (s.defI * (1 - cavShare) + s.defC * cavShare) * u.count;
-  });
-  return def + OASIS_BASE_DEF;
-}
-
 function calculateMetrics(oasis, s) {
   const dx = torusDelta(oasis.x, s.cx);
   const dy = torusDelta(oasis.y, s.cy);
@@ -155,9 +143,9 @@ function calculateMetrics(oasis, s) {
   const resPerHp = hpLoss > 1 ? Math.round(realizedRes / hpLoss) : realizedRes;
 
   // Risk-adjusted RPM scoring
-  const risk = getRiskThresholds(s.riskLevel);
+  const { hp: riskHp } = getRiskThresholds(s.riskLevel);
   const safetyMul =
-    hpLoss > 1 ? 1 / (1 + Math.pow(hpLoss / risk.hp, RISK_STEEPNESS)) : 1.0;
+    hpLoss > 1 ? 1 / (1 + Math.pow(hpLoss / riskHp, RISK_STEEPNESS)) : 1.0;
   const safeRpm = rpm * safetyMul;
   const rawScore = Math.pow(safeRpm, 0.8) * Math.pow(realizedXP + 1, 0.2);
 
@@ -184,6 +172,84 @@ const _serverSpeed = (() => {
   return rawSpeed;
 })();
 
+function troopAttack(unit, level) {
+  const upkeep = { u5: 3, u6: 4, u16: 3, u26: 3, u56: 3, u66: 3, u76: 3 }[unit.id] || (unit.cav ? 2 : 1);
+  return unit.atk + (unit.atk + 300 * upkeep / 7) * (1.007 ** Math.min(20, Math.max(0, level || 0)) - 1);
+}
+
+function marchHours(dist, speed, tsLvl) {
+  return (Math.min(20, dist) + Math.max(0, dist - 20) / (1 + 0.1 * tsLvl)) / speed;
+}
+
+// Raid result: the winner loses x/(1+x) of each unit type, x = (def/att)^1.5.
+// Kills and losses round separately for each animal stack and unit type.
+function teamAttack(troopUnits, hero) {
+  let infAtk = 0,
+    cavAtk = 0;
+  troopUnits.forEach(({ unit, count, smithyLvl }) => {
+    const atk = troopAttack(unit, smithyLvl) * count;
+    if (unit.cav) cavAtk += atk;
+    else infAtk += atk;
+  });
+  if (hero) {
+    if (hero.mounted) cavAtk += hero.off;
+    else infAtk += hero.off;
+  }
+  const total = infAtk + cavAtk;
+  return { total, cavShare: total > 0 ? cavAtk / total : 0 };
+}
+
+function raidExchange(totalAtk, def) {
+  const won = totalAtk > def;
+  const x = Math.pow(won ? def / totalAtk : totalAtk / def, 1.5);
+  return { won, killFrac: won ? 1 / (1 + x) : x / (1 + x), lossFrac: won ? x / (1 + x) : 1 / (1 + x) };
+}
+
+function heroRaidLoss(hero, lossFrac) {
+  return hero ? Math.max(0, Math.min(100, Math.round(lossFrac * 100 - (hero.dmgRed || 0)))) : null;
+}
+
+function raidOutcome(animals, troopUnits, hero, rewardAnimals = animals) {
+  const { total: totalAtk, cavShare } = teamAttack(troopUnits, hero);
+  if (!(totalAtk > 0)) return null;
+  const def = oasisDefense(animals, cavShare);
+  const { won, killFrac, lossFrac } = raidExchange(totalAtk, def);
+  let remaining = 0,
+    res = 0,
+    xp = 0;
+  animals.forEach(({ count }) => {
+    remaining += count - Math.round(count * killFrac);
+  });
+  rewardAnimals.forEach(({ id, count }) => {
+    const killed = Math.round(count * killFrac);
+    res += ANIMAL_STATS[id].res * killed;
+    xp += ANIMAL_STATS[id].xp * killed;
+  });
+  const losses = troopUnits.map(({ count }) => Math.round(count * lossFrac));
+  let lostRes = 0;
+  troopUnits.forEach(({ unit }, i) => (lostRes += losses[i] * TROOP_UNIT_COST(unit.cost)));
+  const heroHpLoss = heroRaidLoss(hero, lossFrac);
+  return {
+    won,
+    defense: def,
+    remaining,
+    res,
+    xp,
+    losses,
+    lostRes,
+    lostCount: losses.reduce((a, b) => a + b, 0),
+    heroHpLoss,
+  };
+}
+
+function teamMarchHours(troopUnits, hero, dist, tsLvl) {
+  const speeds = troopUnits
+    .filter(({ count }) => count > 0)
+    .map(({ unit }) => unit.spd * _serverSpeed);
+  if (hero) speeds.push(hero.speed);
+  return marchHours(dist, speeds.length > 0 ? Math.min(...speeds) : 1, tsLvl);
+}
+
 function calculateTroopMetrics(
   oasis,
   troopUnits,
@@ -191,96 +257,37 @@ function calculateTroopMetrics(
   cy,
   tsLvl,
   hero,
-  riskLevel,
+  forecast,
 ) {
-  const serverSpeed = _serverSpeed;
-
-  const dx = torusDelta(oasis.x, cx);
-  const dy = torusDelta(oasis.y, cy);
-  const dist = Math.sqrt(dx * dx + dy * dy);
-
-  let infAtk = 0,
-    cavAtk = 0;
-  troopUnits.forEach(({ unit, count, smithyLvl }) => {
-    const effectiveAtk = unit.atk * (1 + 0.015 * (smithyLvl || 0));
-    if (unit.cav) cavAtk += effectiveAtk * count;
-    else infAtk += effectiveAtk * count;
-  });
-
-  if (hero) {
-    if (hero.mounted) cavAtk += hero.off;
-    else infAtk += hero.off;
-  }
-
-  const totalAtk = infAtk + cavAtk;
-  if (totalAtk === 0) return null;
-
-  const oasisDef = oasisDefense(oasis.animals, cavAtk / totalAtk);
-
-  const stronger = totalAtk > oasisDef;
-  const ratio = stronger ? oasisDef / totalAtk : totalAtk / oasisDef;
-  const L = Math.pow(ratio, 1.5);
-  const NKP = stronger ? 1 / (1 + L) : L / (1 + L);
-  const troopLossFrac = stronger ? L / (1 + L) : 1 / (1 + L);
-
-  let oasisRes = 0;
-  let oasisXP = 0;
-  oasis.animals.forEach((u) => {
-    const killed = Math.round(u.count * NKP);
-    oasisRes += ANIMAL_STATS[u.id].res * killed;
-    oasisXP += ANIMAL_STATS[u.id].xp * killed;
-  });
-
-  let troopLossRes = 0;
-  let troopLossCount = 0;
-  troopUnits.forEach(({ unit, count }) => {
-    const lost = Math.round(count * troopLossFrac);
-    troopLossRes += lost * TROOP_UNIT_COST(unit.cost);
-    troopLossCount += lost;
-  });
-
-  let heroHpLoss = null;
-  if (hero) {
-    heroHpLoss = Math.max(
-      0,
-      Math.min(100, Math.round(troopLossFrac * 100 - (hero.dmgRed || 0))),
-    );
-  }
+  const dist = Math.hypot(torusDelta(oasis.x, cx), torusDelta(oasis.y, cy));
+  const timeHours = teamMarchHours(troopUnits, hero, dist, tsLvl);
+  const arrival = forecast || arrivalAnimals(oasis, timeHours * 60, teamAttack(troopUnits, hero).cavShare);
+  const outcome = raidOutcome(arrival.animals, troopUnits, hero, oasis.animals);
+  if (!outcome) return null;
+  const {
+    res: oasisRes,
+    xp: oasisXP,
+    lostRes: troopLossRes,
+    lostCount: troopLossCount,
+    remaining,
+    heroHpLoss,
+  } = outcome;
 
   const netRes = oasisRes - troopLossRes;
 
-  const speeds = troopUnits
-    .filter(({ count }) => count > 0)
-    .map(({ unit }) => unit.spd * serverSpeed);
-  if (hero) speeds.push(hero.speed);
-  const marchSpd = speeds.length > 0 ? Math.min(...speeds) : 1;
-
-  let timeHours = 0;
-  if (dist <= 20) timeHours = dist / marchSpd;
-  else timeHours = 20 / marchSpd + (dist - 20) / (marchSpd * (1 + 0.1 * tsLvl));
-
   const oneWayMinutes = Math.max(1, Math.round(timeHours * 60));
-  const roundTripMinutes = Math.max(1, oneWayMinutes * 2);
+  const mapTier = hero ? parseInt(document.getElementById("_vphero-map")?.value) || 0 : 0;
+  const mapReturnBonus = [0, 0.3, 0.4, 0.5][mapTier] ?? 0;
+  const returnMinutes = Math.round(timeHours * 60 * (1 - mapReturnBonus));
+  const roundTripMinutes = Math.max(1, oneWayMinutes + returnMinutes);
   const rpm = netRes / roundTripMinutes;
 
   // Net profit per resource lost in troops
   const resPerLoss = troopLossRes > 0 ? netRes / troopLossRes : netRes;
 
-  // Risk-adjusted RPM scoring
-  const risk = getRiskThresholds(riskLevel);
-  let rawScore;
-  if (netRes <= 0) {
-    rawScore = 0;
-  } else {
-    const lossRatio = oasisRes > 0 ? troopLossRes / oasisRes : 1;
-    const troopSafetyMul =
-      1 / (1 + Math.pow(lossRatio / risk.loss, RISK_STEEPNESS));
-    let heroHpMul = 1.0;
-    if (heroHpLoss != null && heroHpLoss > 1) {
-      heroHpMul = 1 / (1 + Math.pow(heroHpLoss / risk.hp, RISK_STEEPNESS));
-    }
-    rawScore = rpm * troopSafetyMul * heroHpMul;
-  }
+  const lossRate = troopLossCount / troopUnits.reduce((sum, unit) => sum + unit.count, 0);
+  const heroHpMul = heroHpLoss > 1 ? 1 / (1 + (heroHpLoss / 35) ** RISK_STEEPNESS) : 1;
+  const rawScore = Math.max(0, rpm) * heroHpMul;
 
   return {
     dist: dist.toFixed(1),
@@ -288,6 +295,10 @@ function calculateTroopMetrics(
     oasisXP,
     troopLossRes,
     troopLossCount,
+    lossRate,
+    defense: outcome.defense,
+    forecast: arrival,
+    remaining,
     heroHpLoss,
     netRes,
     rpm,
@@ -331,7 +342,7 @@ function _resultRowHTML(p) {
                         <div class="_vpresult-meta">${p.meta}</div>
                     </div>
                     <span class="_vpscore-badge" title="Hero XP" aria-label="${p.score} hero XP">${p.score}</span>
-                    <a href="${p.rallyHref}" class="_vpresult-link _vprally-go" target="_blank"${p.rallyAttrs || ""}>${p.rallyLabel}</a>
+                    ${p.rallyHref ? `<a href="${p.rallyHref}" class="_vpresult-link _vprally-go" target="_blank"${p.rallyAttrs || ""}>${p.rallyLabel}</a>` : `<span class="_vphp-mid">${p.rallyLabel}</span>`}
                 </div>
                 <div class="_vpresult-drawer">
                     <div class="_vpdrawer-chips">${p.chips}</div>
@@ -448,6 +459,11 @@ function countResultsInRadius(cx, cy, radius) {
   return count;
 }
 
+function compareHeroScore(a, b, [minHp, maxHp]) {
+  const inBand = ({ hp }) => hp >= minHp && hp <= maxHp;
+  return Number(inBand(b)) - Number(inBand(a)) || b.rawScore - a.rawScore;
+}
+
 function renderHeroTab() {
   const { cx, cy } = getCoords();
   const settings = {
@@ -466,6 +482,7 @@ function renderHeroTab() {
 
   const sortMode = document.getElementById("_vpsort-order").value || "score";
   const scanMode = document.getElementById("_vpmode")?.value || "GRID";
+  const { hpBand } = getRiskThresholds(settings.riskLevel);
 
   const source = getSourceMap(scanMode);
   const list = [];
@@ -490,7 +507,7 @@ function renderHeroTab() {
         return b.resPerHp - a.resPerHp;
       case "combined":
       default:
-        return b.rawScore - a.rawScore;
+        return compareHeroScore(a, b, hpBand);
     }
   });
 
@@ -552,86 +569,160 @@ function renderHeroTab() {
   const rk = rallyKey();
   container.querySelectorAll("._vprally-go").forEach((a) => {
     a.addEventListener("click", () => {
+      const payload = { hero: true, ts: Date.now() };
+      const troops = getEscortTroops();
+      if (Object.keys(troops).length) payload.troops = troops;
       sessionStorage.setItem(
         rk,
-        JSON.stringify({ hero: true, ts: Date.now() }),
+        JSON.stringify(payload),
       );
     });
   });
 }
 
-const SMITHY_ATTACK_BONUS = 0.015; // Attack bonus per smithy level (1.5%)
+function getEscortTroops(troops = {}) {
+  if (!document.getElementById("_vpescort-enabled")?.checked) return troops;
+  const tribe = TROOP_DATA[detectTribe()];
+  const choice = document.getElementById("_vpescort-unit")?.value;
+  const defaultIds = { 1: "u5", 2: "u11", 3: "u24", 6: "u55", 7: "u64", 8: "u75" };
+  const unit = tribe?.units.find((u) => u.id === (choice && choice !== "default" ? choice : defaultIds[detectTribe()]));
+  if (unit) {
+    const slot = ((parseInt(unit.id.substring(1)) - 1) % 10) + 1;
+    troops[slot] = (parseInt(troops[slot]) || 0) + 1;
+  }
+  return troops;
+}
 
-function calculateOptimalTroopCount(
-  oasis,
-  unit,
-  smithyLvl,
-  _cx,
-  _cy,
-  _tsLvl,
-  hero,
-  riskLevel,
-  maxTroopsCap,
-) {
-  const effectiveAtk = unit.atk * (1 + SMITHY_ATTACK_BONUS * smithyLvl);
-  if (effectiveAtk <= 0) return 1;
+// Without a known batch phase, compare one continuing observed species at a time.
+function arrivalAnimals(oasis, tripMinutes, cavShare) {
+  const scannedAt = Number(oasis.scannedAt);
+  const ageMinutes = scannedAt > 0 ? Math.max(0, Date.now() - scannedAt) / 60000 : 0;
+  const minutes = Math.min(MAX_SCAN_FORECAST_MINUTES, ageMinutes) + Math.max(0, tripMinutes);
+  let reserve = 0, species = null, mostDefense = 0;
+  for (const { id } of oasis.animals) {
+    const extra = Math.ceil(minutes / ANIMAL_SPAWN_MINUTES[id]);
+    const { defI, defC } = ANIMAL_STATS[id];
+    const addedDefense = extra * (defI * (1 - cavShare) + defC * cavShare);
+    if (addedDefense > mostDefense) {
+      mostDefense = addedDefense;
+      reserve = extra;
+      species = id;
+    }
+  }
+  return {
+    animals: reserve ? oasis.animals.map((a) =>
+      a.id === species ? { ...a, count: a.count + reserve } : a) : oasis.animals,
+    reserve,
+    species,
+  };
+}
 
-  const heroOff = hero ? hero.off : 0;
-  // The optimizer searches over the troop count, so the stack dominates the
-  // offense split — weigh defense by the unit's type alone. The displayed
-  // metrics recompute with the exact hero+troops split afterwards.
-  const oasisDef = oasisDefense(oasis.animals, unit.cav ? 1 : 0);
+const MAX_TEAM_SCALE = 1 << 20;
+const LOSS_FREE_SEARCH_LIMIT = 50;
 
-  const unitCost = unit.cost.reduce((s, v) => s + v, 0);
+function teamSizing(oasis, troopUnits, hero, risk, dist, tsLvl, maxHp, maxScale = MAX_TEAM_SCALE, objective) {
+  const team = troopUnits.filter(({ count }) => count > 0);
+  const attack = teamAttack(team, null);
+  if (!team.length || !oasis.animals?.length || attack.total <= 0) return null;
 
-  // netResAt(c): net resources at count c.
-  const netResAt = (c) => {
-    const L = Math.pow(oasisDef / (c * effectiveAtk + heroOff), 1.5);
-    const NKP = 1 / (1 + L);
-    let oR = 0;
-    oasis.animals.forEach(
-      (a) => (oR += ANIMAL_STATS[a.id].res * Math.round(a.count * NKP)),
-    );
-    return oR - Math.round((c * L) / (1 + L)) * unitCost;
+  const teamSize = team.reduce((sum, { count }) => sum + count, 0);
+  const trip = teamMarchHours(team, hero, dist, tsLvl) * 60;
+  const arrival = arrivalAnimals(oasis, trip, teamAttack(team, hero).cavShare);
+  const limit = Math.min(MAX_TEAM_SCALE, maxScale);
+  const infDefense = oasisDefense(arrival.animals, 0);
+  const cavDefense = oasisDefense(arrival.animals, 1);
+  const largestStack = Math.max(...arrival.animals.map(({ count }) => count));
+  const costs = team.map(({ unit }) => TROOP_UNIT_COST(unit.cost));
+  const outcomeAt = (scale) => {
+    const troopAttack = attack.total * scale;
+    const total = troopAttack + (hero?.off || 0);
+    const cavShare = (troopAttack * attack.cavShare + (hero?.mounted ? hero.off : 0)) / total;
+    const { won, killFrac, lossFrac } = raidExchange(total, infDefense + (cavDefense - infDefense) * cavShare);
+    // If the largest stack rounds to a full clear, every smaller stack does too.
+    const cleared = won && Math.round(largestStack * killFrac) === largestStack;
+    return { cleared, lossFrac };
   };
 
-  // countForLossFrac(t): troops needed so troopLossFrac < t.
-  // troopLossFrac < t  →  L < t/(1-t)  →  atk > def × ((1-t)/t)^(2/3)
-  const countForLossFrac = (t) =>
-    Math.max(
-      1,
-      Math.ceil(
-        (oasisDef * Math.pow((1 - t) / t, 2 / 3) - heroOff) / effectiveAtk,
-      ),
-    );
-
-  // Loss-frac targets per risk level — produce consistent proportional behaviour
-  // across all oases regardless of integer rounding.
-  // Safe=0.0003 (~1 lost), Cautious=0.005 (~3 lost), Balanced=0.012 (~4 lost),
-  // Aggressive=0.023 (~5 lost), Reckless=min troops for net≥0.
-  const LOSS_FRAC_BY_RISK = [0, 0.0007, 0.008, 0.017, 0.026, null];
-  let count;
-
-  if (riskLevel === 5) {
-    // Reckless: fewest troops for net ≥ 0.
-    const hi = Math.ceil((oasisDef * 20) / effectiveAtk);
-    if (netResAt(hi) < 0) {
-      count = hi;
-    } else {
-      let lo = 1;
-      let rhi = hi;
-      while (lo < rhi) {
-        const mid = Math.floor((lo + rhi) / 2);
-        if (netResAt(mid) >= 0) rhi = mid;
-        else lo = mid + 1;
-      }
-      count = lo;
-    }
-  } else {
-    count = countForLossFrac(LOSS_FRAC_BY_RISK[riskLevel]);
+  // Find the risk-independent clear size. Whole-unit losses are checked separately
+  // because the actual loss percentage can jump when a casualty rounds up.
+  let lo = 1, hi = 1;
+  while (!outcomeAt(hi).cleared) {
+    if (hi >= limit) return { scale: null, arrival, reserve: arrival.reserve };
+    hi = Math.min(limit, hi * 2);
   }
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (outcomeAt(mid).cleared) hi = mid;
+    else lo = mid + 1;
+  }
+  const maxRisk = 0.07 + 0.13 * Math.min(1, 20 / (lo * teamSize));
+  const lossCap = 0.025 + (maxRisk - 0.025) * risk.fraction;
+  const gross = oasis.animals.reduce((sum, { id, count }) => sum + ANIMAL_STATS[id].res * count, 0);
+  let best = null;
+  let bestProfit = 0;
+  for (let scale = lo; scale <= limit; scale++) {
+    const sent = scale * teamSize;
+    const { cleared, lossFrac } = outcomeAt(scale);
+    if (!cleared || (hero && maxHp != null && heroRaidLoss(hero, lossFrac) > maxHp)) continue;
+    let lostCount = 0, lostRes = 0;
+    for (const [i, entry] of team.entries()) {
+      const lost = Math.round(entry.count * scale * lossFrac);
+      lostCount += lost;
+      lostRes += lost * costs[i];
+    }
+    const lossRate = lostCount / sent;
+    if (lossRate > lossCap) continue;
+    const candidate = { scale, arrival, reserve: arrival.reserve, lossCap, lossRate, lostCount };
+    if (!objective || (!lostCount && sent <= LOSS_FREE_SEARCH_LIMIT)) return candidate;
 
-  return maxTroopsCap > 0 ? Math.min(count, maxTroopsCap) : count;
+    // Compare net resources per troop. Never bloat a raid to chase zero losses
+    // above 50; keep the next casualty threshold when it comes first.
+    if (!lostCount) return best || candidate;
+    const profit = (gross - lostRes) / (objective === "total" ? 1 : sent);
+    if (!best || profit > bestProfit) {
+      best = candidate;
+      bestProfit = Math.max(0, profit);
+    }
+    if (sent >= LOSS_FREE_SEARCH_LIMIT &&
+        (lostCount === 1 || (objective === "perTroop" && gross / (sent + teamSize) <= bestProfit))) break;
+  }
+  return best || { scale: null, arrival, reserve: arrival.reserve, lossCap };
+}
+
+function minimumScale(oasis, troopUnits, hero, risk, dist, tsLvl, maxHp) {
+  return teamSizing(oasis, troopUnits, hero, risk, dist, tsLvl, maxHp);
+}
+
+function calculateOptimalTroopCount(oasis, unit, smithyLvl, cx, cy, tsLvl, hero, riskLevel, maxHp, maxCount) {
+  const dist = Math.hypot(torusDelta(oasis.x, cx), torusDelta(oasis.y, cy));
+  const fit = teamSizing(oasis, [{ unit, count: 1, smithyLvl }], hero, getRiskThresholds(riskLevel),
+    dist, tsLvl, maxHp, maxCount > 0 ? maxCount : MAX_TEAM_SCALE, maxCount > 0 ? "total" : "perTroop");
+  return { ...fit, count: fit?.scale ?? null, reserve: fit?.reserve ?? 0 };
+}
+
+function troopEstimateHTML(result) {
+  const loss = (result.lossRate * 100).toFixed(1);
+  const cap = result.lossCap == null ? "" : " · Limit " + (result.lossCap * 100).toFixed(1) + "%";
+  const forecast = result.forecast;
+  const spawn = forecast.reserve
+    ? " · +" + forecast.reserve + " " + ANIMAL_STATS[forecast.species].name.toLowerCase()
+    : "";
+  const lossClass = result.troopLossCount ? ' class="_vpresult-negative"' : "";
+  return '<span' + lossClass + ' title="' + escapeHTML("Estimated troop losses" + cap) + '">' +
+    escapeHTML(result.troopLossCount + " lost (" + loss + "%)") + '</span>' +
+    '<span title="Estimated defence at arrival">' + escapeHTML(Math.round(result.defense) + " def" + spawn) + '</span>';
+}
+
+// Unit chosen under Troops > Unit; "fastest" (or a disabled choice) falls back
+// to the fastest enabled unit that has attack. Null when none is enabled.
+function selectedTroopUnit(tribe) {
+  const enabled = tribe.units.filter((u) => u.atk > 0 && !disabledUnits.has(u.id));
+  if (!enabled.length) return null;
+  const choice = document.getElementById("_vppreview-unit")?.value || "fastest";
+  return (
+    enabled.find((u) => u.id === choice) ||
+    enabled.reduce((best, u) => (u.spd > best.spd ? u : best))
+  );
 }
 
 function renderTroopTabPreview(
@@ -659,15 +750,12 @@ function renderTroopTabPreview(
       '<div class="_vpresults-empty">All units disabled — click a unit icon to re-enable.</div>';
     return;
   }
-  const previewSel = document.getElementById("_vppreview-unit");
-  const previewVal = previewSel ? previewSel.value : "fastest";
-  const fastestEnabled = enabledUnits.reduce((best, u) =>
-    u.spd > best.spd ? u : best,
-  );
-  const previewUnit =
-    previewVal === "fastest"
-      ? fastestEnabled
-      : enabledUnits.find((u) => u.id === previewVal) || fastestEnabled;
+  const previewUnit = selectedTroopUnit(tribe);
+  if (!previewUnit) {
+    container.innerHTML =
+      '<div class="_vpresults-empty">All units disabled — click a unit icon to re-enable.</div>';
+    return;
+  }
 
   const smithyEl = document.getElementById(`_vpsmithy-${previewUnit.id}`);
   const previewSmithyLvl = smithyEl ? parseInt(smithyEl.value) || 0 : 0;
@@ -687,37 +775,23 @@ function renderTroopTabPreview(
   const source = getSourceMap(scanMode);
   const list = [];
   source.forEach((oasis) => {
-    const targetCount = calculateOptimalTroopCount(
-      oasis,
-      previewUnit,
-      previewSmithyLvl,
-      cx,
-      cy,
-      tsLvl,
-      hero,
-      riskLevel,
-      maxTroopsCap,
+    if (Math.hypot(torusDelta(oasis.x, cx), torusDelta(oasis.y, cy)) > radius) return;
+    const plan = calculateOptimalTroopCount(
+      oasis, previewUnit, previewSmithyLvl, cx, cy, tsLvl, hero, riskLevel, maxHp, maxTroopsCap,
     );
-
+    if (plan.count == null) return;
     const metrics = calculateTroopMetrics(
-      oasis,
-      [{ unit: previewUnit, count: targetCount, smithyLvl: previewSmithyLvl }],
-      cx,
-      cy,
-      tsLvl,
-      hero,
-      riskLevel,
+      oasis, [{ unit: previewUnit, count: plan.count, smithyLvl: previewSmithyLvl }],
+      cx, cy, tsLvl, hero, plan.arrival,
     );
-
-    // Filter out invalid or out-of-range oases
-    if (!metrics) return;
-    if (parseFloat(metrics.dist) > radius) return;
-    if (hero && metrics.heroHpLoss > maxHp) return;
-
-    list.push({ ...oasis, ...metrics, minCount: targetCount });
+    list.push({ ...oasis, ...metrics, minCount: plan.count, lossCap: plan.lossCap });
   });
 
   list.sort((a, b) => {
+    if (sortMode !== "dist") {
+      if (a.netRes < 0 && b.netRes >= 0) return 1;
+      if (b.netRes < 0 && a.netRes >= 0) return -1;
+    }
     switch (sortMode) {
       case "dist":
         return parseFloat(a.dist) - parseFloat(b.dist);
@@ -760,7 +834,7 @@ function renderTroopTabPreview(
     const netSign = o.netRes >= 0 ? "+" : "";
     const scoreClass = getScoreClass(o.rawScore);
 
-    const lossHTML = `<span class="_vpresult-negative">−${escapeHTML(String(o.troopLossCount))} lost</span>`;
+    const lossHTML = troopEstimateHTML(o);
     const safety =
       o.heroHpLoss != null
         ? `<span class="${hpClass(o.heroHpLoss)}">−${escapeHTML(String(o.heroHpLoss))}% hp</span>` +
@@ -793,7 +867,8 @@ function renderTroopTabPreview(
       sessionStorage.setItem(
         rk,
         JSON.stringify({
-          troops: { [a.dataset.slot]: a.dataset.count },
+          troops: getEscortTroops({ [a.dataset.slot]: a.dataset.count }),
+          hero: !!hero,
           ts: Date.now(),
         }),
       );
@@ -862,25 +937,23 @@ function renderTroopTab() {
   const scanMode = document.getElementById("_vpmode")?.value || "GRID";
 
   const source = getSourceMap(scanMode);
+  const risk = getRiskThresholds(riskLevel);
   const list = [];
   source.forEach((o) => {
-    const m = calculateTroopMetrics(
-      o,
-      troopUnits,
-      cx,
-      cy,
-      tsLvl,
-      hero,
-      riskLevel,
-    );
+    const dist = Math.hypot(torusDelta(o.x, cx), torusDelta(o.y, cy));
+    if (dist > radius) return;
+    const fit = minimumScale(o, troopUnits, hero, risk, dist, tsLvl, maxHp);
+    const m = calculateTroopMetrics(o, troopUnits, cx, cy, tsLvl, hero, fit?.arrival);
     if (!m) return;
-    if (parseFloat(m.dist) > radius) return;
     if (hero && m.heroHpLoss > maxHp) return;
-    list.push({ ...o, ...m });
+    list.push({ ...o, ...m, scale: fit?.scale ?? null, lossCap: fit?.lossCap });
   });
 
   list.sort((a, b) => {
     if (sortMode !== "dist") {
+      const fitsA = a.scale === 1;
+      const fitsB = b.scale === 1;
+      if (fitsA !== fitsB) return fitsA ? -1 : 1;
       if (a.netRes < 0 && b.netRes >= 0) return 1;
       if (b.netRes < 0 && a.netRes >= 0) return -1;
     }
@@ -920,13 +993,17 @@ function renderTroopTab() {
     const targetMapId = (-o.y + halfMap) * MAP_SIZE + (o.x + halfMap) + 1;
     const didParam = villageDid ? `&newdid=${villageDid}` : "";
 
-    const lossHTML = `<span class="_vpresult-negative">−${escapeHTML(String(o.troopLossCount))} lost</span>`;
+    const lossHTML = troopEstimateHTML(o);
     const safety =
       o.heroHpLoss != null
         ? `<span class="${hpClass(o.heroHpLoss)}">−${escapeHTML(String(o.heroHpLoss))}% hp</span>` +
           lossHTML
         : lossHTML;
-    const meta = _metaHTML(o, safety);
+    const fitHTML =
+      o.scale === 1
+        ? '<span class="_vphp-ok">Clears</span>'
+        : `<span class="_vphp-high" title="Copies of this team needed to clear at this risk level">${o.remaining ? escapeHTML(String(o.remaining)) + " left · " : ""}${o.scale ? "×" + escapeHTML(String(o.scale)) : "Can't clear"}</span>`;
+    const meta = _metaHTML(o, safety + fitHTML);
     const stats =
       `<span>score <b class="_vpresult-xp">${escapeHTML(String(o.rawScore.toFixed(0)))}</b></span>` +
       `<span>xp <b class="_vpresult-xp">${escapeHTML(String(o.oasisXP))}</b></span>` +
@@ -958,7 +1035,7 @@ function renderTroopTab() {
   container.querySelectorAll("._vprally-go").forEach((a) => {
     a.addEventListener("click", () => {
       const payload = {
-        troops,
+        troops: getEscortTroops(troops),
         ts: Date.now(),
       };
       if (isHeroEnabled) {

@@ -6,22 +6,39 @@
 	},
 	"manifest_version": 3,
 	"name": "Travian World Watch",
-	"version": "1.7.10",
-	"devtools_page": "map-capture.html",
+	"version": "1.13.0",
 	"description": "Tracks a world's public map.sql over time: spawn ring, population gains and alliances.",
 	"permissions": ["storage", "alarms", "unlimitedStorage"],
-	"host_permissions": [
-		"https://*.travian.com/map.sql",
-		"https://*.travian.org/map.sql",
-		"https://*.travian.net/map.sql",
-		"https://*.travian.us/map.sql",
-		"https://*.travian.de/map.sql"
-	],
+	"host_permissions": ["https://*.travian.com/map.sql", "https://*.travian.org/map.sql", "https://*.travian.net/map.sql", "https://*.travian.us/map.sql", "https://*.travian.de/map.sql"],
 	"background": {
 		"service_worker": "background.js",
-		"scripts": ["lib/mapsql.js", "lib/db.js", "lib/core.js", "lib/croppers.js", "background.js"]
+		"scripts": ["lib/mapsql.js", "lib/db.js", "lib/core.js", "lib/croppers.js", "lib/map-scan.js", "lib/top10.js", "background.js"]
 	},
 	"content_scripts": [
+		{
+			"matches": ["https://*.travian.com/map*", "https://*.travian.org/map*", "https://*.travian.net/map*", "https://*.travian.us/map*", "https://*.travian.de/map*", "https://*.travian.com/karte.php*", "https://*.travian.org/karte.php*", "https://*.travian.net/karte.php*", "https://*.travian.us/karte.php*", "https://*.travian.de/karte.php*"],
+			"js": ["lib/core.js", "lib/croppers.js", "map-capture.js"],
+			"run_at": "document_start"
+		},
+		{
+			"matches": ["https://*.travian.com/map*", "https://*.travian.org/map*", "https://*.travian.net/map*", "https://*.travian.us/map*", "https://*.travian.de/map*", "https://*.travian.com/karte.php*", "https://*.travian.org/karte.php*", "https://*.travian.net/karte.php*", "https://*.travian.us/karte.php*", "https://*.travian.de/karte.php*"],
+			"js": ["map-interceptor.js"],
+			"world": "MAIN",
+			"run_at": "document_start"
+		},
+		{
+			"matches": ["https://*.travian.com/map*", "https://*.travian.org/map*", "https://*.travian.net/map*", "https://*.travian.us/map*", "https://*.travian.de/map*", "https://*.travian.com/karte.php*", "https://*.travian.org/karte.php*", "https://*.travian.net/karte.php*", "https://*.travian.us/karte.php*", "https://*.travian.de/karte.php*"],
+			"exclude_matches": ["https://ts1.x1.europe.travian.com/*"],
+			"js": ["full-scan-injector.js"],
+			"world": "MAIN",
+			"run_at": "document_start"
+		},
+		{
+			"matches": ["https://*.travian.com/map*", "https://*.travian.org/map*", "https://*.travian.net/map*", "https://*.travian.us/map*", "https://*.travian.de/map*", "https://*.travian.com/karte.php*", "https://*.travian.org/karte.php*", "https://*.travian.net/karte.php*", "https://*.travian.us/karte.php*", "https://*.travian.de/karte.php*"],
+			"exclude_matches": ["https://ts1.x1.europe.travian.com/*"],
+			"js": ["lib/core.js", "lib/croppers.js", "full-scan-bridge.js"],
+			"run_at": "document_start"
+		},
 		{
 			"matches": ["https://*.travian.com/map*", "https://*.travian.org/map*", "https://*.travian.net/map*", "https://*.travian.us/map*", "https://*.travian.de/map*", "https://*.travian.com/karte.php*", "https://*.travian.org/karte.php*", "https://*.travian.net/karte.php*", "https://*.travian.us/karte.php*", "https://*.travian.de/karte.php*"],
 			"exclude_matches": ["https://ts1.x1.europe.travian.com/*"],
@@ -31,6 +48,12 @@
 		{
 			"matches": ["https://*.travian.com/*", "https://*.travian.org/*", "https://*.travian.net/*", "https://*.travian.us/*", "https://*.travian.de/*"],
 			"js": ["own-village.js"],
+			"run_at": "document_idle"
+		},
+		{
+			"matches": ["https://*.travian.com/statistics/player/top10*", "https://*.travian.org/statistics/player/top10*", "https://*.travian.net/statistics/player/top10*", "https://*.travian.us/statistics/player/top10*", "https://*.travian.de/statistics/player/top10*"],
+			"exclude_matches": ["https://ts1.x1.europe.travian.com/*"],
+			"js": ["top10-collector.js"],
 			"run_at": "document_idle"
 		}
 	],

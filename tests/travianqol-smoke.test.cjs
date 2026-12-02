@@ -6,7 +6,8 @@ const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 
 const dir = path.join(__dirname, '..', 'extensions', 'TravianQoL');
-const scripts = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).content_scripts[0].js;
+const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+const scripts = manifest.content_scripts[0].js;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const sidebar = `<div class="villageList"><div class="listEntry"><span class="name">Home</span>
   <span class="coordinatesGrid"><span class="coordinateX">(12</span><span class="coordinateY">-3)</span></span></div></div>`;
@@ -34,6 +35,12 @@ function harness(urlPath, body, stored = {}) {
   for (const f of scripts) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   return { w, doc: w.document, gets, sets, messages, close: () => w.close() };
 }
+
+test('the build guide loader starts as soon as the document is parsed', () => {
+  const entry = manifest.content_scripts.find(({ js }) => js.includes('features/build-order/index.js'));
+  assert.equal(entry.run_at, 'document_end');
+  assert.ok(entry.js.indexOf('content.js') > entry.js.indexOf('features/build-order/index.js'));
+});
 
 test('a plain page does not load loot settings', async () => {
   const h = harness('/dorf2.php', sidebar);
@@ -86,6 +93,7 @@ test('right-clicking a checked farm-list row opens only checked target links', a
     const action = h.doc.querySelector('[role="menuitem"]');
     assert.match(action?.textContent || '', /Open 2 selected targets in tabs/);
     action.click();
+    assert.equal(h.messages.at(-1)?.farmTargets, true);
     assert.equal(h.messages.at(-1)?.action, 'qol_open_tabs');
     assert.deepEqual(Array.from(h.messages.at(-1)?.urls || []), [
       'https://ts1.x1.europe.travian.com/karte.php?x=4&y=5',
@@ -203,7 +211,7 @@ test('enabled-first mode restores from storage', async () => {
   } finally { h.close(); }
 });
 
-test('combat simulator gets total resources gained and net rows, rebuilt per simulation', async () => {
+test('combat simulator shows only total resources gained after each simulation', async () => {
   const icon = (cls, v) => `<td><div class="inlineIcon "><i class="${cls}"></i><span class="value">‭${v}‬</span></div></td>`;
   const res = (r, v) => `<div class="inlineIcon resources"><i class="r${r}"></i><span class="value">${v}</span></div>`;
   const results = (lost, defLost, each) => `<div class="results"><div class="combatStatistics"><table class="transparent"><tbody>
@@ -215,12 +223,12 @@ test('combat simulator gets total resources gained and net rows, rebuilt per sim
   try {
     await wait(30);
     assert.deepEqual(cells('.tlw-sim-total-row'), ['1,920']);
-    assert.deepEqual(cells('.tlw-net-row'), ['-1,230', '4,800']);
+    assert.equal(h.doc.querySelector('.tlw-net-row'), null);
     h.doc.getElementById('combatSimulator').innerHTML = results('1,000', '2,000', 1000);
     await wait(400);
     assert.equal(h.doc.querySelectorAll('.tlw-sim-total-row').length, 1, 'one total row after re-simulating');
     assert.deepEqual(cells('.tlw-sim-total-row'), ['4,000']);
-    assert.deepEqual(cells('.tlw-net-row'), ['3,000', '2,000']);
+    assert.equal(h.doc.querySelector('.tlw-net-row'), null);
   } finally { h.close(); }
 });
 
@@ -262,6 +270,19 @@ test('trade routes are recorded on the marketplace and shown in the production t
     await wait(20);
     assert.equal(target.doc.querySelector('#production td.num').textContent, '258');
   } finally { target.close(); }
+});
+
+test('fill time from empty uses net production', () => {
+	const dom = new JSDOM('<html><body></body></html>', { url: 'https://ts1.x1.europe.travian.com/production?t=crop', runScripts: 'outside-only' });
+	vm.runInContext(fs.readFileSync(path.join(dir, 'features/trade-route-production/core.js'), 'utf8'), dom.getInternalVMContext());
+	const core = dom.window.TravianQoLTradeRoutes;
+	assert.equal(core.isProductionPage(), true);
+	assert.equal(core.formatFillTime(37900, 5718), '6h 38m');
+	assert.equal(core.formatFillTime(37900, 500), '3d 3h 48m');
+	assert.equal(core.formatFillTime(37900, 0), 'Never');
+	assert.equal(core.formatFillTime(37900, -5), 'Never');
+	assert.equal(core.formatFillTime(0, 100), null);
+	dom.window.close();
 });
 
 test('early script writes net values as soon as the table is parsed', async () => {

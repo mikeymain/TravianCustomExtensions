@@ -71,8 +71,9 @@
 	}
 
 	/** Max field level for this village: 10, or 20 once any field is past 10. */
-	function maxLevelFor(fields) {
-		return fields.some((f) => f.level > NON_CAPITAL_MAX) ? CAPITAL_MAX : NON_CAPITAL_MAX;
+	function maxLevelFor(fields, forceMax) {
+		// `forceMax`: the per-village "Simulate to level 20" toggle.
+		return forceMax || fields.some((f) => f.level > NON_CAPITAL_MAX) ? CAPITAL_MAX : NON_CAPITAL_MAX;
 	}
 
 	/** Base production per resource from field levels. */
@@ -152,10 +153,11 @@
 	 * @param {{buildings?:Object<number,number>, plannedOases?:number[][], ownedOases?:number}} [extra]
 	 *   building levels by gid (5-9 boosts, 15 main building, 37 Hero's
 	 *   Mansion) and oases still to take. Without it only fields are planned.
+	 * @param {boolean} [forceMax] plan fields to level 20 even if none is past 10
 	 */
-	function plan(fields, bonuses, steps, extra) {
+	function plan(fields, bonuses, steps, extra, forceMax) {
 		const levels = new Map(fields.map((f) => [f.slot, f.level]));
-		const max = maxLevelFor(fields);
+		const max = maxLevelFor(fields, forceMax);
 		const bld = { ...(extra?.buildings || {}) };
 		const planned = [...(extra?.plannedOases || [])];
 		const own = [...bonuses];
@@ -190,10 +192,10 @@
 	 * prerequisite still missing now ({ name, level } or null). The planner
 	 * never builds prerequisite buildings, so a missing one means no step.
 	 */
-	function boostSchedule(fields, bonuses, extra, depth) {
+	function boostSchedule(fields, bonuses, extra, depth, forceMax) {
 		const bld = extra?.buildings || {};
 		const levels = new Map(fields.map((f) => [f.slot, f.level]));
-		const steps = plan(fields, bonuses, depth, extra);
+		const steps = plan(fields, bonuses, depth, extra, forceMax);
 		return Object.entries(BOOSTS).map(([g, b]) => {
 			const gid = Number(g);
 			const level = bld[gid] || 0;
@@ -206,5 +208,42 @@
 		});
 	}
 
-	root.TravianQoLBuildOrder = { plan, boostSchedule, costAt, popAt, gainOf, maxLevelFor, boostPct, FIELDS, BOOSTS, MANSION, MANSION_FOR_OASIS };
+	// Hero's Mansion annex range: 3 tiles each way (7x7 minus the village).
+	const OASIS_RANGE = 3;
+	const MAP_HALF = 200;
+	const MAP_SIZE = 2 * MAP_HALF + 1;
+	const wrap = (n) => (((n + MAP_HALF) % MAP_SIZE) + MAP_SIZE) % MAP_SIZE - MAP_HALF;
+
+	/**
+	 * Oases in annex range of a village, from map tiles seen in game.
+	 * @param {Object<string, 0|{b:number[], o:boolean}>} tiles "x|y" -> 0 (not an
+	 *   oasis) or { b: bonus % [wood, clay, iron, crop], o: occupied }
+	 * @returns {{seen:number, total:number, oases:{x:number,y:number,bonus:number[],occupied:boolean}[]}}
+	 */
+	function nearbyOases(x, y, tiles) {
+		const oases = [];
+		let seen = 0;
+		for (let dy = -OASIS_RANGE; dy <= OASIS_RANGE; dy++) {
+			for (let dx = -OASIS_RANGE; dx <= OASIS_RANGE; dx++) {
+				if (!dx && !dy) continue;
+				const tx = wrap(x + dx), ty = wrap(y + dy);
+				const tile = tiles?.[`${tx}|${ty}`];
+				if (tile === undefined) continue;
+				seen++;
+				if (tile && Array.isArray(tile.b)) oases.push({ x: tx, y: ty, bonus: tile.b.map(Number), occupied: !!tile.o });
+			}
+		}
+		return { seen, total: (2 * OASIS_RANGE + 1) ** 2 - 1, oases };
+	}
+
+	/** Free oases by hourly gain (base units) for these field levels, best first. */
+	function rankOases(fields, oases) {
+		const base = baseProduction(fields, new Map(fields.map((f) => [f.slot, f.level])));
+		return oases
+			.filter((o) => !o.occupied)
+			.map((o) => ({ ...o, gain: Math.round(sum(o.bonus.map((pct, r) => (base[r] * pct) / 100))) }))
+			.sort((a, b) => b.gain - a.gain);
+	}
+
+	root.TravianQoLBuildOrder = { plan, boostSchedule, nearbyOases, rankOases, costAt, popAt, gainOf, maxLevelFor, boostPct, FIELDS, BOOSTS, MANSION, MANSION_FOR_OASIS };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -86,6 +86,9 @@ const TIMING_INTERVALS = {
 
 const STORAGE_ALARM_ICONS = ["📦", "🌾"];
 
+// Elements the game updates every second on its own.
+const GAME_TICK_SELECTOR = ".timer, #servertime, #stockBar";
+
 /** Detects newly-fired storage/resource alarms and triggers an immediate warehouse re-fetch. */
 function checkFiredStorageAlarms() {
   const now = Date.now();
@@ -121,6 +124,7 @@ function checkFiredStorageAlarms() {
  */
 function every(fn, initialMs, repeatMs) {
   const run = () => {
+    if (!isContextAlive()) return;
     fn();
     setTimeout(run, jitterMs(repeatMs));
   };
@@ -140,8 +144,12 @@ function startLoops(firstAlarms) {
       syncState();
     }, 50);
   });
-  syncState(firstAlarms);
-  setInterval(syncState, jitterMs(TIMING_INTERVALS.STATE_SYNC));
+  // Paint the stored state first, then take the background's live state.
+  syncState(firstAlarms).finally(() => syncState());
+  const syncInterval = setInterval(() => {
+    if (!isContextAlive()) return clearInterval(syncInterval);
+    syncState();
+  }, jitterMs(TIMING_INTERVALS.STATE_SYNC));
 
   every(fetchTrainingData, TIMING_INTERVALS.TRAINING_INITIAL, TIMING_INTERVALS.TRAINING_REPEAT);
   every(fetchWarehouseData, TIMING_INTERVALS.WAREHOUSE_INITIAL, TIMING_INTERVALS.WAREHOUSE_REPEAT);
@@ -155,7 +163,6 @@ function startLoops(firstAlarms) {
   const loop = () => {
     if (!document.hidden) {
       tick();
-      refreshNpcCountdowns();
     }
     setTimeout(loop, 1005 - (Date.now() % 1000));
   };
@@ -167,12 +174,22 @@ function startLoops(firstAlarms) {
   // Re-scan the page after it changes, at most every 300ms. Mutations inside
   // our own widget/tooltip are ignored — scan() re-renders the widget, so
   // reacting to those would loop and thrash the section scroll position.
+  // The game's own once-a-second ticks (countdowns, server clock, stock bar)
+  // are ignored too: otherwise every open tab rescans, writes storage and
+  // re-saves all alarms every second.
   let scanTimer = 0;
+  const isGameTick = (node) => {
+    const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    return !!el?.closest(GAME_TICK_SELECTOR);
+  };
   new MutationObserver((mutations) => {
     if (scanTimer) return;
     const tooltip = document.getElementById("_tw-tt");
     const external = mutations.some(
-      (m) => !timerWidget.contains(m.target) && !tooltip?.contains(m.target),
+      (m) =>
+        !timerWidget.contains(m.target) &&
+        !tooltip?.contains(m.target) &&
+        !isGameTick(m.target),
     );
     if (external) {
       scanTimer = setTimeout(() => {
@@ -208,16 +225,39 @@ function startTravAlarm() {
     stale.forEach((k) => localStorage.removeItem(k));
   } catch {}
 
+  // FNPC moved to the NPC Calculator extension (3.76): drop its cached data.
+  try {
+    api.storage.local.remove(["_w4deliv", "_w4raidlog"]).catch(() => {});
+  } catch {}
+
   ({ timerWidget, listContainer, toggleBtn, audioBtn } = createWidget());
   loadShortcuts();
   loadWorldTimers().catch((err) =>
     console.warn("[TravAlarm] world timers unavailable:", err),
   );
-  const firstAlarms = api.runtime
-    .sendMessage({ type: "GET_ACTIVE_ALARMS" })
-    .catch(() => null);
-  Promise.all([loadProdCache(), deliveriesReady, restoreSectionState(), restoreVillageColors()]).then(() => {
-    tryScan(scanNPCBuild, getActiveVillageName());
-    startLoops(firstAlarms);
+  // First paint reads the alarms the background persists, so the list shows
+  // without waiting for a sleeping service worker to wake and load. startLoops
+  // then syncs with the background for the live state.
+  const storedAlarms = readStoredAlarmState();
+  Promise.all([loadProdCache(), restoreSectionState(), restoreVillageColors()]).then(() => {
+    startLoops(storedAlarms);
   });
+}
+
+/** The background's persisted alarm state, in the GET_ACTIVE_ALARMS shape. */
+async function readStoredAlarmState() {
+  try {
+    const res = await api.storage.local.get(["_w4a", "_w4sc_snd", "_w4snd_on", "_w4vol"]);
+    const alarms = Array.isArray(res._w4a)
+      ? res._w4a.filter((a) => a && typeof a.name === "string" && Number.isFinite(a.scheduledTime))
+      : [];
+    return {
+      alarms,
+      soundCategories: res._w4sc_snd || {},
+      soundEnabled: res._w4snd_on !== false,
+      volume: res._w4vol ?? null,
+    };
+  } catch {
+    return null;
+  }
 }

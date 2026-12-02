@@ -10,7 +10,7 @@ const script = fs.readFileSync(path.join(__dirname, '..', 'extensions', 'travian
 const tick = () => new Promise(r => setTimeout(r, 0));
 
 function harness(stored = {}) {
-  const dom = new JSDOM('<html><head></head><body></body></html>', { url: 'https://ts1.x1.europe.travian.com/dorf1.php', runScripts: 'outside-only' });
+  const dom = new JSDOM('<html><head></head><body></body></html>', { url: 'https://ts1.x1.europe.travian.com/dorf1.php', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window, doc = w.document, listeners = [];
   doc.body.remove(); // document_start: <body> not parsed yet
   w.chrome = {
@@ -80,4 +80,45 @@ test('injected styles carry no extension-named id', async () => {
     assert.ok(buttonStyle(h.doc));
     assert.equal(h.doc.querySelector('[id*="night-mode"], [id*="dark-mod"]'), null);
   } finally { h.close(); }
+});
+
+test('applies the theme synchronously at document_start, before storage resolves', () => {
+  const h = harness();
+  try {
+    assert.ok(themeStyle(h.doc));
+  } finally { h.close(); }
+});
+
+test('the load guard (no transitions, dark canvas) goes away after load', async () => {
+  const h = harness();
+  try {
+    const guard = () => [...h.doc.querySelectorAll('style')].find(s => s.textContent.includes('html { background-color: #1e2028; }')) ?? null;
+    if (h.doc.readyState !== 'complete') {
+      assert.ok(guard());
+      h.w.dispatchEvent(new h.w.Event('load'));
+      await new Promise(r => setTimeout(r, 100));
+    }
+    assert.equal(guard(), null);
+  } finally { h.close(); }
+});
+
+test('theme styles end up after the game stylesheets once <head> is parsed', async () => {
+  const dom = new JSDOM('<html></html>', { url: 'https://ts1.x1.europe.travian.com/dorf1.php', runScripts: 'outside-only', pretendToBeVisual: true });
+  const w = dom.window, doc = w.document;
+  doc.head?.remove(); doc.body?.remove(); // document_start: neither parsed yet
+  w.chrome = { storage: { local: { get: async d => d } }, runtime: { onMessage: { addListener() {} } } };
+  try {
+    vm.runInContext(script, dom.getInternalVMContext());
+    assert.ok(themeStyle(doc));
+    const head = doc.createElement('head');
+    const game = doc.createElement('style');
+    game.textContent = '/* game */';
+    head.appendChild(game);
+    doc.documentElement.appendChild(head);
+    doc.documentElement.appendChild(doc.createElement('body'));
+    await tick();
+    const order = [...doc.querySelectorAll('style')];
+    assert.equal(themeStyle(doc).parentNode, doc.head);
+    assert.ok(order.indexOf(themeStyle(doc)) > order.indexOf(game));
+  } finally { w.close(); }
 });

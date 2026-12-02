@@ -25,15 +25,37 @@ Replace the files in the same installed folder, click **Reload** in the extensio
 
 <a href="images/oasis-finder.png"><img src="images/oasis-finder.png" alt="Oasis Finder hero view" width="280" /></a>
 
-**Features:** Discovery/Update modes, scan coverage, local oasis database, observation ages, Hero/Troops views, hero-stat fetch, troop counts and smithy levels, optional hero inclusion, troop preview/cap, five risk levels, sort controls, density controls, draggable/collapsible panel, a database viewer. Native farm-list name sorting groups oases by bonus type, then distance.
+**Features:** Discovery/Update modes, scan coverage, local oasis database, observation ages, Hero/Troops views, hero-stat fetch, troop counts and smithy levels, optional hero inclusion, troop preview/cap, five troop-loss settings, sort controls, density controls, draggable/collapsible panel, a database viewer. Native farm-list name sorting groups oases by bonus type, then distance.
+
+The farm list shows the last saved count beside each animal’s unit icon beneath the oasis name. Hover over the counts for the scan time when available. **No animal data** means Oasis Finder has no saved garrison for those coordinates. Run **Update** on the map to refresh known oases.
+
+Select **Inf def** or **Cav def** in the Target header to see the defence score and sort weakest first. Select it again for strongest first. Oases with no saved animal data use the base score of 10 in either direction. Targets without a score follow scored targets within each enabled-first group. Select a native sort header to return to the game’s ordering.
+
+![Infantry and cavalry defence sort buttons on the farm list](images/oasis-farm-animals.png)
 
 **Usage:**
 
 1. Open the map, select the origin village, and set the radius.
 2. Select **Discovery** and pan the map to collect oasis data. Use **Update** to refresh known targets. The coverage meter shows observed areas.
-3. In **Hero**, click **Fetch** and check health, Tournament Square level, and map bonus under **Adjust**. In **Troops**, fetch or enter counts and smithy levels; set hero inclusion, preview unit, and troop cap.
-4. Choose a risk level and sort: **Best score**, **Net resources**, **Res / minute**, **Distance**, or **Res / HP**. Net resources includes modeled troop losses.
+3. In **Hero**, click **Fetch** and check health, Tournament Square level, and map bonus under **Adjust**. In **Troops**, fetch or enter counts and smithy levels; set hero inclusion, **Unit**, and troop cap.
+4. Use the slider beside **Sort** to set risk tolerance in **Hero** or loss tolerance in **Troops**. Choose **Best score**, **Net resources**, **Res / minute**, **Distance**, or **Res / HP**. Net resources includes modeled troop losses.
+
+**Hero risk tolerance.** With **Best score**, the slider puts the selected estimated HP-loss band first. **Safe** prioritizes 0–7%, **Cautious** 7–12%, **Balanced** 12–17%, **Aggressive** 20–30%, and **Reckless** 30%+. Targets outside the band stay in the results if they meet the hero health limit.
 5. Check observation age and current garrison before raiding. Coordinates open the map; **Send** opens a prefilled rally-point page. Sending the raid requires confirmation in the game.
+
+**Troop sizing.** With no counts entered, **Troops** and the map dialog's **Units needed** recommend a clear with the selected unit. The estimate uses effective infantry and cavalry defence, the existing +10 base-defence model, smithy level, one-way march time and any selected hero. It compares the possible continuation of each observed species using its 5-14 minute x1 guide timer, the time to arrival and up to an hour of scan age. The forecast uses the single continuation adding the most effective defence. The next spawn phase and batch size are unknown. Estimated net resources credit the observed animals and deduct troop replacement costs.
+
+**Troop loss tolerance.** Safe allows up to 2.5% estimated losses. Max allows roughly 7-20%, with the highest allowance for smaller clears. The slider changes the casualty allowance. The calculator tries the smallest loss-free clear up to 50 troops, then compares profitable loss thresholds. It prioritises net resources per troop, or total net resources within **Max troops** when set. If every eligible estimate is unprofitable, the smallest eligible clear stays visible along with its estimated loss. With counts entered, **Clears** or **×k** shows whether the entered team fits or how many copies are needed. The hero's HP limit remains in **Adjust**.
+
+| Risk | Reserve animals | Most of each unit type lost |
+| --- | --- | --- |
+| Safe | 1 per 5 min of scan age + travel, +1 | 2% |
+| Cautious | 1 per 5 min | 5% |
+| Balanced | 1 per 10 min | 10% |
+| Aggressive | 1 per 20 min | 20% |
+| Reckless | none | any, if the oasis clears |
+
+Reserve animals cover at most 60 minutes, never exceed the observed animal total, and follow the observed species mix. They are a planning allowance, not measured spawn rates.
 
 Unknown-age or incomplete readings are excluded. **View DB** shows stored targets. **Clear DB** deletes the oasis cache.
 
@@ -56,6 +78,8 @@ All active alarm countdowns use the same green timer text, including settlers an
 
 <a href="images/travalarm-timers.png"><img src="images/travalarm-timers.png" alt="Stable, settlers and research countdowns using identical timer text" width="236" /></a>
 
+Open a training building to show the remaining unit count after its alarm name, for example **Stable 3 units remain**. The count drops as units finish, even after you leave the building page. Open the building again after changing its queue to refresh the count.
+
 Timers depend on available game data. Browser shutdown, computer sleep, expired sessions, and muted audio can affect alerts.
 
 While a new game world's starting beginner's protection runs, the bottom of the panel counts down to the oasis animal respawn, which starts when that protection ends. The world start comes from the public game world calendar; worlds TravAlarm never saw in the calendar show no countdown.
@@ -64,6 +88,18 @@ TravAlarm refreshes game data only while its Travian tab is visible (a second mo
 
 ## Travian QoL
 
+In Loot Calculator, badge position **X 0, Y 0** uses the default placement. Adjust either value in pixels.
+
+![Loot Calculator badge position with both axes at zero](images/qol-badge-position.png)
+
+The popup opens on **Build order** the first time. Reopening it restores the last tab you selected by mouse or keyboard.
+
+Open **Manage villages** and click the **×** beside a village to clear its saved Build order snapshot. Reopen its resources view in Travian to add it again with its saved checklist progress and planner settings.
+
+Under **Nearby**, **Use best** refreshes the planned oasis slots from the best known free oases, even when all slots are filled. Owned oases stay in place. If there are fewer recommendations than slots to fill, the extra slots end up empty. If there are zero recommendations, the current plan is kept.
+
+The **Build order** tab also holds a [starting guide for 4 party farming](starting-guide-4p.md) that ticks steps from the field and building levels the game shows.
+
 <a href="images/qol-settings.png"><img src="images/qol-settings.png" alt="Travian QoL feature controls" width="520" /></a>
 
 Open the toolbar popup or **Options** page. Features are enabled by default and have separate toggles. **Hot-toggle** applies immediately; **On refresh** requires reloading the page.
@@ -71,13 +107,13 @@ Open the toolbar popup or **Options** page. Features are enabled by default and 
 | Feature | Usage |
 | --- | --- |
 | Farm-list multi-select | Click a checkbox to set an anchor. **Shift-click** changes a range to the opposite of the anchor's checked state; **Ctrl/Cmd-click** toggles a row. Checked rows are highlighted. Clicking outside lists clears selection. Check the resulting selection before sending raids. |
-| Open selected farm targets | **Right-click a checked row → Open N selected targets in tabs**. Opens unique map links from that list in background tabs. No raids are sent. Escape, scrolling, or an outside click closes the menu. |
+| Open selected farm targets | **Right-click a checked row → Open N selected targets in tabs**. Opens unique map links from that list in background tabs, starting immediately and spacing the remaining tabs 180 ms apart. No raids are sent. Escape, scrolling, or an outside click closes the menu. |
 | Farm-list bounty sort | Choose **By bounty**. Orders by last bounty, high to low; choose **By bounty** again for low to high. Distance breaks ties. Persists through list updates until another sort is selected. |
 | Farm-list edit chooser | On the map, a target that is in several farm lists shows one link per list under **Edit farm list**; click one to edit that list's slot. Lists are learned from the **Farm List** page: expand each list once. A note shows how many lists are not loaded yet. |
 | Adventure distance sort | Open the hero adventure list. Adventures appear nearest first. |
 | Village resource grand-total | Adds wood + clay + iron + crop totals beside village names on per-village resource/production statistics. |
 | Open unread reports | Click **Open Unread** beside Archive. Opens unread reports from the displayed page in background tabs. |
-| Loot Calculator | Select resource text, then **right-click → Calculate Troops Needed**. Choose tribe and carrying unit. Reports also show unit-count badges. Oasis reports and the combat simulator show total resources gained and net resources. Set default/per-server units in the **Loot Calculator** settings tab. |
+| Loot Calculator | Select resource text, then **right-click → Calculate Troops Needed**. Choose tribe and carrying unit. Reports also show unit-count badges. Oasis reports show total resources gained and net resources. The combat simulator shows total resources gained. Set default/per-server units in the **Loot Calculator** settings tab. |
 | In-game to-do list | Add, edit, reorder, and complete village-specific tasks. Lists are saved locally; the widget can be dragged or collapsed. |
 | Skip builder-bonus ads | Mutes video-feature ads you start and moves them to a corner so the page stays usable; links you open meanwhile load in an overlay so the ad keeps playing. Announces when the ad finishes. The ad always plays at normal speed, and the extension never starts an ad on its own. |
 | Upgrade target values | On resource fields, **Production change** shows the difference between the two hourly rates in the game’s table. On building pages, the feature compares culture points, population and construction time. |
@@ -164,17 +200,19 @@ Refreshes when you open the popup or click **Refresh**; there are no background 
 
 **Usage:**
 
-1. Click the extension icon, enter a world host such as `ts4.x1.arabics.travian.com`, and select **Add**. The first fetch starts at once.
-2. Set the check interval in minutes (15–1440, default 60). **Fetch now** checks every world immediately.
+1. Click the extension icon on a Travian world tab to prefill its host, or enter a host such as `ts4.x1.arabics.travian.com` manually. Select **Add** to start the first fetch.
+2. Set the check interval in minutes (15–1440, default 60). **Fetch now** checks every world immediately. **No map data yet** means Travian returned an empty download. Any saved snapshots are kept.
 3. Select **Dashboard**. Pick the world, a **Snapshot** and a **Compare with** snapshot. Open any game page in that world once and **Your village** lists your villages; the selected one fills **Point (x|y)** and **Centre (x|y)**, and the map rings your villages blue. You can still type other coordinates.
 4. **Growth** lists sign-ups (highest account id) per snapshot. **Spawn ring** shows, per quadrant, the distance range of the newest accounts' first villages; change **Newest accounts** to widen the sample.
 5. **Gold suspects** ranks accounts by population gain between the two snapshots. Enter a point (`x|y`) and a radius to limit the list to accounts with a village nearby. Highlighted rows are above the 99th percentile; check **Δ villages**, because a new or conquered village also raises population.
-6. **Map** opens at 100 % (60 px per field, as in game) on the newest spawn. Yellow villages are the newest accounts; the yellow band is their distance from 0|0. Coloured villages and labels are the top 10 alliances. Drag to pan, use the wheel or **+**/**−** to zoom down to the whole world, and enter **Centre (x|y)** to jump. Lines mark the world edge. Tick **Top 10** or **Top 100** to ring the largest accounts by population; Top 10 are labelled and listed in the legend. Hover a village for its owner.
+6. **Map** opens at 100 % (60 px per field, as in game) on the newest spawn. Yellow villages are the newest accounts; the yellow band is their distance from 0|0. Coloured villages and labels are the top 10 alliances. Drag to pan, use the wheel or **+**/**−** to zoom down to the whole world, and enter **Centre (x|y)** to jump. The map wraps in both directions at every zoom level. Lines mark the seams. Tick **Top 10** or **Top 100** to ring the largest accounts by population; Top 10 are labelled and listed in the legend. Hover a village for its owner.
 7. **CSV** downloads the visible table.
 
-**15c Finder** ranks saved 15c tiles by the crop bonus of the best three observed oases in the centered 3 × 3 area. Open DevTools (F12) in the game tab, reload the map at 100% and pan normally to collect tile data. Hover or open the tile details to save individual 15c matches with DevTools closed. The **Map** tab marks saved tiles with teal diamonds. Hover a diamond for the potential, how much was free when seen, and the number of nearby tiles checked. Confirm availability in-game. Collection is disabled on Europe 1.
+**15c Finder** ranks saved 15c tiles by the crop bonus of the best three observed oases in the centered 7 × 7 area. Open the game map at 100% zoom and pan normally, or open the World Watch popup and use **Map grid scan** to visit an area around a centre. Hover or open tile details to save individual matches. The **Map** tab marks saved tiles with teal diamonds. Hover a diamond for the potential, how much was free when seen, and the number of nearby tiles checked. Confirm availability in-game. Collection is disabled on Europe 1.
 
-<a href="images/world-watch-croppers.jpg"><img src="images/world-watch-croppers.jpg" alt="Sample World Watch map with 15c markers and a crop oasis bonus tooltip" width="520" /></a>
+**Heat map** uses the same map capture. Compare **Spawn areas** across all four quadrants or switch to **First settlement** and enter a target coordinate. Hover an area for its score breakdown. Select it to inspect or export individual valleys, 15c tiles and oases. The world comparison shows how many coordinates have been observed in each quad. For the weights, coverage limits and grey-zone setting, see the [World Watch guide](../extensions/WorldWatch/README.md#heat-map).
+
+<a href="images/world-watch-heat.png"><img src="images/world-watch-heat.png" alt="World Watch heat map and coordinate evidence using synthetic terrain" width="520" /></a>
 
 Snapshot times are when the extension first saw new content, not when Travian generated the dump. Removing a world deletes its snapshots.
 
@@ -182,7 +220,7 @@ Snapshot times are when the extension first saw new content, not when Travian ge
 
 Preferences, timers, histories, and caches use extension storage. Some helpers use page local/session storage for context and transfer state. QoL feature toggles use browser sync storage when available.
 
-Statistics tools use your existing game session; World Watch does not and sends no cookies; it reads your village list from game pages you open and keeps it in extension storage. World Watch stores snapshots in the extension's IndexedDB. Some tools open tabs, show notifications, or prepare resource transfers. Inspect each manifest for permissions. Styles can load Google Fonts and a Travian-hosted button asset. No project-operated account or analytics service is included.
+Statistics tools use your existing game session. World Watch downloads public snapshots without cookies and stores them in the extension's IndexedDB. It reads your village list and terrain from the game tab, and its optional scanner navigates that tab using your existing session. Some tools open tabs, show notifications, or prepare resource transfers. Inspect each manifest for permissions. Styles can load Google Fonts and a Travian-hosted button asset. No project-operated account or analytics service is included.
 
 ## Troubleshooting
 

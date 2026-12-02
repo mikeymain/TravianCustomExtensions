@@ -6,7 +6,7 @@
 	},
 	"manifest_version": 3,
 	"name": "Travian QoL",
-	"version": "1.6.19",
+	"version": "1.8.0",
 	"description": "Collection of small quality-of-life tweaks for Travian. Each feature is independently toggleable.",
 	"permissions": ["storage", "contextMenus"],
 	"host_permissions": [
@@ -67,6 +67,10 @@
 				"lib/registry.js",
 				"features/farmlist-multi-select/index.js",
 				"features/farmlist-bounty-sort/index.js",
+				"features/farmlist-raid-fill/core.js",
+				"features/farmlist-raid-fill/index.js",
+				"features/farmlist-oasis-kills/core.js",
+				"features/farmlist-oasis-kills/index.js",
 				"features/farmlist-edit-chooser/index.js",
 				"features/adventure-sort/index.js",
 				"features/village-resource-total/index.js",
@@ -75,6 +79,7 @@
 				"features/todolist/index.js",
 				"features/upgrade-values/index.js",
 				"features/build-order/core.js",
+				"features/build-order/guide-4p.js",
 				"features/build-order/index.js",
 				"features/smithy-efficiency/core.js",
 				"features/smithy-efficiency/index.js",
@@ -84,7 +89,7 @@
 				"content.js"
 			],
 			"css": ["features/loot-calc/styles.css"],
-			"run_at": "document_idle"
+			"run_at": "document_end"
 		},
 		{
 			"matches": [
@@ -101,7 +106,15 @@
 				"*://*.travian.tr/*",
 				"*://*.travian.ae/*"
 			],
-			"js": ["features/trade-route-production/core.js", "features/trade-route-production/early.js"],
+			"js": [
+				"lib/registry.js",
+				"features/build-order/core.js",
+				"features/build-order/guide-4p.js",
+				"features/build-order/index.js",
+				"features/build-order/early.js",
+				"features/trade-route-production/core.js",
+				"features/trade-route-production/early.js"
+			],
 			"run_at": "document_start"
 		}
 	]

@@ -1,0 +1,58 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'extensions', 'TravianQoL', 'options', 'server.js'), 'utf8');
+const KEY = 'travianQoL.optionsServer';
+
+function load(tabs, store = {}) {
+  const listeners = [];
+  const window = {};
+  const chrome = {
+    tabs: { query: async () => tabs },
+    storage: {
+      local: { get: async (k) => (k in store ? { [k]: store[k] } : {}), set: (o) => Object.assign(store, o) },
+      onChanged: { addListener: (fn) => listeners.push(fn) },
+    },
+  };
+  vm.runInNewContext(SRC, { window, chrome, URL });
+  return { Server: window.TravianQoLServer, store, listeners };
+}
+
+test('only game-world hosts count as servers', () => {
+  const { Server } = load([]);
+  for (const host of ['ts1.x1.europe.travian.com', 'ts20.x2.international.travian.com', 'rof.x3.arabics.travian.com', 'ts5.travian.de']) {
+    assert.ok(Server.isGameHost(host), host);
+  }
+  for (const host of ['lobby.legends.travian.com', 'www.travian.com', 'support.travian.com', 'example.com', '', null]) {
+    assert.ok(!Server.isGameHost(host), String(host));
+  }
+});
+
+test('the active Travian tab sets the server and saves it', async () => {
+  const { Server, store } = load([
+    { url: 'https://lobby.legends.travian.com/', active: true },
+    { url: 'https://ts2.x1.europe.travian.com/dorf1.php', active: false },
+  ], { [KEY]: 'ts9.x1.europe.travian.com' });
+  await Server.ready;
+  assert.equal(Server.get(), 'ts2.x1.europe.travian.com');
+  assert.equal(Server.detected(), 'ts2.x1.europe.travian.com');
+  assert.equal(store[KEY], 'ts2.x1.europe.travian.com');
+});
+
+test('without a Travian tab the saved server is reused, and changes reach every listener', async () => {
+  const { Server, store, listeners } = load([], { [KEY]: 'ts9.x1.europe.travian.com' });
+  await Server.ready;
+  assert.equal(Server.get(), 'ts9.x1.europe.travian.com');
+  assert.equal(Server.pick(['ts1.x1.europe.travian.com']), 'ts1.x1.europe.travian.com', 'pick falls back without changing the choice');
+  assert.equal(Server.get(), 'ts9.x1.europe.travian.com');
+  const seen = [];
+  Server.onChange((host) => seen.push(host));
+  Server.set('ts1.x1.europe.travian.com');
+  Server.set('lobby.legends.travian.com');
+  assert.equal(store[KEY], 'ts1.x1.europe.travian.com');
+  listeners[0]({ [KEY]: { newValue: 'ts3.x1.europe.travian.com' } }, 'local');
+  assert.deepEqual(seen, ['ts1.x1.europe.travian.com', 'ts3.x1.europe.travian.com']);
+});

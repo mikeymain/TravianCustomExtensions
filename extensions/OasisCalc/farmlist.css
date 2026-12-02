@@ -3,8 +3,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-left: 6px;
-  padding: 0 4px;
+  padding: 3px 3px 4px;
   border-radius: 3px;
   background: rgba(127, 127, 127, 0.15);
   font-size: 11px;
@@ -13,7 +12,43 @@
   vertical-align: middle;
 }
 ._vpfl-bonus[data-tier="best"] { background: rgba(60, 170, 60, 0.4); }
-._vpfl-bonus[data-tier="mixed"] { background: rgba(230, 190, 30, 0.45); }
+._vpfl-bonus[data-tier="wood"] { background: rgba(230, 190, 30, 0.45); }
+._vpfl-bonus[data-tier="crop"] { background: rgba(200, 50, 50, 0.45); }
 ._vpfl-bonus i { flex: none; }
 ._vpfl-bonus span + i { margin-left: 3px; }
 ._vpfl-unknown { opacity: 0.6; cursor: help; }
+
+._vpfl-animals { display: inline-flex; vertical-align: middle; margin-left: 3px; flex-wrap: nowrap; align-items: center; gap: 0 5px; padding: 3px 0 4px; font-size: 0.9em; font-weight: normal; }
+
+td.target > a { padding: 3px 0 4px; }
+/* Oasis rows: line 1 is 20px (name, report), line 2 is 22px directly below
+   (badge + animals, bag raw + sum + fill). Distance and troops sit centred
+   vertically across both lines. */
+tr._vpfl-oasis td.target { white-space: nowrap; line-height: 22px; }
+tr._vpfl-oasis td.target > a { display: block; height: 20px; line-height: 20px; padding: 0; }
+tr._vpfl-oasis ._vpfl-row { display: flex; flex-wrap: nowrap; align-items: center; white-space: nowrap; height: 22px; overflow: hidden; margin-left: -2px; }
+tr._vpfl-oasis ._vpfl-bonus, tr._vpfl-oasis ._vpfl-animals { height: 22px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
+tr._vpfl-oasis td.lastRaid .lastRaidReport { height: 20px; line-height: 20px; }
+tr._vpfl-oasis td.lastRaid .lastRaidWrapper > :not(.lastRaidReport) { line-height: 22px; }
+table.slots td.target, table.slots td.lastRaid { padding-top: 7px; }
+/* The game lays .lastRaidWrapper out as a grid: report on row 1 across all
+   columns, then bag raw, sum and the TravianQoL fill badge on row 2. */
+table.slots td.lastRaid .lastRaidWrapper { grid-template-columns: repeat(3, auto) !important; justify-content: start; column-gap: 4px !important; row-gap: 0 !important; }
+table.slots td.lastRaid .lastRaidWrapper > .lastRaidReport { grid-column: 1 / -1 !important; }
+table.slots td.lastRaid .lastRaidWrapper > .tqol-raid-fill { grid-area: 2 / 3 !important; }
+table.slots td.lastRaid .lastRaidWrapper > .averageRaidBounty { display: inline-flex !important; align-items: center; gap: 2px; }
+table.slots tr.slot td.target, table.slots tr.slot td.distance, table.slots tr.slot td.troops, table.slots tr.slot td.lastRaid { vertical-align: top; }
+table.slots tr._vpfl-oasis td.distance, table.slots tr._vpfl-oasis td.troops { vertical-align: middle; padding-top: 0; padding-bottom: 0; }
+table.slots tr._vpfl-oasis td.target, table.slots tr._vpfl-oasis td.lastRaid { padding-bottom: 6px; }
+table.slots td.lastRaid .lastRaidWrapper > * { margin-left: 0 !important; margin-right: 0 !important; }
+
+._vpfl-animals > span { white-space: nowrap; }
+._vpfl-animals .unit { vertical-align: middle; }
+th.target button[data-vpfl-def] {
+  font: inherit; font-size: 11px; color: inherit; background: transparent;
+  border: 0; padding: 2px 4px; cursor: pointer;
+}
+th.target button[data-vpfl-def]:hover,
+th.target button[data-vpfl-def][aria-pressed="true"] { text-decoration: underline; }
+
+table.slots td.population[hidden] { display: none !important; }

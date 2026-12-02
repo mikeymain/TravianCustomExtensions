@@ -38,3 +38,47 @@ test('a Farm List card reset uses the latest preset interval after a worker rest
   await restored.tick(newInterval);
   assert.equal(ringing(restored), true);
 });
+
+test('repeating the same Farm List preset preserves the deadline before and after expiry', async () => {
+  const w = await worker();
+  await preset(w, 'farmlist', interval);
+  const deadline = w.data._w4a[0].scheduledTime;
+  await w.tick(interval - 1000);
+  await preset(w, 'farmlist', interval);
+  assert.equal(w.data._w4a[0].scheduledTime, deadline);
+  await w.tick(1000);
+  await preset(w, 'farmlist', interval);
+  assert.equal(ringing(w), true);
+  assert.equal(w.data._w4a[0].scheduledTime, deadline);
+});
+
+test('a stale Farm List card cannot restart a newer countdown', async () => {
+  const w = await worker();
+  await preset(w, 'farmlist', interval);
+  const { id, scheduledTime } = w.data._w4a[0];
+  const reset = { type: 'EDIT_ALARM', id, newDelay: interval, expectedScheduledTime: scheduledTime };
+  await w.tick(interval);
+  await w.send(reset);
+  const nextDeadline = w.data._w4a[0].scheduledTime;
+  await w.tick(2000);
+  await w.send(reset);
+  assert.equal(w.data._w4a[0].scheduledTime, nextDeadline);
+});
+
+test('a Farm List reminder uses its own sound setting even with a storage emoji in the name', async () => {
+  const w = await worker({ _w4sc_snd: { storage: false } });
+  await w.send({ type: 'REFRESH_ALARMS', buildings: [
+    { name: '📦 | Home [s1]', customType: 'farmlist', delay: interval, recurring: interval },
+  ] });
+  await w.tick(interval);
+  assert.equal(ringing(w), true);
+});
+
+test('a worker waking after the Farm List deadline rings immediately and keeps the deadline', async () => {
+  const w = await worker();
+  await preset(w, 'farmlist', interval);
+  const deadline = w.data._w4a[0].scheduledTime;
+  const restored = await worker(w.data, { now: deadline + 9000 });
+  assert.equal(ringing(restored), true);
+  assert.equal(restored.data._w4a[0].scheduledTime, deadline);
+});

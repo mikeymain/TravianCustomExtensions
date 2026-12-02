@@ -17,6 +17,7 @@ function harness(alarms) {
   w.fetch = async () => ({ ok: false, status: 500, text: async () => '' });
   w.chrome = {
     runtime: {
+      id: 'test-extension',
       sendMessage: async (m) => {
         if (m.type === 'GET_ACTIVE_ALARMS') { requests++; return { alarms: alarms.map(a => ({ ...a })), soundCategories: {}, volume: 50 }; }
         return { ok: true };
@@ -84,5 +85,25 @@ test('a Farm List countdown shows the last second until its deadline', async () 
     assert.equal(card.classList.contains('is-done'), false);
     h.tickAt(due);
     assert.equal(card.querySelector('.t').textContent, 'DONE');
+  } finally { h.close(); }
+});
+
+test('training card updates its remaining units as the timer ticks', async () => {
+  const due = Date.now() + 30_000;
+  const h = harness([{
+    id: 'training', name: '🎓 Stable (Home) [s1]', customType: 'training', scheduledTime: due,
+    unitBatches: [{ count: 3, endOffset: 0, interval: 10_000 }],
+  }]);
+  try {
+    await wait(100);
+    const card = h.doc.querySelector('.tw-alarm[data-uid="training"]');
+    const name = card.querySelector('.n');
+    assert.equal(name.textContent.trim(), 'Stable 3 units remain');
+    h.tickAt(due - 10_000);
+    assert.equal(card.querySelector('.t').textContent, '0:10');
+    assert.equal(name.textContent.trim(), 'Stable 1 unit remains');
+    h.tickAt(due);
+    assert.equal(card.querySelector('.t').textContent, 'DONE');
+    assert.equal(name.textContent.trim(), 'Stable 0 units remain');
   } finally { h.close(); }
 });

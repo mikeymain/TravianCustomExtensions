@@ -304,13 +304,47 @@
 		etaChart.update(etaLog, target, floor);
 	}
 	/** Elapsed time from the account and server start to the settle moment. */
-	function renderTotals(settleAt) {
-		const since = (start) =>
-			start > 0 && Number.isFinite(settleAt) && settleAt >= start
-				? formatDuration((settleAt - start) / 1000)
-				: "—";
-		const account = since(data?.accountStart),
-			world = since(data?.worldStart);
+	/** Time from account/server start until the second village CP breakpoint. */
+	function renderTotals(now) {
+		const secondVillageTarget =
+			CP_REQUIREMENTS[normalizeSpeed(data?.speed)][1];
+
+		const valid =
+			Number.isFinite(now) &&
+			Number.isFinite(data?.totalCp) &&
+			data?.lastUpdate;
+
+		let settleAt = NaN;
+
+		if (valid) {
+			const result = predictSettlement(
+				forecastInputs(data, secondVillageTarget, now)
+			);
+
+			settleAt = result.currentCp >= secondVillageTarget
+				? now
+				: Number.isFinite(result.seconds)
+					? now + result.seconds * 1000
+					: NaN;
+		}
+
+		const since = (start) => {
+			if (
+				!(start > 0) ||
+				!Number.isFinite(settleAt) ||
+				settleAt < start
+			) return "—";
+
+			const totalMinutes = Math.floor((settleAt - start) / 60000);
+			const hours = Math.floor(totalMinutes / 60);
+			const minutes = totalMinutes % 60;
+
+			return `${hours}h ${minutes}m`;
+		};
+
+		const account = since(data?.accountStart);
+		const world = since(data?.worldStart);
+
 		dom.totalAccount.textContent = account;
 		dom.totalServer.textContent = world;
 		dom.totalRow.hidden = account === "—" && world === "—";
@@ -327,7 +361,7 @@
 					? "Using an older reading. Refresh to update the estimate."
 					: "");
 		if (!Number.isFinite(data.totalCp) || !data.lastUpdate) {
-			renderTotals(NaN);
+			renderTotals(now);
 			dom.timeRemaining.textContent = "Need CP data";
 			dom.targetDate.textContent = "Open your Travian statistics";
 			targetDate = null;
@@ -370,7 +404,7 @@
 				: Number.isFinite(result.seconds) && target
 					? now + result.seconds * 1000
 					: NaN;
-		renderTotals(settleAt);
+		renderTotals(now);
 		renderEtaHistory();
 		if (result.currentCp >= target && target > 0) {
 			dom.timeRemaining.textContent = "Ready!";

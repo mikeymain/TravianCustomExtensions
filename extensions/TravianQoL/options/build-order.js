@@ -10,6 +10,12 @@
 	const SETUP_PREFIX = 'travianQoL.buildOasis.';
 	// Per-host boolean: the +25% gold bonus applies to every village.
 	const GOLD_PREFIX = 'travianQoL.buildGold.';
+	// Per-host { villageId: true }: plan fields to level 20 (read in game too).
+	const MAX20_PREFIX = 'travianQoL.buildMax20.';
+	// Per-host { villageId: [guide step ids ticked by hand] }.
+	const GUIDE_PREFIX = 'travianQoL.buildGuide.';
+	const HIDE_DONE_KEY = 'travianQoL.buildGuideHideDone';
+	const LAYOUT_KEY = 'travianQoL.buildGuideLayout';
 	const STEPS = 12;
 	// Plan depth for the boost-building timing (covers every field to 20).
 	const BOOST_DEPTH = 450;
@@ -32,17 +38,30 @@
 
 	const root = document.getElementById('bo-root');
 	const select = document.getElementById('bo-village');
+	const serverSelect = document.getElementById('bo-server');
+	const Server = window.TravianQoLServer;
+	const manage = document.getElementById('bo-manage');
+	const villageList = document.getElementById('bo-village-list');
+	const removeTemplate = document.getElementById('bo-remove-village');
+	const villageStatus = document.getElementById('bo-village-status');
 	const planner = window.TravianQoLBuildOrder;
-	if (!root || !select || !planner) return;
+	if (!root || !select || !planner || !window.TravianQoLGuide4P) return;
 	// Editable buildings: the five boosts (max 5). The Hero's Mansion level is
 	// always the one read in game.
 	const EDIT_BUILDINGS = Object.entries(planner.BOOSTS).map(([gid, b]) => ({ gid: Number(gid), name: b.name, res: b.res, max: 5 }));
 	const SHORT_NAMES = { 'Iron Foundry': 'Foundry' };
 
 	let villages = []; // { value, host, id, name, fields, buildings, updatedAt }
+	let removingVillage = false;
 	let bonusStore = {}; // host -> { villageId: [4] }
 	let setupStore = {}; // host -> { villageId: setup }
 	let goldStore = {}; // host -> bool (Plus bonus is account wide)
+	let max20Store = {}; // host -> { villageId: bool }
+	// Per-host map tiles seen in game (features/build-order, map pages).
+	const TILES_PREFIX = 'travianQoL.mapTiles.';
+	let tilesStore = {}; // host -> { "x|y": 0 | { b, o } }
+	let guideStore = {}; // host -> { villageId: [step ids] }
+	const NEARBY_SHOWN = 5;
 
 	function el(tag, className, text) {
 		const node = document.createElement(tag);
@@ -52,7 +71,6 @@
 	}
 
 	const formatHours = (h) => (h < 48 ? `${Math.round(h)}h` : `${Math.round(h / 24)}d`);
-	const shortHost = (host) => host.replace(/\.travian\.[a-z.]+$/i, '');
 	const sumOf = (a) => a.reduce((x, y) => x + y, 0);
 
 	function formatAge(ms) {
@@ -73,12 +91,22 @@
 
 	async function load() {
 		const all = await chrome.storage.local.get(null);
+		hideDone = all[HIDE_DONE_KEY] === true;
 		villages = [];
 		bonusStore = {};
 		setupStore = {};
 		goldStore = {};
+		max20Store = {};
+		tilesStore = {};
+		guideStore = {};
 		for (const [key, value] of Object.entries(all)) {
-			if (key.startsWith(GOLD_PREFIX)) {
+			if (key.startsWith(GUIDE_PREFIX)) {
+				guideStore[key.slice(GUIDE_PREFIX.length)] = value || {};
+			} else if (key.startsWith(TILES_PREFIX)) {
+				tilesStore[key.slice(TILES_PREFIX.length)] = value || {};
+			} else if (key.startsWith(MAX20_PREFIX)) {
+				max20Store[key.slice(MAX20_PREFIX.length)] = value || {};
+			} else if (key.startsWith(GOLD_PREFIX)) {
 				goldStore[key.slice(GOLD_PREFIX.length)] = !!value;
 			} else if (key.startsWith(SETUP_PREFIX)) {
 				setupStore[key.slice(SETUP_PREFIX.length)] = value || {};
@@ -86,7 +114,7 @@
 				const host = key.slice(FIELDS_PREFIX.length);
 				for (const [id, v] of Object.entries(value || {})) {
 					if (!Array.isArray(v?.fields) || !v.fields.length) continue;
-					villages.push({ value: `${host}|${id}`, host, id, name: v.name || id, fields: v.fields, buildings: v.buildings || null, updatedAt: v.updatedAt || 0 });
+					villages.push({ value: `${host}|${id}`, host, id, name: v.name || id, fields: v.fields, population: v.population, cpPerDay: v.cpPerDay, farmResearch: v.farmResearch, farmTraining: v.farmTraining, buildings: v.buildings || null, slots: v.slots || null, layout: v.layout, count: v.count, updatedAt: v.updatedAt || 0, buildingsAt: v.buildingsAt || 0, x: v.x, y: v.y });
 				}
 			} else if (key.startsWith(BONUS_PREFIX) && key !== PICK_KEY) {
 				bonusStore[key.slice(BONUS_PREFIX.length)] = value || {};
@@ -114,18 +142,67 @@
 
 	function fillSelect(pick) {
 		select.innerHTML = '';
-		const multiHost = new Set(villages.map((v) => v.host)).size > 1;
-		for (const v of villages) {
-			const opt = el('option', null, multiHost ? `${v.name} · ${shortHost(v.host)}` : v.name);
+		const focused = document.activeElement?.dataset.removeVillage;
+		const rows = [];
+		const hosts = [...new Set(villages.map((v) => v.host))].filter(Server.isGameHost).sort();
+		serverSelect.replaceChildren(...hosts.map((h) => new Option(h, h)));
+		serverSelect.value = Server.pick(hosts);
+		serverSelect.disabled = hosts.length === 0;
+		const shown = villages.filter((v) => v.host === serverSelect.value);
+		for (const v of shown) {
+			const duplicate = shown.some((entry) => entry !== v && entry.name === v.name);
+			const location = Number.isInteger(v.x) && Number.isInteger(v.y) ? `(${v.x}|${v.y})` : `#${v.id}`;
+			const label = [v.name, duplicate && location].filter(Boolean).join(' · ');
+			const opt = el('option', null, label);
 			opt.value = v.value;
 			select.appendChild(opt);
+			const row = el('li');
+			const button = removeTemplate.content.firstElementChild.cloneNode(true);
+			button.dataset.removeVillage = v.value;
+			button.setAttribute('aria-label', `Remove ${label}`);
+			button.addEventListener('click', () => removeVillage(v, button));
+			row.append(el('span', null, label), button);
+			rows.push(row);
 		}
-		select.disabled = villages.length === 0;
-		const latest = [...villages].sort((a, b) => b.updatedAt - a.updatedAt)[0];
-		select.value = villages.some((v) => v.value === pick) ? pick : latest?.value || '';
+		villageList.replaceChildren(...rows);
+		manage.hidden = shown.length === 0;
+		select.disabled = shown.length === 0;
+		const latest = [...shown].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+		select.value = shown.some((v) => v.value === pick) ? pick : latest?.value || '';
+		if (focused) {
+			const button = rows.find((row) => row.lastElementChild.dataset.removeVillage === focused)?.lastElementChild;
+			(button || (manage.hidden ? villageStatus : manage.querySelector('summary'))).focus();
+		}
 	}
 
 	const current = () => villages.find((v) => v.value === select.value);
+
+	async function removeVillage(v, button) {
+		if (removingVillage) return;
+		const focused = document.activeElement === button;
+		removingVillage = true;
+		button.disabled = true;
+		try {
+			const key = FIELDS_PREFIX + v.host;
+			const stored = await chrome.storage.local.get(key);
+			const snapshots = { ...stored[key] };
+			delete snapshots[v.id];
+			await chrome.storage.local.set({ [key]: snapshots });
+			villages = villages.filter((entry) => entry.value !== v.value);
+			villageStatus.textContent = `Removed ${v.name} from Build order.`;
+			fillSelect(select.value);
+			render();
+			flash();
+		} catch {
+			villageStatus.textContent = `Could not remove ${v.name}. Try again.`;
+		} finally {
+			removingVillage = false;
+			button.disabled = false;
+			if (focused && document.activeElement === document.body) {
+				(button.isConnected ? button : manage.hidden ? villageStatus : manage.querySelector('summary')).focus();
+			}
+		}
+	}
 
 	// setup = { oases: [{ type, owned }] x3, gold, buildings: {gid: level} | null }
 	// buildings null = use the levels read in game. Older saves stored oases
@@ -167,8 +244,15 @@
 		};
 	}
 
+	const max20Of = (v) => !!max20Store[v.host]?.[v.id];
+
 	function planFor(v, setup) {
-		return planner.plan(v.fields, ownBonus(setup), STEPS, planExtra(v, setup));
+		return planner.plan(v.fields, ownBonus(setup), STEPS, planExtra(v, setup), max20Of(v));
+	}
+
+	function saveMax20(v, on) {
+		max20Store[v.host] = { ...(max20Store[v.host] || {}), [v.id]: on };
+		chrome.storage.local.set({ [MAX20_PREFIX + v.host]: max20Store[v.host] }, flash);
 	}
 
 	function saveSetup(v, setup) {
@@ -274,6 +358,69 @@
 		return wrap;
 	}
 
+	// --- Nearby oases (annex range, from map tiles seen in game) ------------
+
+	const typeOf = (bonus) => Object.keys(OASES).find((k) => k && OASES[k].bonus.every((p, r) => p === bonus[r])) || '';
+
+	// Free oases in range, best hourly gain for this village first.
+	function nearbyRanked(v) {
+		const near = planner.nearbyOases(v.x, v.y, tilesStore[v.host] || {});
+		return { ...near, ranked: planner.rankOases(v.fields, near.oases).filter((o) => typeOf(o.bonus)) };
+	}
+
+	// Rebuild the plan around the oases the village already owns.
+	function pickBest(setup, ranked) {
+		let next = 0;
+		const oases = setup.oases.map((o) => {
+			if (o.type && o.owned) return o;
+			const best = ranked[next++];
+			return best ? { type: typeOf(best.bonus), owned: false } : { type: '', owned: true };
+		});
+		return { ...setup, oases };
+	}
+
+	function buildNearbyBlock(v, setup, update) {
+		const box = el('div', 'bo-near');
+		const head = el('div', 'bo__block-head');
+		head.appendChild(el('span', 'bo__block-title', 'Nearby'));
+		box.appendChild(head);
+		const near = Number.isInteger(v.x) && Number.isInteger(v.y) ? nearbyRanked(v) : null;
+		const ranked = near?.ranked || [];
+		if (near) head.appendChild(el('span', 'bo__hint', `Seen ${near.seen}/${near.total}`));
+		const unavailable = !near ? 'Open the resources view to read coordinates'
+			: near.seen < near.total ? 'Hover the tiles around the village on the map' : 'No free oases in range';
+		const hint = el('div', 'bo__hint bo-near__status');
+		hint.setAttribute('role', 'status');
+		if (!ranked.length) hint.textContent = unavailable;
+		box.appendChild(hint);
+		for (const o of ranked.slice(0, NEARBY_SHOWN)) {
+			const row = el('div', 'bo-near__row');
+			const gain = el('span', 'bo-near__gain', `+${o.gain}/h`);
+			gain.title = 'Speed x1';
+			row.append(oasisFace(typeOf(o.bonus)), el('span', 'bo-near__xy', `(${o.x}|${o.y})`), gain);
+			box.appendChild(row);
+		}
+		const use = el('button', 'bo-link', 'Use best');
+		use.type = 'button';
+		use.id = 'bo-use-best';
+		use.title = 'Refresh the oasis plan while keeping owned oases';
+		use.addEventListener('click', () => {
+			if (setup.oases.every((o) => o.type && o.owned)) {
+				hint.textContent = 'All three oasis slots are marked Owned.';
+				return;
+			}
+			if (!ranked.length) {
+				hint.textContent = `No plan applied. ${unavailable}.`;
+				return;
+			}
+			const focused = document.activeElement === use;
+			update((s) => pickBest(s, ranked));
+			if (focused) root.querySelector('#bo-use-best').focus({ preventScroll: true });
+		});
+		box.appendChild(use);
+		return box;
+	}
+
 	// --- Bonus card ---------------------------------------------------------
 
 	function oasisRow(o, i, update) {
@@ -316,6 +463,7 @@
 		const oasisBox = el('div', 'bo__block');
 		oasisBox.appendChild(el('span', 'bo__block-title', 'Oases'));
 		setup.oases.forEach((o, i) => oasisBox.appendChild(oasisRow(o, i, update)));
+		oasisBox.appendChild(buildNearbyBlock(v, setup, update));
 
 		const bldBox = el('div', 'bo__block');
 		const bldTitle = el('div', 'bo__block-head');
@@ -347,6 +495,18 @@
 		});
 		gold.appendChild(goldChk);
 
+		const max20 = el('label', 'lc-line bo-gold');
+		max20.appendChild(el('span', 'lc-line__label', 'Simulate to level 20'));
+		const max20Chk = document.createElement('input');
+		max20Chk.type = 'checkbox';
+		max20Chk.className = 'switch';
+		max20Chk.checked = max20Of(v);
+		max20Chk.addEventListener('change', () => {
+			saveMax20(v, max20Chk.checked);
+			render();
+		});
+		max20.appendChild(max20Chk);
+
 		const totals = el('div', 'bo__totals');
 		totalBonus(v, setup).forEach((pct, r) => {
 			const cell = el('span', pct > 0 ? 'is-set' : null);
@@ -354,7 +514,7 @@
 			totals.appendChild(cell);
 		});
 
-		card.append(oasisBox, bldBox, gold, totals);
+		card.append(oasisBox, bldBox, gold, max20, totals);
 		return card;
 	}
 
@@ -427,7 +587,7 @@
 	function buildBoostBlock(v, setup) {
 		const box = el('div', 'bo__block bo-boosts');
 		box.appendChild(el('span', 'bo__block-title', 'Boost buildings'));
-		for (const b of planner.boostSchedule(v.fields, ownBonus(setup), planExtra(v, setup), BOOST_DEPTH)) {
+		for (const b of planner.boostSchedule(v.fields, ownBonus(setup), planExtra(v, setup), BOOST_DEPTH, max20Of(v))) {
 			const row = el('div', 'bo-boost');
 			const name = el('span', 'bo-boost__name');
 			name.append(resIcon(b.res), el('span', null, b.name));
@@ -443,8 +603,138 @@
 		return box;
 	}
 
+	// --- Starting guide (4-party farming) -------------------------------------
+
+	const guide = window.TravianQoLGuide4P;
+	let hideDone = false;
+	let guideScroll = 0;
+	const guideOpen = new Map();
+
+	const guideManual = (v) => new Set(guideStore[v.host]?.[v.id] || []);
+
+	function saveGuideManual(v, set) {
+		guideStore[v.host] = { ...(guideStore[v.host] || {}), [v.id]: [...set] };
+		chrome.storage.local.set({ [GUIDE_PREFIX + v.host]: guideStore[v.host] }, flash);
+	}
+
+	/** Done state per step: detected from the game, or ticked by hand. */
+	function guideState(v) {
+		const manual = guideManual(v);
+		return guide.STEPS.map((s) => {
+			const auto = guide.isDone(s, v.fields, v.slots || {}, v);
+			return { step: s, auto: auto === true, done: auto === true || manual.has(s.id) };
+		});
+	}
+
+	function guideRow(v, { step, auto, done }, isNext, index) {
+		const tr = el('tr', [done ? 'is-done' : '', isNext ? 'is-next' : ''].join(' ').trim() || null);
+		const box = document.createElement('input');
+		box.type = 'checkbox';
+		box.checked = done;
+		box.disabled = auto;
+		box.dataset.guideIndex = index;
+		box.addEventListener('change', () => {
+			const focused = document.activeElement === box;
+			const set = guideManual(v);
+			if (box.checked) set.add(step.id); else set.delete(step.id);
+			saveGuideManual(v, set);
+			render();
+			if (focused) {
+				const boxes = [...root.querySelectorAll('.bo__guide input:not(:disabled)')];
+				const target = boxes.find((item) => Number(item.dataset.guideIndex) >= index);
+				(target || boxes.at(-1) || root.querySelector('.bo__guide button')).focus();
+			}
+		});
+		const name = el('td', 'bo__guide-step');
+		const label = el('label', 'bo__guide-label');
+		label.append(box, el('span', 'bo__guide-name', step.label));
+		if (step.optional) label.appendChild(el('span', 'bo-tag', 'Optional'));
+		if (step.timing) label.appendChild(el('span', 'bo__guide-hint', step.timing));
+		name.appendChild(label);
+		const perCp = step.cost ? guide.costPerCp(step) : null;
+		tr.append(
+			name,
+			el('td', 'bo__num', step.cost ? step.cost.toLocaleString() : ''),
+			el('td', 'bo__num', step.reward ? step.reward.toLocaleString() : ''),
+			el('td', 'bo__num', perCp == null ? '' : perCp.toLocaleString()),
+		);
+		return tr;
+	}
+
+	function buildGuideCard(v, state, defaultOpen) {
+		const card = el('details', 'card lc-card bo__guide');
+		card.dataset.village = v.value;
+		card.dataset.defaultOpen = String(defaultOpen);
+		card.open = guideOpen.get(v.value) ?? defaultOpen;
+		card.addEventListener('toggle', () => {
+			if (card.isConnected) rememberGuideOpen(card);
+		});
+		const next = state.findIndex((s) => !s.done && !s.step.optional);
+		const core = state.filter((s) => !s.step.optional);
+		const head = el('summary', 'lc-card__head');
+		head.appendChild(el('span', 'lc-card__title', 'Starting guide · 4 party farming'));
+		head.appendChild(el('span', 'bo__age', `${core.filter((s) => s.done).length}/${core.length}`));
+		card.appendChild(head);
+		const actions = el('div', 'bo__guide-actions');
+		if (!v.slots) actions.appendChild(el('span', 'bo__guide-hint', 'Open the village centre to read buildings'));
+		const toggle = el('button', 'bo-link', hideDone ? 'Show done' : 'Hide done');
+		toggle.type = 'button';
+		toggle.addEventListener('click', () => {
+			const focused = document.activeElement === toggle;
+			hideDone = !hideDone;
+			chrome.storage.local.set({ [HIDE_DONE_KEY]: hideDone });
+			render();
+			if (focused) root.querySelector('.bo__guide button').focus({ preventScroll: true });
+		});
+		actions.appendChild(toggle);
+		const layout = Object.fromEntries(Object.entries(v.layout || {}).filter(([, b]) => b.gid > 0).map(([slot, b]) => [slot, b.gid]));
+		if (Object.keys(layout).length) {
+			const useLayout = el('button', 'bo-link', 'Use this village layout');
+			useLayout.type = 'button';
+			useLayout.title = 'Use these building positions as the starting guide layout across worlds';
+			useLayout.addEventListener('click', () => {
+				chrome.storage.local.set({ [LAYOUT_KEY]: layout }, () => {
+					useLayout.textContent = chrome.runtime?.lastError ? 'Could not save layout' : 'Layout saved';
+				});
+			});
+			actions.appendChild(useLayout);
+		}
+		card.appendChild(actions);
+		const table = el('table', 'bo__table');
+		const thead = el('thead');
+		const hr = el('tr');
+		['Step', 'Cost', 'Reward', 'Res/CP'].forEach((h) => hr.appendChild(el('th', null, h)));
+		thead.appendChild(hr);
+		const tbody = el('tbody');
+		state.forEach((s, i) => {
+			if (hideDone && s.done) return;
+			tbody.appendChild(guideRow(v, s, i === next, i));
+		});
+		if (!tbody.children.length) {
+			const row = el('tr');
+			const cell = el('td', null, 'All guide steps are complete.');
+			cell.colSpan = 4;
+			row.appendChild(cell);
+			tbody.appendChild(row);
+		}
+		table.append(thead, tbody);
+		const scroll = el('div', 'bo__guide-scroll');
+		scroll.appendChild(table);
+		scroll.addEventListener('scroll', () => { guideScroll = scroll.scrollTop; });
+		card.appendChild(scroll);
+		return card;
+	}
+
+	function rememberGuideOpen(card) {
+		const { village, defaultOpen } = card.dataset;
+		if (card.open === (defaultOpen === 'true')) guideOpen.delete(village);
+		else guideOpen.set(village, card.open);
+	}
+
 	function render() {
 		if (closeOpenPicker) closeOpenPicker(false);
+		const previousGuide = root.querySelector('.bo__guide');
+		if (previousGuide) rememberGuideOpen(previousGuide);
 		root.innerHTML = '';
 		const v = current();
 		if (!v) {
@@ -456,10 +746,29 @@
 			saveSetup(v, change(setupFor(v), v));
 			render();
 		};
-		root.append(buildBonusCard(v, setup, update), buildStepsCard(v, setup));
+		const cards = [buildBonusCard(v, setup, update), buildStepsCard(v, setup)];
+		const state = guideState(v);
+		const worldVillages = villages.filter((entry) => entry.host === v.host);
+		const latestCount = worldVillages.filter((entry) => entry.count > 0)
+			.sort((a, b) => Math.max(b.updatedAt, b.buildingsAt) - Math.max(a.updatedAt, a.buildingsAt))[0]?.count;
+		const multipleVillages = (latestCount ?? worldVillages.length) > 1;
+		const guideCard = buildGuideCard(v, state, !multipleVillages);
+		const finished = state.every((s) => s.step.optional || s.done);
+		root.append(...(multipleVillages || finished ? [...cards, guideCard] : [guideCard, ...cards]));
+		guideCard.querySelector('.bo__guide-scroll').scrollTop = guideScroll;
 	}
 
+	serverSelect.addEventListener('change', () => {
+		villageStatus.textContent = '';
+		Server.set(serverSelect.value);
+	});
+	Server.onChange(() => {
+		fillSelect(select.value);
+		render();
+	});
+
 	select.addEventListener('change', () => {
+		villageStatus.textContent = '';
 		chrome.storage.local.set({ [PICK_KEY]: select.value });
 		render();
 	});
@@ -467,7 +776,7 @@
 	// Snapshots arrive while the popup is open: refresh in place.
 	chrome.storage.onChanged.addListener((changes, area) => {
 		if (area !== 'local') return;
-		if (!Object.keys(changes).some((k) => k.startsWith(FIELDS_PREFIX))) return;
+		if (!Object.keys(changes).some((k) => k.startsWith(FIELDS_PREFIX) || k.startsWith(TILES_PREFIX))) return;
 		const keep = select.value;
 		load().then(() => {
 			fillSelect(keep);
@@ -476,6 +785,7 @@
 	});
 
 	load().then(async (pick) => {
+		await Server.ready;
 		fillSelect((await activeTabVillage()) || pick);
 		render();
 	});

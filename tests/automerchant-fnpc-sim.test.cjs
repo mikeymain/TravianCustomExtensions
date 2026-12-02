@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'extensions', 'travAlarm', 'helpers.js'), 'utf8');
+const src = fs.readFileSync(path.join(__dirname, '..', 'extensions', 'automerchant', 'fnpc-sim.js'), 'utf8');
 
 function load(html = '') {
   const dom = new JSDOM(`<html><body>${html}</body></html>`, { runScripts: 'outside-only' });
@@ -119,4 +119,17 @@ test('formatNpcCountdown shows hours and minutes, rounded up', () => {
   assert.equal(w.formatNpcCountdown(60 * 60000), '1h 0m');
   assert.equal(w.formatNpcCountdown((2 * 60 + 14) * 60000 + 1), '2h 15m');
   assert.equal(w.formatNpcCountdown(-5000), '0m');
+});
+
+test('npcEtaWithEvents: a prod event adds income from its time on', () => {
+  // 400 needed at 100/h; +100/h from 1h on: 100 by 1h, then 300 at 200/h = 1.5h.
+  close(w.npcEtaWithEvents([0, 0, 0, 0], [100, 0, 0, 0], BIG, 400, [
+    { inHours: 1, prod: [0, 100, 0, 0] },
+  ]), 2.5);
+});
+
+test('npcEtaWithEvents: a prod event already due applies from now', () => {
+  close(w.npcEtaWithEvents([0, 0, 0, 0], [0, 0, 0, 0], BIG, 400, [
+    { inHours: 0, prod: [100, 100, 100, 100] },
+  ]), 1);
 });

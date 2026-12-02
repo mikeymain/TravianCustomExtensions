@@ -33,6 +33,83 @@ function loadPopup(context) {
 
 const generalPage = data => `<html><body><script>window.x={viewData:${JSON.stringify(data)}}</script></body></html>`;
 
+async function protectionPlaytime({ speed = 1, remaining, cachedHours, worldHours, pageOrigin } = {}) {
+  const world = `https://ts8.x${speed}.europe.travian.com`;
+  const hour = 3600000;
+  const now = Date.UTC(2026, 10, 28, 18);
+  const { document } = parseHTML('<span id="playtime"></span><span id="servertime"></span>');
+  const game = parseHTML(`<li class="infoType_23"><span class="timer" counting="down">${remaining ?? ''}</span></li>`);
+  const s = setup([...POPUP_FILES, 'popup/app.js'], { document });
+  s.run(`Date.now = () => ${now}`);
+  const key = `gameStart_${world}`;
+  if (cachedHours != null) s.store[key] = now - cachedHours * hour;
+  if (worldHours != null) s.store[`serverStart_${world}`] = now - worldHours * hour;
+  s.store[`history_${world}`] = [{ timestamp: now - 26 * hour }];
+  let inboxRequests = 0;
+  s.context.fetch = async () => { inboxRequests++; return { ok: false }; };
+  s.context.chrome.scripting = {
+    async executeScript({ target, func }) {
+      assert.equal(target.tabId, 8);
+      const result = vm.runInNewContext(`(${func})()`, {
+        document: game.document,
+        location: { origin: pageOrigin ?? world },
+        Date: { now: () => now },
+      });
+      return [{ result }];
+    },
+  };
+  await s.run(`updatePlaytime(${JSON.stringify(world)}, true, 8)`);
+  return { anchor: s.store[key], playtime: document.getElementById('playtime').textContent,
+    server: document.getElementById('servertime').textContent, now, hour, inboxRequests };
+}
+
+test('protection playtime replaces yesterday’s cached start after an x1 respawn', async () => {
+  const { anchor, playtime, server, now, hour, inboxRequests } = await protectionPlaytime({
+    remaining: '114:40:00', cachedHours: 26, worldHours: 26,
+  });
+  assert.equal(anchor, now - 5 * hour - 20 * 60000);
+  assert.equal(playtime, 'Playtime: 5h 20m · 5h');
+  assert.equal(server, 'Server: 1d 2h · 26h');
+  assert.equal(inboxRequests, 0);
+});
+
+test('protection playtime recovers a respawn on a late x3 world from an older cached avatar', async () => {
+  const { anchor, now, hour } = await protectionPlaytime({
+    speed: 3, remaining: '68:00:00', cachedHours: 29, worldHours: 240,
+  });
+  assert.equal(anchor, now - 4 * hour);
+});
+
+test('protection playtime keeps the anchor when an x3 extension explains the countdown', async () => {
+  const { anchor, now, hour } = await protectionPlaytime({
+    speed: 3, remaining: '71:00:00', cachedHours: 73, worldHours: 240,
+  });
+  assert.equal(anchor, now - 73 * hour);
+});
+
+test('protection playtime uses the right base duration on every supported speed', async () => {
+  for (const [speed, remaining] of [[1, '118:00:00'], [2, '70:00:00'], [3, '70:00:00'], [5, '46:00:00'], [10, '22:00:00']]) {
+    const { anchor, now, hour, inboxRequests } = await protectionPlaytime({ speed, remaining, worldHours: 12 });
+    assert.equal(anchor, now - 2 * hour, `x${speed}`);
+    assert.equal(inboxRequests, 0, `x${speed}`);
+  }
+});
+
+test('protection playtime falls back on an older world when either start is plausible', async () => {
+  const { anchor, playtime } = await protectionPlaytime({
+    speed: 5, remaining: '46:00:00', worldHours: 240,
+  });
+  assert.equal(anchor, undefined);
+  assert.equal(playtime, 'Playtime: 1d 2h · 26h');
+});
+
+test('protection playtime ignores malformed timers and a different tab origin', async () => {
+  for (const inputs of [{ remaining: '116:99:00' }, { remaining: '116:00:00', pageOrigin: origin }]) {
+    const { anchor, now, hour } = await protectionPlaytime({ ...inputs, cachedHours: 26, worldHours: 26 });
+    assert.equal(anchor, now - 26 * hour);
+  }
+});
+
 test('an unparsable production total keeps the JSON production value', async () => {
   const s = setup(['utils.js']);
   const pages = {

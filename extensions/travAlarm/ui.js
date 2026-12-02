@@ -108,6 +108,7 @@ const SECTION_META = {
 };
 
 function classifyAlarm(a) {
+  if (a.customType === "farmlist") return "farmlist";
   const n = a.name;
   if (n.includes("🚨") || n.includes("⚠️")) return "attack";
   if (n.includes("⚔️")) return "hero";
@@ -117,7 +118,6 @@ function classifyAlarm(a) {
   if (n.includes("🌾")) return "grain";
   if (n.includes("🪵") || n.includes("🧱") || n.includes("🔩"))
     return "resource";
-  if (a.customType === "farmlist") return "farmlist";
   if (a.customType === "daily") return "daily";
   if (n.startsWith("⭐")) return a.customType === "manual" ? "custom" : "auto";
   return "building";
@@ -321,6 +321,7 @@ api.storage.onChanged.addListener((changes) => {
 
 /** @param {Promise} [prefetched] an already-sent GET_ACTIVE_ALARMS request */
 async function syncState(prefetched) {
+  if (!isContextAlive()) return;
   const res = await (prefetched instanceof Promise
     ? prefetched
     : api.runtime.sendMessage({ type: "GET_ACTIVE_ALARMS" }));
@@ -659,6 +660,7 @@ function rebuildUI() {
       uiRefs.set(uid, {
         timeNode: card.querySelector(".t"),
         nameNode: card.querySelector(".n"),
+        unitsNode: card.querySelector(".tw-alarm-units"),
         finishNode: card.querySelector(".tw-alarm-finish"),
         progressNode: card.querySelector(".tw-alarm-progress"),
         cardNode: card,
@@ -806,7 +808,7 @@ function getNameOnlyDisplay(rawName, isRecurring) {
   const s = getStructuredName(dailyName, isRecurring);
   let html = "";
   if (s.iconHtml) html += s.iconHtml;
-  html += escapeHtml(s.name);
+  html += `<span>${escapeHtml(s.name)}<span class="tw-alarm-units" hidden></span></span>`;
   if (s.isRecurring)
     html += ` <span class="recurring-indicator" title="Recurring Alarm">↺</span>`;
   return html;
@@ -1007,6 +1009,7 @@ function setupAlarmListeners(node, a, uniqueId) {
         .sendMessage({
           type: "EDIT_ALARM",
           id: a.id,
+          expectedScheduledTime: (currentAlarms.find(x => x.id === a.id) || a).scheduledTime,
           newDelay,
         })
         .then(() => syncState());
@@ -1091,6 +1094,11 @@ const _finishFormat = new Intl.DateTimeFormat([], {
   hour12: false,
 });
 
+function countTrainingUnits(batches, remaining) {
+  return batches.reduce((total, { count, endOffset, interval }) =>
+    total + Math.min(count, Math.max(0, Math.ceil((remaining - endOffset) / interval))), 0);
+}
+
 function tick() {
   const now = Date.now();
 
@@ -1136,15 +1144,23 @@ function tick() {
     const ref = uiRefs.get(uniqueId);
     if (!ref || !ref.timeNode) return;
 
-    // Finish time (tooltip + always-visible) only changes with the schedule
+    const remaining = a.scheduledTime - now;
     if (ref.finishFor !== a.scheduledTime) {
       ref.finishFor = a.scheduledTime;
-      const fTime = _finishFormat.format(a.scheduledTime);
-      ref.timeNode.dataset.finishTime = `Finish: ${fTime}`;
-      if (ref.finishNode) ref.finishNode.textContent = fTime;
+      const finishTime = _finishFormat.format(a.scheduledTime);
+      ref.timeNode.dataset.finishTime = `Finish: ${finishTime}`;
+      if (ref.finishNode) ref.finishNode.textContent = finishTime;
+    }
+    if (ref.unitsNode) {
+      const count = a.unitBatches ? countTrainingUnits(a.unitBatches, remaining) : null;
+      const units = count === null ? "" : ` ${count.toLocaleString()} ${count === 1 ? "unit remains" : "units remain"}`;
+      if (ref.unitsNode.textContent !== units) {
+        ref.unitsNode.textContent = units;
+        ref.unitsNode.hidden = count === null;
+      }
     }
 
-    const s = Math.max(0, Math.ceil((a.scheduledTime - now) / 1000));
+    const s = Math.max(0, Math.ceil(remaining / 1000));
     const isSilenced = silencedAlarms.has(uniqueId) || a.silenced;
     const newText = s === 0 ? "DONE" : formatHMS(s);
     if (ref.lastText !== newText) ref.timeNode.textContent = newText;

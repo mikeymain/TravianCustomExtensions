@@ -46,6 +46,15 @@ test('bonus shifts the choice and the level cap holds', () => {
   assert.equal(B.plan([{ slot: 1, gid: 1, level: 11 }], [0, 0, 0, 0], 1)[0].to, 12);
 });
 
+test('simulate-to-20 toggle lifts the level cap only when on', () => {
+  const B = loadCore();
+  const crop = Array.from({ length: 15 }, (_, i) => ({ slot: i + 1, gid: 4, level: 10 }));
+  assert.equal(B.maxLevelFor(crop), 10);
+  assert.equal(B.maxLevelFor(crop, true), 20);
+  assert.equal(B.plan(crop, [0, 0, 0, 0], 1).length, 0);
+  assert.equal(B.plan(crop, [0, 0, 0, 0], 1, undefined, true)[0].to, 11);
+});
+
 function dorf1(stored = {}) {
   const anchors = Object.entries(SAMPLE).map(([s, [gid, level]]) => {
     const uc = s === '12' || s === '13';
@@ -57,7 +66,7 @@ function dorf1(stored = {}) {
   const w = dom.window, local = { ...stored }, listeners = [];
   w.chrome = { storage: {
     local: {
-      get: (k, cb) => cb(k in local ? { [k]: local[k] } : {}),
+      get: (k, cb) => cb(Object.fromEntries([].concat(k).filter((key) => key in local).map((key) => [key, local[key]]))),
       set: (o) => Object.assign(local, o),
     },
     onChanged: { addListener: (fn) => listeners.push(fn), removeListener() {} },
@@ -82,7 +91,7 @@ test('dorf1: only the best field glows, no in-game panel, fields saved', async (
   const snap = h.local['travianQoL.buildFields.ts1.x1.europe.travian.com'][77];
   assert.equal(snap.name, 'Home');
   assert.equal(snap.fields.length, 18);
-  assert.deepEqual({ ...snap.fields.find((f) => f.slot === 12) }, { slot: 12, gid: 4, level: 5 });
+  assert.deepEqual({ ...snap.fields.find((f) => f.slot === 12) }, { slot: 12, gid: 4, level: 5, building: true });
   h.feature.destroy();
   assert.equal(h.doc.querySelectorAll('[data-tqol-bo]').length, 0);
   h.w.close();
@@ -164,4 +173,59 @@ test('dorf1: a field already being upgraded is skipped, the glow moves on', asyn
   assert.ok(!glow().classList.contains('buildingSlot8'), 'queued field no longer glows');
   h.feature.destroy();
   h.w.close();
+});
+
+test('boost schedule: step when unlocked by fields, blocker when a building is missing', () => {
+  const B = loadCore();
+  const extra = { buildings: { 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 15: 10, 37: 0 } };
+  const out = B.boostSchedule(sampleFields(), [0, 0, 0, 0], extra, 450);
+  const by = Object.fromEntries(out.map((b) => [b.gid, b]));
+  assert.equal(out.length, 5);
+  assert.ok(by[5].step > 0, 'sawmill planned once a woodcutter reaches 10');
+  assert.deepEqual({ ...by[5].blocker }, { name: 'Woodcutter', level: 10 });
+  assert.ok(by[8].step > 0 && by[8].step < by[9].step, 'grain mill before bakery');
+  const steps = B.plan(sampleFields(), [0, 0, 0, 0], by[5].step, extra);
+  assert.equal(steps.at(-1).gid, 5, 'step number points at the sawmill');
+
+  const noMain = B.boostSchedule(sampleFields(), [0, 0, 0, 0], { buildings: { 15: 3 } }, 450);
+  const saw = noMain.find((b) => b.gid === 5);
+  assert.equal(saw.step, null);
+  assert.deepEqual({ ...saw.blocker }, { name: 'Main Building', level: 5 });
+
+  const maxed = B.boostSchedule(sampleFields(), [0, 0, 0, 0], { buildings: { 5: 5, 15: 10 } }, 50);
+  assert.equal(maxed.find((b) => b.gid === 5).step, null);
+});
+
+test('dorf1: the next field glows while the build queue is full', async () => {
+  const full = dorf1();
+  full.doc.body.insertAdjacentHTML('beforeend', '<div class="buildingList"><ul><li><span class="timer" value="60"></span></li></ul></div>');
+  full.feature.init();
+  await wait(20);
+  assert.equal(full.doc.querySelectorAll('a.resourceField[data-tqol-bo]').length, 1, 'queue full: glow');
+  full.feature.destroy();
+  full.w.close();
+});
+
+test('queued fields: saved as building and listed above the plan in the settings tab', async () => {
+  const h = dorf1();
+  h.feature.init();
+  await wait(20);
+  const key = 'travianQoL.buildFields.ts1.x1.europe.travian.com';
+  const fields = h.local[key][77].fields;
+  assert.deepEqual([...fields.filter((f) => f.building).map((f) => f.slot)], [12, 13]);
+  h.feature.destroy();
+  h.w.close();
+
+  const dom = new JSDOM(fs.readFileSync(path.join(dir, 'options/options.html'), 'utf8'), { runScripts: 'outside-only' });
+  const w = dom.window;
+  const store = { [key]: { 77: { name: 'Home', fields, updatedAt: Date.now() } } };
+  w.chrome = { tabs: { query: async () => [] }, storage: { local: { get: async () => store, set: (o, cb) => cb && cb() }, onChanged: { addListener() {} } } };
+  const ctx = dom.getInternalVMContext();
+  for (const f of ['features/build-order/core.js', 'features/build-order/guide-4p.js', 'options/server.js', 'options/build-order.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx);
+  await wait(50);
+  const rows = [...w.document.querySelectorAll('.bo__table tbody tr.is-queued')];
+  assert.equal(rows.length, 2);
+  assert.match(rows[0].textContent, /Cropland4 → 5Upgrading/);
+  assert.ok(rows[1].nextElementSibling.classList.contains('is-next'), 'plan follows the queued rows');
+  w.close();
 });

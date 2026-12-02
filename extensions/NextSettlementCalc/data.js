@@ -153,7 +153,7 @@ Object.assign(
 			if (Array.isArray(progression))
 				scan.passiveAccel = computeRateSlope(progression);
 			scan.hasData =
-				validNumber(totalCp) || validNumber(actualDailyCp) || !!villages;
+				validNumber(totalCp) || validNumber(actualDailyCp) || !!villages || validNumber(worldStart);
 			return scan;
 		}
 		/** [time, daily CP] at each rate change, trimmed to the measured window. */

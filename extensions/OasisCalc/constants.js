@@ -39,6 +39,18 @@ const ANIMAL_STATS = {
 	40: { name: "Elephant", defI: 440, defC: 520, xp: 5, res: 800 },
 };
 
+// Effective oasis defense for an attacker whose offense is `cavShare` cavalry
+// (0 = pure infantry, 1 = pure cavalry) — the game weighs each defender's two
+// defense values by the attacker's offense split.
+function oasisDefense(animals, cavShare) {
+  let def = 0;
+  animals.forEach((u) => {
+    const s = ANIMAL_STATS[u.id];
+    def += (s.defI * (1 - cavShare) + s.defC * cavShare) * u.count;
+  });
+  return def + OASIS_BASE_DEF;
+}
+
 // Original stats for 3-tribe servers (Romans, Teutons, Gauls only)
 const TROOP_DATA_ORIGINAL = {
 	1: {
@@ -158,7 +170,7 @@ const TROOP_DATA_ORIGINAL = {
 				id: "u24",
 				name: "TT",
 				cav: true,
-				atk: 90,
+				atk: 100,
 				spd: 19,
 				carry: 75,
 				cost: [350, 450, 230, 60],
@@ -487,15 +499,23 @@ const RISK_STEEPNESS = 2.5;
 // Safety margin (HP %) kept in reserve so estimation error can't kill the hero
 const HERO_HP_BUFFER = 7;
 
-function getRiskThresholds(level) {
-	const levels = {
-		1: { hp: 15, loss: 0.095, label: "Safe" },
-		2: { hp: 25, loss: 0.18, label: "Cautious" },
-		3: { hp: 35, loss: 0.25, label: "Balanced" },
-		4: { hp: 50, loss: 0.35, label: "Aggressive" },
-		5: { hp: 70, loss: 0.6, label: "Reckless" },
+// x1 guide cadence. Arabics 3 readings support the rat, spider and boar timings.
+const ANIMAL_SPAWN_MINUTES = { 31: 5, 32: 6, 33: 7, 34: 8, 35: 9, 36: 10, 37: 11, 38: 12, 39: 13, 40: 14 };
+const MAX_SCAN_FORECAST_MINUTES = 60;
+
+function getRiskThresholds(level, forTroops = true) {
+	const labels = ["Safe", "Cautious", "Balanced", "Aggressive", "Reckless"];
+	if (forTroops) {
+		labels[0] = "Safe · ≤2.5%";
+		labels[4] = "Max · 7–20%";
+	}
+	const step = Number.isInteger(level) && level >= 1 && level <= 5 ? level - 1 : 2;
+	return {
+		label: labels[step],
+		fraction: step / 4,
+		hp: [15, 25, 35, 50, 70][step],
+		hpBand: [[0, 7], [7, 12], [12, 17], [20, 30], [30, Infinity]][step],
 	};
-	return levels[level] || levels[3];
 }
 
 // Global state
