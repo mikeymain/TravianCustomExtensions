@@ -296,6 +296,7 @@ async function fetchAndStoreTroops() {
 const SETTING_FIELDS = [
   "_vpradius",
   "_vpdb-radius",
+  "_vpdb-min",
   "_vphero-off",
   "_vpdmg-red",
   "_vphero-mounted",

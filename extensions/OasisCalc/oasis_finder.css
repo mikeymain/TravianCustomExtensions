@@ -332,8 +332,12 @@
   margin-right: 1px;
 }
 #_vpradius,
-#_vpdb-radius {
+#_vpdb-radius,
+#_vpdb-min {
   width: 30px;
+}
+._vpdb-range-sep {
+  margin: 0 2px;
 }
 
 /* ============================ Sort + risk row ============================ */

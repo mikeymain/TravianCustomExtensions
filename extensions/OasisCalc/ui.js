@@ -718,9 +718,13 @@ function createUI() {
                         <select id="_vpdb-from" class="_vpselect-sm _vpdb-from"></select>
                         <input type="text" id="_vpdb-xy" class="_vpdb-input _vpdb-xy" placeholder="x|y" hidden aria-label="Origin coordinate" autocomplete="off" spellcheck="false">
                         <div class="_vpradius-group">
-                            <span class="_vpstepper-label" id="_vpdb-radius-lbl">RADIUS</span>
-                            <button type="button" class="_vpstep-btn _vpstep-down" data-target="_vpdb-radius" data-dir="-1" aria-label="Decrease radius">−</button>
-                            <input type="number" id="_vpdb-radius" class="_vpnum" min="0" max="200" step="1" placeholder="All" aria-labelledby="_vpdb-radius-lbl">
+                            <span class="_vpstepper-label" id="_vpdb-radius-lbl">RANGE</span>
+                            <button type="button" class="_vpstep-btn _vpstep-down" data-target="_vpdb-min" data-dir="-1" aria-label="Decrease minimum distance">−</button>
+                            <input type="number" id="_vpdb-min" class="_vpnum" min="0" max="200" step="1" placeholder="0" aria-label="Minimum distance">
+                            <button type="button" class="_vpstep-btn _vpstep-up" data-target="_vpdb-min" data-dir="1" aria-label="Increase minimum distance">+</button>
+                            <span class="_vpstepper-label _vpdb-range-sep" aria-hidden="true">–</span>
+                            <button type="button" class="_vpstep-btn _vpstep-down" data-target="_vpdb-radius" data-dir="-1" aria-label="Decrease maximum distance">−</button>
+                            <input type="number" id="_vpdb-radius" class="_vpnum" min="0" max="200" step="1" placeholder="All" aria-label="Maximum distance">
                             <button type="button" class="_vpstep-btn _vpstep-up" data-target="_vpdb-radius" data-dir="1" aria-label="Increase radius">+</button>
                         </div>
                     </div>
