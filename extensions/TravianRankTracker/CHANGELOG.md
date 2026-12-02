@@ -1,5 +1,9 @@
 # Rank Tracker changelog
 
+## Rank Tracker 5.1.26 — 2026-12-02
+
+- Header keeps only the Playtime chip. Hovering it shows how long after the server start you joined.
+
 ## Rank Tracker 5.1.25 — 2026-12-02
 
 - Drag-to-compare edges snap to the same point as the hover dot, so they line up on series with gaps.

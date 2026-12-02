@@ -177,8 +177,8 @@ async function loadFromStorage(storageKey, serverOrigin) {
 }
 
 /**
- * Show time since the server started (statistics timeline) and time since
- * you joined. The open game tab can supply a newer start after a respawn.
+ * Show time since you joined; the hover says how long after the server start
+ * (statistics timeline). The open game tab can supply a newer start after a respawn.
  * Fall back to the saved start, inbox, first-seen time, then oldest history.
  */
 async function updatePlaytime(serverOrigin, allowFetch = true, tabId = null) {
@@ -208,21 +208,7 @@ async function updatePlaytime(serverOrigin, allowFetch = true, tabId = null) {
 	const histKey = appHistoryKey(serverOrigin);
 	const res = await api.storage.local.get([gameStartKey, firstSeenKey, serverStartKey, histKey]);
 
-	const serverEl = document.getElementById("servertime");
 	const serverStart = res[serverStartKey];
-	const showServer = (joinedAt) => {
-		if (!serverEl) return;
-		const serverElapsed = Date.now() - serverStart;
-		serverEl.textContent = serverStart > 0 && serverElapsed > 0
-			? `Server: ${formatDuration(serverElapsed)} · ${Math.floor(serverElapsed / 3600000)}h`
-			: "";
-		const gap = joinedAt - serverStart;
-		serverEl.title = serverStart > 0 && Number.isFinite(gap)
-			? `Joined ${formatDuration(Math.abs(gap))} ${gap < 0 ? "before" : "after"} server start`
-			: "Time since server start";
-	};
-	showServer(NaN);
-
 	let anchor = res[gameStartKey];
 	const protectionStart = inferProtectionStart(serverOrigin, protection, anchor, serverStart);
 	if (protectionStart != null) {
@@ -240,9 +226,12 @@ async function updatePlaytime(serverOrigin, allowFetch = true, tabId = null) {
 		el.textContent = "";
 		return;
 	}
-	showServer(anchor);
 	const elapsed = Date.now() - anchor;
 	el.textContent = `Playtime: ${formatDuration(elapsed)} · ${Math.floor(elapsed / 3600000)}h`;
+	const gap = anchor - serverStart;
+	el.title = serverStart > 0 && Number.isFinite(gap)
+		? `Joined ${formatDuration(Math.abs(gap))} ${gap < 0 ? "before" : "after"} server start`
+		: "Time since you joined";
 }
 
 /* ── Tabs ────────────────────────────────────────────────────────────── */
