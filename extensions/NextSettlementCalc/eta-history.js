@@ -547,9 +547,13 @@ Object.assign(
 			}
 			return path.getPointAtLength(hi).y;
 		}
+		/** Pointer distance, in px, that snaps to the first or last sample. */
+		const EDGE_SNAP_PX = 14;
 		/** The plot's x maps 0–1 onto [PAD_X, width - PAD_X]. */
 		function fractionToTime(chart, fraction) {
 			const px = fraction * chart.width;
+			if (px <= PAD_X + EDGE_SNAP_PX) return chart.minT;
+			if (px >= chart.width - PAD_X - EDGE_SNAP_PX) return chart.maxT;
 			const share = (px - PAD_X) / (chart.width - 2 * PAD_X);
 			return chart.minT + Math.min(1, Math.max(0, share)) * (chart.maxT - chart.minT);
 		}
