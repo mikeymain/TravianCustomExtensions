@@ -219,11 +219,10 @@
 	});
 
 	// ---- Loot Calculator tab ----
-	// Per-server keys look like `tlw_<setting>_<hostname>`. We discover every
-	// hostname we've ever stored anything for and present them in a dropdown,
-	// headed by a "Default (all servers)" entry stored under the `global`
-	// pseudo-hostname that every server falls back to.
-	const LC_SETTING_KEYS = ['auto_unit', 'auto_enabled', 'tribe', 'debug', 'offset_x', 'offset_y'];
+	// Per-server keys look like `tlw_<setting>_<hostname>`. The shared server
+	// list (server.js) fills the dropdown, headed by a "Default (all servers)"
+	// entry stored under the `global` pseudo-hostname that every server falls
+	// back to.
 	const DEFAULT_OFFSET_X = 3;
 	const DEFAULT_OFFSET_Y = 0;
 
@@ -287,27 +286,6 @@
 		return server === 'global' || server.startsWith('global_');
 	}
 
-	function discoverServers() {
-		return new Promise((resolve) => {
-			chrome.storage.local.get(null, (all) => {
-				const servers = new Set();
-				for (const k of Object.keys(all)) {
-					// Match tlw_<setting>_<server> where <setting> is one of our known keys.
-					for (const s of LC_SETTING_KEYS) {
-						const prefix = `tlw_${s}_`;
-						if (k.startsWith(prefix)) {
-							const server = k.slice(prefix.length);
-							// Skip the global-scope keys: they are the
-							// "Default (all servers)" entry, not a server.
-							if (!isGlobalScope(server)) servers.add(server);
-							break;
-						}
-					}
-				}
-				resolve([...servers].sort());
-			});
-		});
-	}
 
 	// Servers with their own `tlw_auto_unit_<host>` ignore the global default
 	// entirely. That precedence is right, but silent: the global view has to
@@ -498,17 +476,12 @@
 		const Server = window.TravianQoLServer;
 		await Server.ready;
 		const current = Server.detected();
-		const discovered = (await discoverServers()).filter(Server.isGameHost);
 		let servers = [];
 
 		function fillServers() {
-			servers = [...discovered];
-			// A server visited for the first time has no keys yet, so discovery
-			// misses it — add it so its settings are editable right away.
-			for (const host of [current, Server.get()]) {
-				if (host && !servers.includes(host)) servers.push(host);
-			}
-			servers = Server.visible(servers).sort();
+			// Same list as every other tab; it includes the open and the chosen
+			// server even before they have settings of their own.
+			servers = Server.list();
 
 			// "Default (all servers)" is always present, so the default unit can be
 			// set before ever visiting a new server. It is not the initial

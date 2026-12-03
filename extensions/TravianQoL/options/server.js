@@ -1,6 +1,7 @@
 // Shared server choice for the settings tabs. The server of the open Travian
 // tab wins; otherwise the last choice is reused. Every tab follows one choice,
 // and only game-world hosts are listed (lobby, www and support are not servers).
+// Every tab lists the same servers: each one QoL has stored data for.
 // Removed servers are hidden from every server list; their data is kept, and a
 // removed server comes back when a Travian tab on it is open.
 (function () {
@@ -8,12 +9,34 @@
 	const HIDDEN_KEY = 'travianQoL.hiddenServers';
 	const GAME_HOST = /^(?:ts\d+|[^.]+\.x\d+)\.(?:[^.]+\.)*travian\.[a-z.]+$/i;
 	const TRAVIAN_URL = /^https?:\/\/[^/]*\.travian\.[a-z.]+(\/|$)/i;
+	// Stores keyed by `<host>|<id>` rather than by a host suffix.
+	const HOST_ID_KEYS = ['travianQoL.farmTargets', 'travianQoL.raidFill', 'travianQoL.oasisKills'];
+	const HOST_SUFFIX = /[._]((?:ts\d+|[^._]+\.x\d+)\.(?:[^.]+\.)*travian\.[a-z.]+)$/i;
 	const listeners = new Set();
 	let chosen = null;
 	let detected = null;
 	let hidden = new Set();
+	let known = new Set();
 
 	const isGameHost = (host) => typeof host === 'string' && GAME_HOST.test(host);
+
+	/** Game hosts a stored entry belongs to, from its key suffix or its `<host>|<id>` keys. */
+	function hostsOf(key, value) {
+		const hosts = [];
+		const suffix = key.match(HOST_SUFFIX)?.[1];
+		if (suffix) hosts.push(suffix);
+		if (HOST_ID_KEYS.includes(key) && value && typeof value === 'object') {
+			for (const id of Object.keys(value)) hosts.push(id.split('|')[0]);
+		}
+		return hosts.filter(isGameHost);
+	}
+
+	/** Adds hosts to the shared list; true when one was new. */
+	function learn(hosts) {
+		const fresh = hosts.filter((h) => isGameHost(h) && !known.has(h));
+		if (fresh.length) known = new Set([...known, ...fresh]);
+		return fresh.length > 0;
+	}
 
 	// Needs no "tabs" permission: tab.url is filled in for hosts the extension
 	// already has access to, which are the Travian domains.
@@ -56,8 +79,9 @@
 	}
 
 	const ready = (async () => {
-		const stored = await chrome.storage.local.get([KEY, HIDDEN_KEY]);
+		const stored = await chrome.storage.local.get(null);
 		hidden = new Set((stored[HIDDEN_KEY] || []).filter(isGameHost));
+		learn(Object.entries(stored).flatMap(([key, value]) => hostsOf(key, value)));
 		detected = await detect();
 		if (detected) {
 			chosen = detected;
@@ -70,12 +94,13 @@
 			const saved = stored[KEY];
 			chosen = isGameHost(saved) && !hidden.has(saved) ? saved : null;
 		}
+		learn([detected, chosen]);
 	})();
 
 	// Another settings window changed the choice or the removed servers.
 	chrome.storage.onChanged.addListener((changes, area) => {
 		if (area !== 'local') return;
-		let changed = false;
+		let changed = learn(Object.entries(changes).flatMap(([key, change]) => hostsOf(key, change.newValue)));
 		if (changes[HIDDEN_KEY]) {
 			hidden = new Set((changes[HIDDEN_KEY].newValue || []).filter(isGameHost));
 			if (hidden.has(chosen)) chosen = null;
@@ -124,6 +149,8 @@
 		detected: () => detected,
 		set,
 		visible,
+		/** Every server with stored data, minus removed ones; the same for every tab. */
+		list: () => visible([...known]).sort(),
 		remove,
 		addRemoveButton,
 		/** The chosen server if listed, else the first listed one. Does not change the choice. */

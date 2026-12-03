@@ -14,7 +14,9 @@ function load(tabs, store = {}) {
     tabs: { query: async () => tabs },
     storage: {
       local: {
-        get: async (keys) => Object.fromEntries([keys].flat().filter((k) => k in store).map((k) => [k, store[k]])),
+        get: async (keys) => (keys == null
+          ? { ...store }
+          : Object.fromEntries([keys].flat().filter((k) => k in store).map((k) => [k, store[k]]))),
         set: (o) => Object.assign(store, o),
         remove: (k) => delete store[k],
       },
@@ -104,4 +106,24 @@ test('servers removed in another settings window reach every listener', async ()
   assert.equal(Server.get(), null);
   assert.deepEqual(Server.visible([A, B]), [A]);
   assert.deepEqual(seen, [null]);
+});
+
+test('every tab gets one server list built from all stored QoL data', async () => {
+  const C = 'ts30.x3.asia.travian.com';
+  const D = 'ts12.x1.international.travian.com';
+  const { Server, listeners } = load([], {
+    [`travianQoL.buildFields.${A}`]: {},
+    [`tlw_tribe_${B}`]: 'Gauls',
+    'tlw_tribe_global': 'Teutons',
+    'travianQoL.farmTargets': { [`${C}|123`]: {} },
+    'travianQoL.oasisKills': { 'lobby.legends.travian.com|1': {} },
+  });
+  await Server.ready;
+  assert.deepEqual([...Server.list()], [A, C, B].sort());
+  const seen = [];
+  Server.onChange(() => seen.push([...Server.list()]));
+  listeners[0]({ 'travianQoL.oasisKills': { newValue: { [`${D}|9`]: {} } } }, 'local');
+  assert.deepEqual(seen, [[A, B, C, D].sort()]);
+  Server.remove(C);
+  assert.deepEqual([...Server.list()], [A, B, D].sort());
 });
