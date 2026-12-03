@@ -236,7 +236,8 @@
 			{ t: newer.t, snap: newerSnap },
 			{ point, radius: point && radius > 0 ? radius : undefined, pinUid },
 		);
-		let rows = result.rows.map((r) => ({ ...r, flagText: r.flag ? "▲" : "" }));
+		const host = $("host").value;
+		let rows = result.rows.map((r) => ({ ...r, flagText: r.flag ? "▲" : "", profileHref: `https://${host}/profile/${r.uid}` }));
 		if ($("flagged").checked) rows = rows.filter((r) => r.flag || r.own);
 		return { rows, summary: `${result.hours} h · compared ${result.compared} · p99 gain ${result.p99 ?? "–"}` };
 	}
@@ -401,12 +402,13 @@
 			else if (r.flag || r.status === "inactive") tr.className = "flag";
 			for (const c of columns) {
 				const td = document.createElement("td");
-				if (c.key === "point" && r.href) {
+				const href = c.key === "point" ? r.href : c.key === "player" ? r.profileHref : null;
+				if (href) {
 					const link = document.createElement("a");
-					link.href = r.href;
+					link.href = href;
 					link.target = "_blank";
 					link.rel = "noopener";
-					link.textContent = r.point;
+					link.textContent = r[c.key];
 					td.append(link);
 				} else td.textContent = r[c.key] ?? "";
 				tr.append(td);
