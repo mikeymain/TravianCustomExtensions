@@ -90,6 +90,23 @@ test("cropper scores use three oases in the centered 7 × 7 square and preserve 
 	assert.equal(score.best[1].occupied, true);
 });
 
+test("rankTiles filters by distance, bonus, coverage and settlement and sorts across the map seam", () => {
+	const { WWCroppers } = load(["lib/croppers.js"]);
+	const tile = (x, y, potential, free, seen, seenAt) => ({ x, y, potential, free, seen, total: 48, seenAt });
+	const tiles = [tile(198, 0, 150, 50, 48, 1), tile(10, 0, 100, 100, 20, 2), tile(-195, 0, 125, 125, 48, 3), tile(50, 50, 75, 75, 48, 4)];
+	const from = { x: -198, y: 0 };
+	const near = WWCroppers.rankTiles(tiles, { from, maxDistance: 10, sort: "distance" });
+	assert.deepEqual(near.map((t) => t.x), [-195, 198]);
+	assert.equal(near[1].distance, 5);
+	assert.deepEqual(WWCroppers.rankTiles(tiles, { minFree: 100 }).map((t) => t.x), [-195, 10]);
+	assert.deepEqual(WWCroppers.rankTiles(tiles, { sort: "free", complete: true }).map((t) => t.x), [-195, 50, 198]);
+	const settled = new Set(["198|0"]);
+	assert.deepEqual(WWCroppers.rankTiles(tiles, { minPotential: 125, hideSettled: true, settled }).map((t) => t.x), [-195]);
+	assert.equal(WWCroppers.rankTiles(tiles, { settled })[0].settled, true);
+	assert.deepEqual(WWCroppers.rankTiles(tiles, { sort: "newest" }).map((t) => t.seenAt), [4, 3, 2, 1]);
+	assert.equal(tiles[0].distance, undefined);
+});
+
 test("owned villages need an explicit cropper layout and mixed oases retain both resources", () => {
 	const { WWCroppers } = load(["lib/croppers.js"]);
 	const text = [1, 1, 1, 15].map((n, i) => "{a:r" + (i+1) + "} {a.r" + (i+1) + "} " + n).join("<br>");
@@ -260,73 +277,6 @@ test("grid scanner wraps, advances only after matching saved terrain, and can st
 	onRemoved(4);
 	assert.equal(scan.status(4), null);
 	assert.equal(timers.size, 0);
-});
-
-test("heat layers distinguish spawn areas, wrap settlement reach and exclude claimed and grey sites", () => {
-	const ctx = load(["lib/mapsql.js", "lib/analysis.js", "lib/heatmap.js"]);
-	const snap = snapOf(ctx, [row(-200, 4, 1, 1, 19, "Scout", 7, "Test", 20)]);
-	const observations = { "200|3": 1000, "199|3": 1000, "-200|4": 1000, "0|0": 1000, "199|4": 0,
-		"-198|3": { crop: 50, occupied: false }, "198|3": { crop: 50, occupied: true },
-		"200|5": { crop: 0, occupied: false, bonuses: { 2: 50 } } };
-	const croppers = { "200|3": { seenAt: 900 }, "-200|4": { seenAt: 500 }, "0|0": { seenAt: 900 } };
-	const { cells, records } = ctx.WWHeat.survey(observations, croppers, snap, { target: { x: -200, y: 3 }, greyRadius: 10 });
-	const site = records.find((r) => r.point === "200|3");
-	assert.deepEqual({ ...site.parts }, { Terrain: 35, Oases: 15, Target: 19, Competition: 10 });
-	assert.equal(site.settle, 79);
-	assert.equal(site.distance, 1);
-	assert.equal(site.coverage, "6/48");
-	assert.match(site.oases, /-198\|3 Crop \+50%/);
-	assert.match(site.neighbours, /1 players, 1 alliances/);
-	assert.equal(cells.get(site.cell).croppers, 1);
-	assert.equal(cells.get(site.cell).best.point, site.point);
-	assert.equal(cells.get(site.cell).parts["Spawn ring"], 0); // No NE spawns.
-	assert.equal(records.find((r) => r.point === "-200|4").settle, undefined);
-	assert.equal(records.find((r) => r.point === "0|0").settle, undefined);
-	assert.equal(records.some((r) => r.point === "199|4"), false); // Legacy coverage cannot identify terrain.
-	const sparse = ctx.WWHeat.survey({}, croppers, null);
-	assert.equal(sparse.records[0].settle, 35);
-	assert.equal(sparse.records[0].status, "Unverified");
-	assert.equal(sparse.records[0].coverage, "1/48");
-});
-
-test("heat dashboard drills down to a coordinate, switches layers and exports the filtered records", async () => {
-	const dom = new JSDOM(fs.readFileSync(path.join(root, "dashboard.html"), "utf8"), { runScripts: "outside-only" });
-	const w = dom.window, host = "sample.travian.com", tick = () => new Promise(setImmediate);
-	const data = { wwHosts: [host], wwCroppers: { [host]: { "20|20": { seenAt: 1000 } } },
-		["wwOasis:" + host]: { "20|20": 1000, "22|22": { crop: 25, occupied: false }, "-12|-10": 1000 } };
-	try {
-		w.chrome = { storage: { local: { get: async () => data }, onChanged: { addListener() {} } } };
-		w.WWDb = { list: async () => [] };
-		for (const file of ["lib/analysis.js", "lib/heatmap.js", "heat-view.js", "lib/top10.js", "top10-view.js", "dashboard.js"])
-			w.eval(fs.readFileSync(path.join(root, file), "utf8"));
-		await tick();
-		const el = (id) => w.document.getElementById(id);
-		const change = async (id, value) => {
-			el(id).value = value;
-			el(id).dispatchEvent(new w.Event("change"));
-			await tick();
-		};
-		w.document.querySelector('[data-view="heat"]').click();
-		await tick();
-		assert.equal(el("heat-grid").children.length, 2);
-		await change("heat-layer", "settle");
-		await change("heat-quad", "NE");
-		assert.match(el("heat-detail").textContent, /22\|22 Crop \+25%/);
-		el("heat-grid").firstChild.click();
-		await tick();
-		await change("heat-type", "Oasis");
-		assert.equal(el("table").tBodies[0].rows.length, 1);
-		assert.equal(el("table").querySelector("a").href, "https://" + host + "/map?x=22&y=22");
-		let csv;
-		w.Blob = Blob;
-		w.URL.createObjectURL = (blob) => { csv = blob.text(); return "blob:test"; };
-		w.HTMLAnchorElement.prototype.click = () => {};
-		el("csv").click();
-		assert.match(await csv, /\r\n22,22,22\|22,NE,Oasis/);
-		assert.doesNotMatch(await csv, /20\|20,NE,15c/);
-		await change("heat-min", "100");
-		assert.equal(el("heat-grid").children.length, 0);
-	} finally { dom.window.close(); }
 });
 
 test("parser reads columns, escaped quotes, commas and parens in names", () => {

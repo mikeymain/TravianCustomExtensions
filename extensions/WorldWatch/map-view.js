@@ -553,9 +553,33 @@
 			tooltip.style.top = `${py + 14}px`;
 		}
 
+		function cropperAt(evt) {
+			if (!st.show.croppers || !st.croppers.size) return null;
+			const rect = canvas.getBoundingClientRect();
+			const px = evt.clientX - rect.left;
+			const py = evt.clientY - rect.top;
+			if (px < RULER_Y_W || px > W || py < 0 || py > vh) return null;
+			const s = scale();
+			let nearest = Infinity;
+			let hit = null;
+			for (const tile of st.croppers.values()) {
+				const dx = signedWrap(tile.x - st.cx) * s;
+				const dy = -signedWrap(tile.y - st.cy) * s;
+				const distance = Math.hypot(px - (RULER_Y_W + vw / 2 + dx), py - (vh / 2 + dy));
+				const radius = Math.max(8, s >= 45 ? 18 : s >= 12 ? 7 : 4);
+				if (distance <= radius + 3 && distance < nearest) {
+					nearest = distance;
+					hit = tile;
+				}
+			}
+			return hit;
+		}
+
 		let drag = null;
 		canvas.addEventListener("pointerdown", (e) => {
-			drag = { x: e.clientX, y: e.clientY, cx: st.cx, cy: st.cy };
+			drag = { x: e.clientX, y: e.clientY, cx: st.cx, cy: st.cy, button: e.button, ctrlKey: e.ctrlKey };
+			if (e.button === 1) e.preventDefault();
+			canvas.style.cursor = "";
 			canvas.setPointerCapture(e.pointerId);
 			canvas.classList.add("dragging");
 		});
@@ -568,18 +592,25 @@
 				tooltip.hidden = true;
 			} else showTip(e);
 		});
-		const endDrag = () => {
+		const endDrag = (e) => {
 			if (!drag) return;
+			const start = drag;
 			drag = null;
 			st.cx = signedWrap(st.cx);
 			st.cy = signedWrap(st.cy);
 			canvas.classList.remove("dragging");
 			draw();
+			if (e.type === "pointerup" && (start.button === 0 || start.button === 1) && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) {
+				const tile = cropperAt(e);
+				canvas.style.cursor = tile ? "pointer" : "grab";
+				if (tile && st.onTileClick) st.onTileClick(tile, start.button === 1 || start.ctrlKey || e.ctrlKey);
+			} else canvas.style.cursor = "grab";
 		};
 		canvas.addEventListener("pointerup", endDrag);
 		canvas.addEventListener("pointercancel", endDrag);
 		canvas.addEventListener("pointerleave", () => {
 			tooltip.hidden = true;
+			canvas.style.cursor = "";
 		});
 		canvas.addEventListener(
 			"wheel",
@@ -630,6 +661,9 @@
 			},
 			onChange(fn) {
 				st.onChange = fn;
+			},
+			onTileClick(fn) {
+				st.onTileClick = fn;
 			},
 			draw,
 		};

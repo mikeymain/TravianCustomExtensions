@@ -13,7 +13,7 @@
 
 	const columns = [
 		["point", "Player"], ["tribe", "Tribe"], ["lastRank", "Last rank"], ["bestRank", "Best rank"],
-		["thisWeek", "This week"], ["lastWeek", "Last week"], ["total", "Tracked total"], ["weeks", "Weeks listed"],
+		["thisWeek", "This week"], ["gain", "Gain"], ["lastWeek", "Last week"], ["total", "Tracked total"], ["weeks", "Weeks listed"],
 		["captures", "Captures"], ["villageCount", "Villages"], ["pop", "Pop"], ["villages", "Village coordinates"], ["seen", "Last listed"],
 	].map(([key, label]) => ({ key, label }));
 
@@ -134,13 +134,16 @@
 		const lastWeek = T.weekKey(Date.now() - 7 * 86_400_000);
 		const latestCapture = history.length ? history[history.length - 1] : null;
 		const current = new Map((latestCapture?.lists?.[kind] || []).map((r) => [r.uid, r.rank]));
+		const gains = T.gains(history, kind);
 		const colours = new Map(players.slice(0, COLORS.length).map((p, i) => [p.uid, COLORS[i]]));
 		const rows = players.map((p) => {
 			const villages = villagesOf(snap, p.uid);
 			return {
 				point: p.name || `uid ${p.uid}`, href: `https://${host}/profile/${p.uid}`,
 				tribe: TRIBES[p.tribe] || "", lastRank: current.get(p.uid) ?? "—", bestRank: p.bestRank,
-				thisWeek: fmt(p.weeks[thisWeek]), lastWeek: fmt(p.weeks[lastWeek]), total: fmt(p.total),
+				thisWeek: fmt(p.weeks[thisWeek]),
+				gain: gains.has(p.uid) ? `${gains.get(p.uid) > 0 ? "+" : ""}${fmt(gains.get(p.uid))}` : "—",
+				lastWeek: fmt(p.weeks[lastWeek]), total: fmt(p.total),
 				weeks: Object.keys(p.weeks).length, captures: p.appearances,
 				villageCount: snap ? villages.length : "—", pop: snap ? fmt(villages.reduce((s, v) => s + v.pop, 0)) : "—",
 				villages: villages.map((v) => `${v.x}|${v.y}`).join(" "), seen: new Date(p.last).toLocaleString(),

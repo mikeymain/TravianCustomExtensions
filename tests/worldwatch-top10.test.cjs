@@ -82,7 +82,7 @@ test("dashboard Top 10 tab lists tracked players with their villages from map.sq
 	const dom = new JSDOM(fs.readFileSync(path.join(root, "dashboard.html"), "utf8"), { runScripts: "outside-only" });
 	const w = dom.window, host = "sample.travian.com", tick = () => new Promise(setImmediate);
 	try {
-		for (const file of ["lib/mapsql.js", "lib/analysis.js", "lib/heatmap.js", "heat-view.js", "lib/top10.js", "top10-view.js"])
+		for (const file of ["lib/mapsql.js", "lib/analysis.js", "lib/top10.js", "top10-view.js"])
 			w.eval(fs.readFileSync(path.join(root, file), "utf8"));
 		const T = w.WWTop10;
 		const history = T.addCapture([], Date.now(), T.normalize(page([row(1, 99, "farmer", 500), row(2, 7, "other", 80)])));
@@ -110,4 +110,18 @@ test("dashboard Top 10 tab lists tracked players with their villages from map.sq
 		await tick(); await tick();
 		assert.equal(el("table").tBodies[0].rows[0].cells[0].textContent, "iggi");
 	} finally { dom.window.close(); }
+});
+
+test("gains compares the last two captures and resets weekly", () => {
+	const T = load();
+	const cap = (t, robbers) => ({ t, lists: { robbers } });
+	const r = (uid, value) => ({ rank: 1, uid, name: `p${uid}`, tribe: 1, value });
+	const mon = new Date(2026, 10, 30, 12).getTime();
+	assert.equal(T.gains([cap(mon, [r(1, 10)])], "robbers").size, 0);
+	const same = T.gains([cap(mon, [r(1, 100), r(2, 50)]), cap(mon + 3_600_000, [r(1, 160), r(3, 40)])], "robbers");
+	assert.equal(same.get(1), 60);
+	assert.equal(same.has(3), false);
+	const reset = T.gains([cap(mon - 86_400_000, [r(1, 900)]), cap(mon + 3_600_000, [r(1, 30)])], "robbers");
+	assert.equal(reset.get(1), 30);
+	assert.equal(T.gains([], "robbers").size, 0);
 });

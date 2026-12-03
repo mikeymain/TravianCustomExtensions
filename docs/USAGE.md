@@ -211,10 +211,6 @@ Refreshes when you open the popup or click **Refresh**; there are no background 
 
 **15c Finder** ranks saved 15c tiles by the crop bonus of the best three observed oases in the centered 7 × 7 area. Open the game map at 100% zoom and pan normally, or open the World Watch popup and use **Map grid scan** to visit an area around a centre. Hover or open tile details to save individual matches. The **Map** tab marks saved tiles with teal diamonds. Hover a diamond for the potential, how much was free when seen, and the number of nearby tiles checked. Click a diamond to open its game-map tile; Ctrl-click or middle-click opens it in a background tab. Confirm availability in-game. Collection is disabled on Europe 1.
 
-**Heat map** uses the same map capture. Compare **Spawn areas** across all four quadrants or switch to **First settlement** and enter a target coordinate. Hover an area for its score breakdown. Select it to inspect or export individual valleys, 15c tiles and oases. The world comparison shows how many coordinates have been observed in each quad. For the weights, coverage limits and grey-zone setting, see the [World Watch guide](../extensions/WorldWatch/README.md#heat-map).
-
-<a href="images/world-watch-heat.png"><img src="images/world-watch-heat.png" alt="World Watch heat map and coordinate evidence using synthetic terrain" width="520" /></a>
-
 Snapshot times are when the extension first saw new content, not when Travian generated the dump. Removing a world deletes its snapshots.
 
 ## Data and permissions

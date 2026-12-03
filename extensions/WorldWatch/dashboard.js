@@ -7,7 +7,6 @@
 	const state = { view: "growth", metas: [], cache: new Map(), rows: [], columns: [] };
 
 	const COLUMNS = {
-		heat: WWHeatView.columns,
 		top10: WWTop10View.columns,
 		growth: [
 			{ key: "time", label: "Time" },
@@ -65,6 +64,8 @@
 		croppers: [
 			{ key: "point", label: "Coordinates" },
 			{ key: "layout", label: "Lumber–Clay–Iron–Crop" },
+			{ key: "distance", label: "Distance" },
+			{ key: "status", label: "Status" },
 			{ key: "potential", label: "Crop potential" },
 			{ key: "free", label: "Free when seen" },
 			{ key: "coverage", label: "Nearby tiles checked" },
@@ -123,7 +124,7 @@
 		if (keepPrev) $("prev").value = keepPrev;
 		else if (newestFirst[1]) $("prev").value = newestFirst[1].id;
 		await loadOwn(host);
-		if (host && !state.metas.length && !["map", "croppers", "heat", "top10"].includes(state.view)) setMsg("No snapshots yet.", true);
+		if (host && !state.metas.length && !["map", "croppers", "top10"].includes(state.view)) setMsg("No snapshots yet.", true);
 		else if (host) setMsg("");
 		await render();
 	}
@@ -150,7 +151,7 @@
 		const v = state.own && state.own.villages[Number($("own").value)];
 		if (!v) return;
 		const text = `${v.x}|${v.y}`;
-		for (const id of ["point", "map-goto", "near-point", "heat-target"]) {
+		for (const id of ["point", "map-goto", "near-point", "crop-from"]) {
 			const input = $(id);
 			if (force || !input.value.trim() || input.value === input.dataset.auto) {
 				input.value = text;
@@ -175,29 +176,6 @@
 
 	async function compute() {
 		const view = state.view;
-		if (view === "heat") {
-			const host = $("host").value, cur = metaById($("cur").value);
-			const targetText = $("heat-target").value.trim(), target = A.parsePoint(targetText);
-			const valid = (!targetText || target) && $("heat-grey").validity.valid && $("heat-min").validity.valid;
-			if (!valid) return { rows: [], drawMap: () => {
-				$("heat-grid").replaceChildren();
-				$("heat-quads").replaceChildren();
-				$("heat-clear").hidden = true;
-				$("heat-area").textContent = "Check filters";
-				$("heat-detail").textContent = "Use a target within ±200, a grey-zone radius from 0 to 200 and a minimum score from 0 to 100.";
-				return "Invalid heat map filters";
-			} };
-			const greyRadius = Number($("heat-grey").value);
-			const key = JSON.stringify([host, cur?.id, targetText, greyRadius]);
-			if (state.heat?.key !== key) {
-				const oasisKey = "wwOasis:" + host;
-				const model = Promise.all([api.storage.local.get(["wwCroppers", oasisKey]), cur ? loadSnap(cur.id) : null])
-					.then(([data, snap]) => WWHeat.survey(data[oasisKey] || {}, data.wwCroppers?.[host] || {}, snap, { target, greyRadius }));
-				state.heat = { key, model };
-				model.catch(() => { if (state.heat?.model === model) state.heat = null; });
-			}
-			return WWHeatView.view(await state.heat.model, host, cur && new Date(cur.t).toISOString());
-		}
 		if (view === "top10") {
 			const host = $("host").value, cur = metaById($("cur").value);
 			const key = `wwTop10:${host}`;
@@ -205,14 +183,27 @@
 			return WWTop10View.view(Array.isArray(data[key]) ? data[key] : [], $("top10-list").value, snap, host, cur && fmtTime(cur.t));
 		}
 		if (view === "croppers") {
-			const host = $("host").value;
-			const rows = (await scoredCroppers(host)).map((tile) => ({
+			const host = $("host").value, cur = metaById($("cur").value);
+			const fromText = $("crop-from").value.trim(), from = A.parsePoint(fromText);
+			if (fromText && !from) return { rows: [], summary: "From must be x|y within ±200" };
+			const [all, snap, data] = await Promise.all([scoredCroppers(host), cur ? loadSnap(cur.id) : null,
+				api.storage.local.get(`wwOasis:${host}`)]);
+			const observations = data[`wwOasis:${host}`] || {};
+			const settled = new Set(Object.keys(observations).filter((id) => typeof observations[id] === "number" && observations[id] < 0));
+			if (snap) for (let i = 0; i < snap.x.length; i++) settled.add(`${snap.x[i]}|${snap.y[i]}`);
+			const tiles = WWCroppers.rankTiles(all, {
+				sort: $("crop-sort").value, from, maxDistance: Number($("crop-radius").value) || 0,
+				minPotential: Number($("crop-min").value), minFree: Number($("crop-min-free").value),
+				complete: $("crop-complete").checked, hideSettled: $("crop-hide-settled").checked, settled,
+			});
+			const rows = tiles.map((tile) => ({
 				point: `${tile.x}|${tile.y}`, layout: "1-1-1-15", seen: fmtTime(tile.seenAt),
+				distance: tile.distance == null ? "—" : tile.distance.toFixed(1), status: tile.settled ? "Settled" : "Free",
 				potential: bonus(tile.potential, tile.seen), free: bonus(tile.free, tile.seen), coverage: `${tile.seen}/${tile.total}`,
 				oases: tile.best.map(({ x, y, crop, occupied }) => `${x}|${y} +${crop}% (${occupied ? "occupied" : "free"})`).join(", ") || "—",
 				href: `https://${host}/map?x=${tile.x}&y=${tile.y}`,
 			}));
-			return { rows, summary: `${rows.length} confirmed 15c ${rows.length === 1 ? "tile" : "tiles"}`, mapHref: host ? `https://${host}/map` : "" };
+			return { rows, summary: `${rows.length} of ${all.length} confirmed 15c ${all.length === 1 ? "tile" : "tiles"}`, mapHref: host ? `https://${host}/map` : "" };
 		}
 		if (view === "growth") {
 			return { rows: A.growth(state.metas).map((r) => ({ ...r, time: fmtTime(r.t) })).reverse(), summary: `Snapshots: ${state.metas.length}` };
@@ -331,6 +322,14 @@
 	function mapInstance() {
 		if (map) return map;
 		map = WWMap.createMap($("map-canvas"), $("map-tip"));
+		map.onTileClick(async (tile, background) => {
+			const url = `https://${$("host").value}/map?x=${tile.x}&y=${tile.y}`;
+			try {
+				await api.tabs.create({ url, active: !background });
+			} catch (err) {
+				setMsg(`Could not open tile: ${err.message}`, true);
+			}
+		});
 		map.onChange(({ cx, cy, zoom }) => {
 			const pct = zoom * 100;
 			$("map-zoom").textContent = `${pct >= 10 ? Math.round(pct) : pct.toFixed(1)}%`;
@@ -435,8 +434,7 @@
 	}
 
 	function exportCsv() {
-		const columns = state.view === "heat" ? [{ key: "x", label: "X" }, { key: "y", label: "Y" }, ...state.columns] : state.columns;
-		const csv = A.toCsv(columns, state.rows);
+		const csv = A.toCsv(state.columns, state.rows);
 		const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
 		const a = document.createElement("a");
 		a.href = URL.createObjectURL(blob);
@@ -454,12 +452,11 @@
 		if (view === "nearby") preferDayOld();
 		$("controls-map").hidden = view !== "map";
 		$("controls-croppers").hidden = view !== "croppers";
-		$("controls-heat").hidden = view !== "heat";
 		$("top10-section").hidden = view !== "top10";
 		setMsg(!$("host").value ? "No worlds watched. Add one in the popup." :
-			!state.metas.length && !["map", "croppers", "heat", "top10"].includes(view) ? "No snapshots yet." : "");
+			!state.metas.length && !["map", "croppers", "top10"].includes(view) ? "No snapshots yet." : "");
 		for (const id of ["cur", "prev"]) {
-			$(id).hidden = view === "croppers" || ((view === "heat" || view === "top10") && id === "prev");
+			$(id).hidden = view === "croppers" || (view === "top10" && id === "prev");
 			document.querySelector(`label[for="${id}"]`).hidden = $(id).hidden;
 		}
 		$("map-section").hidden = view !== "map";
@@ -479,22 +476,8 @@
 	}
 
 	for (const b of document.querySelectorAll("[data-view]")) b.addEventListener("click", () => selectView(b.dataset.view));
-	$("host").addEventListener("change", () => {
-		delete $("heat-grid").dataset.cell;
-		$("heat-grey").value = 0;
-		$("heat-target").value = "";
-		loadMetas();
-	});
-	for (const id of ["heat-layer", "heat-quad", "heat-min", "heat-target", "heat-grey"]) $(id).addEventListener("change", () => {
-		delete $("heat-grid").dataset.cell;
-		render();
-	});
-	$("heat-type").addEventListener("change", render);
-	$("heat-grid").addEventListener("change", render);
-	$("heat-clear").addEventListener("click", () => {
-		delete $("heat-grid").dataset.cell;
-		render();
-	});
+	$("host").addEventListener("change", loadMetas);
+	for (const id of ["crop-sort", "crop-from", "crop-radius", "crop-min", "crop-min-free", "crop-complete", "crop-hide-settled"]) $(id).addEventListener("change", render);
 	$("own").addEventListener("change", () => {
 		fillOwnPoint(true);
 		const v = state.own && state.own.villages[Number($("own").value)];
@@ -556,14 +539,13 @@
 	api.storage.onChanged.addListener((changes, area) => {
 		if (area !== "local") return;
 		if (changes.wwCroppers || changes[`wwOasis:${$("host").value}`]) {
-			state.heat = null;
 			if ($("map-oases").checked) loadOasesLayer();
 			if ($("map-oasis-heat").checked) { clearTimeout(heatDebounce); heatDebounce = setTimeout(loadHeatLayer, 3000); }
 		}
 		if (changes[`wwTop10:${$("host").value}`] && state.view === "top10") render();
 		if (changes.wwCroppers || changes.wwHosts || changes.wwTop10Hosts) loadHosts();
 		else if (changes.wwStatus || changes.wwOwn) loadMetas();
-		else if (changes[`wwOasis:${$("host").value}`] && ["map", "croppers", "heat", "top10"].includes(state.view)) render();
+		else if (changes[`wwOasis:${$("host").value}`] && ["map", "croppers", "top10"].includes(state.view)) render();
 	});
 	async function loadOasesLayer() {
 		const host = $("host").value;

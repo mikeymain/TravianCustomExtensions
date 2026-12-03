@@ -68,5 +68,30 @@
 		return { seen, total: (2 * OASIS_RADIUS + 1) ** 2 - 1, best, potential: sum(best), free: sum(nearby.filter((oasis) => !oasis.occupied).slice(0, 3)) };
 	}
 
-	root.WWCroppers = { mapResponseHost, mapTiles, oasisScore };
+	const SORTS = {
+		potential: (a, b) => b.potential - a.potential || b.free - a.free,
+		free: (a, b) => b.free - a.free || b.potential - a.potential,
+		distance: (a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity) || b.potential - a.potential,
+		coverage: (a, b) => b.seen / b.total - a.seen / a.total || b.potential - a.potential,
+		newest: (a, b) => b.seenAt - a.seenAt,
+	};
+
+	// Filters and sorts scored 15c tiles. Returns new objects with distance and settled flag.
+	// opts: { sort, from: {x, y}|null, maxDistance, minPotential, minFree, complete, hideSettled, settled: Set<"x|y"> }
+	function rankTiles(tiles, opts = {}) {
+		const wrap = (d) => ((d + 200) % 401 + 401) % 401 - 200;
+		const settled = opts.settled || new Set();
+		const rows = (tiles || []).map((t) => ({
+			...t,
+			distance: opts.from ? Math.hypot(wrap(t.x - opts.from.x), wrap(t.y - opts.from.y)) : null,
+			settled: settled.has(`${t.x}|${t.y}`),
+		})).filter((t) =>
+			(!opts.from || !opts.maxDistance || t.distance <= opts.maxDistance) &&
+			t.potential >= (opts.minPotential || 0) && t.free >= (opts.minFree || 0) &&
+			(!opts.complete || t.seen === t.total) && (!opts.hideSettled || !t.settled));
+		const sort = SORTS[opts.sort] || SORTS.potential;
+		return rows.sort((a, b) => sort(a, b) || b.seenAt - a.seenAt);
+	}
+
+	root.WWCroppers = { mapResponseHost, mapTiles, oasisScore, rankTiles };
 })(globalThis);

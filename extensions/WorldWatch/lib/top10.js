@@ -89,5 +89,23 @@
 		return { players: result, weeks: [...weeks].sort() };
 	}
 
-	root.WWTop10 = { LISTS, LABELS, listKinds, parseCount, normalize, addCapture, weekKey, players, MAX_CAPTURES };
+	// Value gained per player between the last two captures of one list.
+	// After a weekly reset the whole current value counts as gain.
+	// Players missing from the previous capture in the same week get no entry (value unknown).
+	function gains(history, kind) {
+		const out = new Map();
+		const list = Array.isArray(history) ? history : [];
+		const latest = list[list.length - 1];
+		const prev = list[list.length - 2];
+		if (!latest || !prev) return out;
+		const reset = weekKey(prev.t) !== weekKey(latest.t);
+		const before = new Map((prev.lists?.[kind] || []).map((r) => [r.uid, r.value]));
+		for (const row of latest.lists?.[kind] || []) {
+			if (reset) out.set(row.uid, row.value);
+			else if (before.has(row.uid)) out.set(row.uid, row.value - before.get(row.uid));
+		}
+		return out;
+	}
+
+	root.WWTop10 = { LISTS, LABELS, listKinds, parseCount, normalize, addCapture, weekKey, players, gains, MAX_CAPTURES };
 })(globalThis);
