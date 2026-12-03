@@ -548,7 +548,23 @@ function getServerDomain() {
 	return null;
 }
 
+// The filter form's multi-selects (hide alliances "ha", hide players "hp") are
+// named without [], so a native GET sends ha=1&ha=2 and the site keeps only the
+// last value. The site reads a comma-joined list (ha=1,2), so join them on submit.
+function fixMultiSelectSubmit() {
+	const form = document.getElementById("inactiveFilters");
+	if (!form) return;
+	form.addEventListener("formdata", (e) => {
+		for (const select of form.querySelectorAll("select[multiple][name]")) {
+			const values = e.formData.getAll(select.name).filter((v) => v !== "");
+			if (values.length < 2) continue;
+			e.formData.set(select.name, values.join(","));
+		}
+	});
+}
+
 addControls();
+fixMultiSelectSubmit();
 
 browser.runtime.onMessage.addListener((msg) => {
 	if (msg.type === "UPDATE_PROGRESS" && statusDiv) {

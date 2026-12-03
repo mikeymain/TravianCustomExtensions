@@ -81,3 +81,22 @@ test('a non-array urls message starts an empty queue instead of throwing later',
   b.listeners[0]({ type: 'START_QUEUE', urls: 'https://evil.example' }, {});
   assert.equal(b.run('tabQueue.length'), 0);
 });
+
+test('the hide-alliances filter submits every selected alliance as one comma list', () => {
+  const form = `<form id="inactiveFilters" method="get">
+    <select name="ha" multiple><option value=""></option><option value="32" selected>A</option><option value="1" selected>B</option><option value="2" selected>C</option></select>
+    <select name="hp" multiple><option value="7" selected>P</option></select>
+  </form>`;
+  const h = content('https://www.inactivesearch.com/inactives/ts50.x5.europe.travian.com', form);
+  try {
+    // jsdom does not fire formdata on submit; dispatch it the way the browser does.
+    const fd = h.run(`(() => {
+      const form = document.getElementById("inactiveFilters");
+      const ev = new Event("formdata");
+      ev.formData = new FormData(form);
+      form.dispatchEvent(ev);
+      return [...ev.formData.entries()];
+    })()`);
+    assert.deepEqual(JSON.parse(JSON.stringify(fd)), [['ha', '32,1,2'], ['hp', '7']]);
+  } finally { h.close(); }
+});
