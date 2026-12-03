@@ -40,10 +40,6 @@
 	const select = document.getElementById('bo-village');
 	const serverSelect = document.getElementById('bo-server');
 	const Server = window.TravianQoLServer;
-	const manage = document.getElementById('bo-manage');
-	const villageList = document.getElementById('bo-village-list');
-	const removeTemplate = document.getElementById('bo-remove-village');
-	const villageStatus = document.getElementById('bo-village-status');
 	const planner = window.TravianQoLBuildOrder;
 	if (!root || !select || !planner || !window.TravianQoLGuide4P) return;
 	// Editable buildings: the five boosts (max 5). The Hero's Mansion level is
@@ -52,7 +48,6 @@
 	const SHORT_NAMES = { 'Iron Foundry': 'Foundry' };
 
 	let villages = []; // { value, host, id, name, fields, buildings, updatedAt }
-	let removingVillage = false;
 	let bonusStore = {}; // host -> { villageId: [4] }
 	let setupStore = {}; // host -> { villageId: setup }
 	let goldStore = {}; // host -> bool (Plus bonus is account wide)
@@ -142,8 +137,6 @@
 
 	function fillSelect(pick) {
 		select.innerHTML = '';
-		const focused = document.activeElement?.dataset.removeVillage;
-		const rows = [];
 		const hosts = Server.list();
 		serverSelect.replaceChildren(...hosts.map((h) => new Option(h, h)));
 		serverSelect.value = Server.pick(hosts);
@@ -156,53 +149,13 @@
 			const opt = el('option', null, label);
 			opt.value = v.value;
 			select.appendChild(opt);
-			const row = el('li');
-			const button = removeTemplate.content.firstElementChild.cloneNode(true);
-			button.dataset.removeVillage = v.value;
-			button.setAttribute('aria-label', `Remove ${label}`);
-			button.addEventListener('click', () => removeVillage(v, button));
-			row.append(el('span', null, label), button);
-			rows.push(row);
 		}
-		villageList.replaceChildren(...rows);
-		manage.hidden = shown.length === 0;
 		select.disabled = shown.length === 0;
 		const latest = [...shown].sort((a, b) => b.updatedAt - a.updatedAt)[0];
 		select.value = shown.some((v) => v.value === pick) ? pick : latest?.value || '';
-		if (focused) {
-			const button = rows.find((row) => row.lastElementChild.dataset.removeVillage === focused)?.lastElementChild;
-			(button || (manage.hidden ? villageStatus : manage.querySelector('summary'))).focus();
-		}
 	}
 
 	const current = () => villages.find((v) => v.value === select.value);
-
-	async function removeVillage(v, button) {
-		if (removingVillage) return;
-		const focused = document.activeElement === button;
-		removingVillage = true;
-		button.disabled = true;
-		try {
-			const key = FIELDS_PREFIX + v.host;
-			const stored = await chrome.storage.local.get(key);
-			const snapshots = { ...stored[key] };
-			delete snapshots[v.id];
-			await chrome.storage.local.set({ [key]: snapshots });
-			villages = villages.filter((entry) => entry.value !== v.value);
-			villageStatus.textContent = `Removed ${v.name} from Build order.`;
-			fillSelect(select.value);
-			render();
-			flash();
-		} catch {
-			villageStatus.textContent = `Could not remove ${v.name}. Try again.`;
-		} finally {
-			removingVillage = false;
-			button.disabled = false;
-			if (focused && document.activeElement === document.body) {
-				(button.isConnected ? button : manage.hidden ? villageStatus : manage.querySelector('summary')).focus();
-			}
-		}
-	}
 
 	// setup = { oases: [{ type, owned }] x3, gold, buildings: {gid: level} | null }
 	// buildings null = use the levels read in game. Older saves stored oases
@@ -759,7 +712,6 @@
 	}
 
 	serverSelect.addEventListener('change', () => {
-		villageStatus.textContent = '';
 		Server.set(serverSelect.value);
 	});
 	Server.onChange(() => {
@@ -769,7 +721,6 @@
 	Server.addRemoveButton(serverSelect);
 
 	select.addEventListener('change', () => {
-		villageStatus.textContent = '';
 		chrome.storage.local.set({ [PICK_KEY]: select.value });
 		render();
 	});

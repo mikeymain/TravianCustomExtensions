@@ -177,7 +177,7 @@ const HOST = 'ts1.x1.europe.travian.com';
 const FIELD_KEY = `travianQoL.buildFields.${HOST}`;
 const GUIDE_KEY = `travianQoL.buildGuide.${HOST}`;
 
-test('options tab: removing a village clears its snapshot and keeps its saved guide progress', async () => {
+test('options tab: lists the chosen server\'s villages and keeps saved guide progress', async () => {
   const { JSDOM } = require('jsdom');
   const dir = path.join(__dirname, '..', 'extensions', 'TravianQoL');
   const otherHost = 'ts2.x1.europe.travian.com';
@@ -205,14 +205,11 @@ test('options tab: removing a village clears its snapshot and keeps its saved gu
   await wait(50);
   const selector = w.document.querySelector('#bo-village');
   assert.equal(selector.value, `${HOST}|1`);
-  w.document.querySelector('#bo-manage summary').click();
-  assert.equal(w.document.querySelector('#bo-manage').open, true);
-  w.document.querySelector(`[data-remove-village="${HOST}|1"]`).click();
+  assert.equal(w.document.querySelector('#bo-manage'), null, 'no Manage villages section');
+  delete store[FIELD_KEY][1];
+  storageChanged({ [FIELD_KEY]: {} }, 'local');
   await wait(50);
-  assert.deepEqual(Object.keys(store[FIELD_KEY]), ['2']);
-  assert.ok(store[`travianQoL.buildFields.${otherHost}`][1]);
   assert.equal(selector.value, `${HOST}|2`);
-  assert.equal(w.document.querySelector('.bo__guide').open, false);
   storageChanged({ [FIELD_KEY]: {} }, 'local');
   await wait(50);
   assert.equal(selector.options.length, 1, 'only the chosen server is listed');
