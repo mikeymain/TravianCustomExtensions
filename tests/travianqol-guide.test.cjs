@@ -646,7 +646,11 @@ test('guide recommends a free matching slot from the reference layout and highli
     await wait(30);
     assert.equal(slot.doc.querySelector('.buildingWrapper[data-tqol-bo]')?.id ?? null, expected);
     const shadow = (gid) => slot.w.getComputedStyle(slot.doc.getElementById('contract_building' + gid)).boxShadow;
-    if (expected) assert.match(shadow(11), /inset/);
+    if (expected) {
+      assert.match(shadow(11), /rgba\(255, 180, 0/);
+      // The frame is an overlay so the cost box background cannot cover it.
+      assert.match(slot.doc.getElementById('tqol-bo-style').textContent, /\[id\^="contract_building"\]\[data-tqol-bo="1"\]::after \{[^}]*inset 0 0 0 3px/);
+    }
     else assert.equal(shadow(11), '');
     assert.equal(shadow(10), '');
     assert.equal(!!slot.doc.querySelector('#tqol-bo-slot-hint'), !!expected);
