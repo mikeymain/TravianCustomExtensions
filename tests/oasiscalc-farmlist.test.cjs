@@ -165,7 +165,7 @@ test('hovering an oasis shows one tooltip listing its animals and whole-oasis de
     await wait(20);
     const doc = h.w.document;
     const rows = [...doc.querySelectorAll('._vpfl-row')];
-    assert.deepEqual(rows.map(r => r.title), ['Rat ×8\nWolf ×3\nInf def 450', 'Inf def 10', 'Inf def 10']);
+    assert.deepEqual(rows.map(r => r.title), ['Inf def 450||Rat ×8<br>Wolf ×3', 'Inf def 10', 'Inf def 10']);
     assert.equal(doc.querySelectorAll('._vpfl-row [title]').length, 0);
     rows[0].title = '';
     h.update('sc_' + host, [['91|-66', scan]]);

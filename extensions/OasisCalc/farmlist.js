@@ -104,9 +104,10 @@
       a && Number.isInteger(a.id) && ANIMAL_STATS[a.id] && Number.isSafeInteger(a.count) && a.count > 0);
     const cavalry = listMode === "cavalry";
     const def = valid ? oasisDefense(animals, cavalry ? 1 : 0) : OASIS_BASE_DEF;
-    const lines = valid ? animals.map(({ id, count }) => `${ANIMAL_STATS[id].name} ×${count}`) : [];
-    lines.push(`${cavalry ? "Cav" : "Inf"} def ${def}`);
-    setTip(rowOf(cell), lines.join("\n"));
+    // Game tooltips read "Heading||Body" and render the body as HTML.
+    const heading = `${cavalry ? "Cav" : "Inf"} def ${def}`;
+    const body = valid ? animals.map(({ id, count }) => `${ANIMAL_STATS[id].name} ×${count}`).join("<br>") : "";
+    setTip(rowOf(cell), body ? `${heading}||${body}` : heading);
     if (!label) {
       label = document.createElement("small");
       label.className = "_vpfl-animals";
