@@ -14,6 +14,7 @@
 #tab-build-order .panel__head { flex-wrap: wrap; }
 #tab-build-order .panel__meta { flex-basis: 100%; margin-left: 0; }
 #tab-build-order .server-pick { margin-left: 0; }
+#tab-build-order #bo-village { width: 220px; }
 
 /* Game resource icon (options/res/*_small.png, about 26x19). */
 .res-ico {
