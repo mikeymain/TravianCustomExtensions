@@ -604,7 +604,7 @@ test('a step ticked by hand is skipped by the glow', async () => {
   h.w.close();
 });
 
-test('guide skips a building under construction even when it needs another level', async () => {
+test('guide glows a building under construction when it needs another level', async () => {
   const html = '<div id="villageContent">' +
     '<div class="buildingSlot a26" data-gid="15"><a data-level="1" class="underConstruction"></a></div>' +
     '<div class="buildingSlot a20" data-gid="0"><a href="/slot?id=20"></a></div>' +
@@ -614,7 +614,9 @@ test('guide skips a building under construction even when it needs another level
   const h = gameTab('village', html, { [FIELD_KEY]: { 77: { fields: READY_FIELDS } } });
   h.feature.init();
   await wait(30);
-  assert.equal(h.doc.querySelector('[data-tqol-bo]'), null);
+  const marked = [...h.doc.querySelectorAll('[data-tqol-bo]')];
+  assert.equal(marked.length, 1);
+  assert.equal(marked[0].dataset.gid, '15', 'Main Building 3 while Main Building 2 is queued');
   h.feature.destroy();
   h.w.close();
 });

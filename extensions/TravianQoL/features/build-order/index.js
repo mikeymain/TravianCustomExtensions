@@ -286,7 +286,9 @@
 		const matching = buildings.filter((b) => gids.includes(b.gid));
 		const guide = window.TravianQoLGuide4P;
 		const tiered = { ...item, to: guide.tierLevel(item, matching.map((b) => b.level)) };
-		const existing = guide.pickBuilding(tiered, matching.filter((b) => !b.building));
+		// Prefer an idle building; otherwise show the one already upgrading, as fields do.
+		const existing = guide.pickBuilding(tiered, matching.filter((b) => !b.building))
+			|| guide.pickBuilding(tiered, matching);
 		if (existing || matching.length >= item.n) return existing;
 		const empty = buildings.filter((b) => b.gid === 0 && !b.building);
 		const fixed = gids.length > 1 ? 40 : { 15: 26, 16: 39 }[item.g];
