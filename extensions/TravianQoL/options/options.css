@@ -586,6 +586,8 @@ input.lc-num { width: 78px; text-align: right; }
 	color: var(--text-tertiary);
 }
 .server-pick .select { width: 260px; }
+.server-pick__remove { flex: none; justify-content: center; width: 30px; height: 30px; padding: 0; }
+.server-pick__remove:disabled { opacity: 0.55; cursor: default; }
 
 /* Global view: servers that override the default unit. */
 .lc-override {

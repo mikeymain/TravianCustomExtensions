@@ -498,40 +498,44 @@
 		const Server = window.TravianQoLServer;
 		await Server.ready;
 		const current = Server.detected();
-		const servers = (await discoverServers()).filter(Server.isGameHost);
-		// A server visited for the first time has no keys yet, so discovery
-		// misses it — add it so its settings are editable right away.
-		for (const host of [current, Server.get()]) {
-			if (host && !servers.includes(host)) servers.push(host);
-		}
-		servers.sort();
+		const discovered = (await discoverServers()).filter(Server.isGameHost);
+		let servers = [];
 
-		serverSelect.innerHTML = '';
-		// "Default (all servers)" is always present, so the default unit can be
-		// set before ever visiting a new server. It is not the initial
-		// selection though: the server being played is the useful one to land
-		// on, and editing the default by accident is the confusing case.
-		const globalOpt = document.createElement('option');
-		globalOpt.value = LC_GLOBAL;
-		globalOpt.textContent = 'Default (all servers)';
-		serverSelect.appendChild(globalOpt);
-		for (const s of servers) {
-			const opt = document.createElement('option');
-			opt.value = s;
-			opt.textContent = s === current ? `${s} (current)` : s;
-			serverSelect.appendChild(opt);
+		function fillServers() {
+			servers = [...discovered];
+			// A server visited for the first time has no keys yet, so discovery
+			// misses it — add it so its settings are editable right away.
+			for (const host of [current, Server.get()]) {
+				if (host && !servers.includes(host)) servers.push(host);
+			}
+			servers = Server.visible(servers).sort();
+
+			// "Default (all servers)" is always present, so the default unit can be
+			// set before ever visiting a new server. It is not the initial
+			// selection though: the server being played is the useful one to land
+			// on, and editing the default by accident is the confusing case.
+			const globalOpt = new Option('Default (all servers)', LC_GLOBAL);
+			const options = servers.map((s) => new Option(s === current ? `${s} (current)` : s, s));
+			serverSelect.replaceChildren(globalOpt, ...options);
 		}
 
+		fillServers();
 		serverSelect.value = Server.get() || LC_GLOBAL;
 		serverSelect.onchange = () => {
 			if (serverSelect.value !== LC_GLOBAL) Server.set(serverSelect.value);
 			renderServerSettings(serverSelect.value);
 		};
 		Server.onChange((host) => {
-			if (serverSelect.value === host || !servers.includes(host)) return;
-			serverSelect.value = host;
-			renderServerSettings(host);
+			const shown = serverSelect.value;
+			fillServers();
+			// Follow the shared choice; a removed server falls back to the default.
+			let next = LC_GLOBAL;
+			if (host && servers.includes(host)) next = host;
+			else if (servers.includes(shown)) next = shown;
+			serverSelect.value = next;
+			if (next !== shown) renderServerSettings(next);
 		});
+		Server.addRemoveButton(serverSelect);
 		renderServerSettings(serverSelect.value);
 	}
 	initLootCalcTab();

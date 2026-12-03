@@ -13,7 +13,11 @@ function load(tabs, store = {}) {
   const chrome = {
     tabs: { query: async () => tabs },
     storage: {
-      local: { get: async (k) => (k in store ? { [k]: store[k] } : {}), set: (o) => Object.assign(store, o) },
+      local: {
+        get: async (keys) => Object.fromEntries([keys].flat().filter((k) => k in store).map((k) => [k, store[k]])),
+        set: (o) => Object.assign(store, o),
+        remove: (k) => delete store[k],
+      },
       onChanged: { addListener: (fn) => listeners.push(fn) },
     },
   };
@@ -55,4 +59,49 @@ test('without a Travian tab the saved server is reused, and changes reach every 
   assert.equal(store[KEY], 'ts1.x1.europe.travian.com');
   listeners[0]({ [KEY]: { newValue: 'ts3.x1.europe.travian.com' } }, 'local');
   assert.deepEqual(seen, ['ts1.x1.europe.travian.com', 'ts3.x1.europe.travian.com']);
+});
+
+const HIDDEN = 'travianQoL.hiddenServers';
+const A = 'ts1.x1.europe.travian.com';
+const B = 'ts8.x1.europe.travian.com';
+
+test('a removed server leaves every list and clears the choice', async () => {
+  const { Server, store } = load([], { [KEY]: B });
+  await Server.ready;
+  const seen = [];
+  Server.onChange((host) => seen.push(host));
+  Server.remove(B);
+  assert.deepEqual(Server.visible([A, B]), [A]);
+  assert.deepEqual([...store[HIDDEN]], [B]);
+  assert.equal(Server.get(), null);
+  assert.ok(!(KEY in store));
+  assert.deepEqual(seen, [null]);
+  Server.remove('lobby.legends.travian.com');
+  assert.deepEqual([...store[HIDDEN]], [B]);
+});
+
+test('removed servers stay hidden on reload and are not reused as the saved choice', async () => {
+  const { Server } = load([], { [KEY]: B, [HIDDEN]: [B] });
+  await Server.ready;
+  assert.equal(Server.get(), null);
+  assert.deepEqual(Server.visible([A, B]), [A]);
+});
+
+test('an open Travian tab on a removed server brings it back', async () => {
+  const { Server, store } = load([{ url: `https://${B}/dorf1.php`, active: true }], { [HIDDEN]: [B] });
+  await Server.ready;
+  assert.equal(Server.get(), B);
+  assert.deepEqual(Server.visible([A, B]), [A, B]);
+  assert.deepEqual([...store[HIDDEN]], []);
+});
+
+test('servers removed in another settings window reach every listener', async () => {
+  const { Server, listeners } = load([], { [KEY]: B });
+  await Server.ready;
+  const seen = [];
+  Server.onChange((host) => seen.push(host));
+  listeners[0]({ [HIDDEN]: { newValue: [B] } }, 'local');
+  assert.equal(Server.get(), null);
+  assert.deepEqual(Server.visible([A, B]), [A]);
+  assert.deepEqual(seen, [null]);
 });

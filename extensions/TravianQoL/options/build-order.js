@@ -144,7 +144,7 @@
 		select.innerHTML = '';
 		const focused = document.activeElement?.dataset.removeVillage;
 		const rows = [];
-		const hosts = [...new Set(villages.map((v) => v.host))].filter(Server.isGameHost).sort();
+		const hosts = Server.visible([...new Set(villages.map((v) => v.host))].filter(Server.isGameHost)).sort();
 		serverSelect.replaceChildren(...hosts.map((h) => new Option(h, h)));
 		serverSelect.value = Server.pick(hosts);
 		serverSelect.disabled = hosts.length === 0;
@@ -766,6 +766,7 @@
 		fillSelect(select.value);
 		render();
 	});
+	Server.addRemoveButton(serverSelect);
 
 	select.addEventListener('change', () => {
 		villageStatus.textContent = '';

@@ -145,8 +145,8 @@
 		const open = new Set();
 
 		function draw() {
-			const hosts = [...new Set(Object.keys(data[KILLS_KEY] || {}).map((id) => id.split('|')[0]))]
-				.filter(Server.isGameHost).sort();
+			const hosts = Server.visible([...new Set(Object.keys(data[KILLS_KEY] || {}).map((id) => id.split('|')[0]))]
+				.filter(Server.isGameHost)).sort();
 			hostSelect.replaceChildren(...hosts.map((h) => new Option(h, h)));
 			hostSelect.value = Server.pick(hosts);
 			const host = hostSelect.value;
@@ -167,6 +167,7 @@
 			draw();
 		});
 		Server.onChange(draw);
+		Server.addRemoveButton(hostSelect);
 		chrome.storage.onChanged.addListener((changes, area) => {
 			if (area !== 'local' || ![TARGETS_KEY, FILL_KEY, KILLS_KEY].some((key) => changes[key])) return;
 			data = { ...data };
