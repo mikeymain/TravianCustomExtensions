@@ -484,6 +484,14 @@
   letter-spacing: 0.2px;
 }
 
+.tw-alarm-next {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--tw-sec-training, var(--tw-c-blue));
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
 .tw-alarm-party {
   font-size: 10px;
   font-weight: 600;

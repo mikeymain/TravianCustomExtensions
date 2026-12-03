@@ -54,7 +54,10 @@ test('building scan records batch counts and the next unit time', () => {
     )), [10000, 1, 30000, 30000, 20000, 20000, null]);
     assert.deepEqual(Array.from(vm.runInContext(
       '[110000, 20000, 0].map(ms => trainingUnitsText(alarm.unitBatches, ms))', ctx,
-    )), [' 5 units remain · next 0:10', ' 1 unit remains', ' 0 units remain']);
+    )), [' 5 units remain', ' 1 unit remains', ' 0 units remain']);
+    assert.deepEqual(Array.from(vm.runInContext(
+      '[110000, 20000, 0].map(ms => trainingNextText(alarm.unitBatches, ms))', ctx,
+    )), ['next unit 0:10', '', '']);
   } finally { dom.window.close(); }
 });
 

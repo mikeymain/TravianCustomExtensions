@@ -1124,13 +1124,17 @@ function nextTrainingUnitMs(batches, remaining) {
   return next;
 }
 
-/** " 5 units remain · next 0:10"; the next-unit time only while several remain. */
+/** " 5 units remain". */
 function trainingUnitsText(batches, remaining) {
   const count = countTrainingUnits(batches, remaining);
-  const label = ` ${count.toLocaleString()} ${count === 1 ? "unit remains" : "units remain"}`;
-  if (count < 2) return label;
+  return ` ${count.toLocaleString()} ${count === 1 ? "unit remains" : "units remain"}`;
+}
+
+/** "next unit 0:10" while more than one unit remains, else "". */
+function trainingNextText(batches, remaining) {
+  if (countTrainingUnits(batches, remaining) < 2) return "";
   const next = nextTrainingUnitMs(batches, remaining);
-  return next === null ? label : `${label} · next ${formatHMS(Math.max(0, Math.ceil(next / 1000)))}`;
+  return next === null ? "" : `next unit ${formatHMS(Math.max(0, Math.ceil(next / 1000)))}`;
 }
 
 // Party ends read from the Town Hall still describe this alarm only while the
@@ -1162,6 +1166,23 @@ function updatePartyLine(ref, a, now) {
   }
   const next = formatHMS(Math.max(0, Math.ceil((ends[0] - now) / 1000)));
   const text = `${ends.length} parties · next ${next}`;
+  if (line.textContent !== text) line.textContent = text;
+}
+
+/** Puts the next-unit countdown on its own line under the name, like parties. */
+function updateTrainingNextLine(ref, a, remaining) {
+  if (!ref.cardNode) return;
+  const text = a.unitBatches ? trainingNextText(a.unitBatches, remaining) : "";
+  let line = ref.cardNode.querySelector(".tw-alarm-next");
+  if (!text) {
+    line?.remove();
+    return;
+  }
+  if (!line) {
+    line = document.createElement("div");
+    line.className = "tw-alarm-next";
+    ref.cardNode.querySelector(".tw-alarm-name")?.appendChild(line);
+  }
   if (line.textContent !== text) line.textContent = text;
 }
 
@@ -1241,6 +1262,7 @@ function tick() {
     ref.timeNode.style.color = s !== 0 && isSilenced ? "#666" : "";
 
     updatePartyLine(ref, a, now);
+    updateTrainingNextLine(ref, a, remaining);
 
     if (ref.progressNode) {
       const firstSeen = firstSeenTimes.get(uniqueId) || now;
