@@ -459,8 +459,9 @@ function countResultsInRadius(cx, cy, radius) {
   return count;
 }
 
-function compareHeroScore(a, b, [minHp, maxHp]) {
-  const inBand = ({ hp }) => hp >= minHp && hp <= maxHp;
+// Targets at or below the band's maximum HP loss rank first, by score
+function compareHeroScore(a, b, [, maxHp]) {
+  const inBand = ({ hp }) => Number(hp) <= maxHp;
   return Number(inBand(b)) - Number(inBand(a)) || b.rawScore - a.rawScore;
 }
 

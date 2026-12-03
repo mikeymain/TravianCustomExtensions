@@ -422,8 +422,8 @@ function updateRiskLabel() {
   const forTroops = document.getElementById("_vppanel").classList.contains("tab-troops");
   const level = parseInt(slider.value);
   const risk = getRiskThresholds(level, forTroops);
-  const [minHp, maxHp] = risk.hpBand;
-  const hpRange = maxHp === Infinity ? `${minHp}%+` : `${minHp}–${maxHp}%`;
+  const maxHp = risk.hpBand[1];
+  const hpRange = maxHp === Infinity ? "any" : `up to ${maxHp}%`;
   label.textContent = risk.label;
   label.className = "_vprisk-label _vprisk-" + level;
   slider.setAttribute("aria-valuetext", forTroops ? risk.label : `${risk.label} · ${hpRange} HP loss`);

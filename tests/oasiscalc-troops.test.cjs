@@ -31,18 +31,19 @@ test('Hero risk changes the score without changing estimated HP loss', () => {
   assert.equal(safe.hp, reckless.hp);
 });
 
-test('Hero Best score puts the selected HP-loss band first', () => {
+test('Hero Best score ranks every target up to the band maximum by score', () => {
   const run = setup();
-  const ordered = run(`[1, 2, 3, 4, 5].map(level => [2, 7, 9, 12, 17, 19, 20, 30, 31]
-    .map(hp => ({ hp, rawScore: 100 - hp }))
+  const ordered = run(`[1, 3, 4, 5].map(level => [
+      { hp: '2', rawScore: 50 }, { hp: '25', rawScore: 40 }, { hp: '15', rawScore: 45 },
+      { hp: '6', rawScore: 5 }, { hp: '40', rawScore: 99 },
+    ]
     .sort((a, b) => compareHeroScore(a, b, getRiskThresholds(level).hpBand))
-    .map(target => target.hp))`);
+    .map(target => Number(target.hp)))`);
   assert.deepEqual(JSON.parse(JSON.stringify(ordered)), [
-    [2, 7, 9, 12, 17, 19, 20, 30, 31],
-    [7, 9, 12, 2, 17, 19, 20, 30, 31],
-    [12, 17, 2, 7, 9, 19, 20, 30, 31],
-    [20, 30, 2, 7, 9, 12, 17, 19, 31],
-    [30, 31, 2, 7, 9, 12, 17, 19, 20],
+    [2, 6, 40, 15, 25],
+    [2, 15, 6, 40, 25],
+    [2, 15, 25, 6, 40],
+    [40, 2, 15, 25, 6],
   ]);
 });
 
