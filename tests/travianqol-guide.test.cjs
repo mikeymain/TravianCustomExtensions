@@ -125,6 +125,29 @@ test('options tab: guide ticks detected steps, marks the next one, saves manual 
   w.close();
 });
 
+test('options tab: Start here ticks every unfinished earlier step by hand', async () => {
+  const { JSDOM } = require('jsdom');
+  const dir = path.join(__dirname, '..', 'extensions', 'TravianQoL');
+  const key = 'travianQoL.buildFields.ts1.x1.europe.travian.com';
+  const f = (gid, level, slot) => ({ slot, gid, level });
+  const saved = {};
+  const store = { [key]: { 1: { name: 'Home', fields: [f(1, 2, 1), f(2, 1, 2), f(3, 1, 3), f(4, 2, 4)], slots: { 15: [1], 16: [1] }, updatedAt: Date.now() } } };
+  const dom = new JSDOM(fs.readFileSync(path.join(dir, 'options/options.html'), 'utf8'), { runScripts: 'outside-only' });
+  const w = dom.window;
+  w.chrome = { tabs: { query: async () => [] }, storage: { local: { get: async () => store, set: (o, cb) => { Object.assign(saved, o); cb && cb(); } }, onChanged: { addListener() {} } } };
+  for (const file of ['features/build-order/core.js', 'features/build-order/guide-4p.js', 'options/server.js', 'options/build-order.js']) {
+    vm.runInContext(fs.readFileSync(path.join(dir, file), 'utf8'), dom.getInternalVMContext());
+  }
+  await wait(50);
+  const row = (text) => [...w.document.querySelectorAll('.bo__guide tbody tr')].find((r) => r.textContent.includes(text));
+  assert.equal(row('Hero adventure').querySelector('.bo__guide-start'), null);
+  row('Clay Pit 1x to 2').querySelector('.bo__guide-start').click();
+  assert.deepEqual([...Object.values(saved)[0][1]], [1, 6]);
+  assert.match(w.document.querySelector('.bo__guide tr.is-next').textContent, /Clay Pit 1x to 2/);
+  assert.equal(row('Clay Pit 1x to 2').querySelector('input').checked, false);
+  w.close();
+});
+
 test('options tab: Hide done and Show done survive reopening the guide', async () => {
   const { JSDOM } = require('jsdom');
   const dir = path.join(__dirname, '..', 'extensions', 'TravianQoL');

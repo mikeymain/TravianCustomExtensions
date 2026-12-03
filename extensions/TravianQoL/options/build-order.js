@@ -626,7 +626,17 @@
 		});
 	}
 
-	function guideRow(v, { step, auto, done }, isNext, index) {
+	/** Tick by hand every unfinished required step before `index`. */
+	function startGuideAt(v, index) {
+		const set = guideManual(v);
+		guideState(v).slice(0, index).forEach((s) => {
+			if (!s.done && !s.step.optional) set.add(s.step.id);
+		});
+		saveGuideManual(v, set);
+		render();
+	}
+
+	function guideRow(v, { step, auto, done }, isNext, index, canStart) {
 		const tr = el('tr', [done ? 'is-done' : '', isNext ? 'is-next' : ''].join(' ').trim() || null);
 		const box = document.createElement('input');
 		box.type = 'checkbox';
@@ -650,6 +660,15 @@
 		label.append(box, el('span', 'bo__guide-name', step.label));
 		if (step.optional) label.appendChild(el('span', 'bo-tag', 'Optional'));
 		if (step.timing) label.appendChild(el('span', 'bo__guide-hint', step.timing));
+		if (canStart) {
+			const start = el('button', 'bo-link bo__guide-start', 'Start here');
+			start.type = 'button';
+			start.addEventListener('click', (event) => {
+				event.preventDefault();
+				startGuideAt(v, index);
+			});
+			label.appendChild(start);
+		}
 		name.appendChild(label);
 		const perCp = step.cost ? guide.costPerCp(step) : null;
 		tr.append(
@@ -708,7 +727,8 @@
 		const tbody = el('tbody');
 		state.forEach((s, i) => {
 			if (hideDone && s.done) return;
-			tbody.appendChild(guideRow(v, s, i === next, i));
+			const canStart = next >= 0 && i > next && !s.done && !s.step.optional;
+			tbody.appendChild(guideRow(v, s, i === next, i, canStart));
 		});
 		if (!tbody.children.length) {
 			const row = el('tr');
