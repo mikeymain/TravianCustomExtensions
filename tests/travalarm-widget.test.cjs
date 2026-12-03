@@ -99,7 +99,9 @@ test('training card updates its remaining units as the timer ticks', async () =>
     await wait(100);
     const card = h.doc.querySelector('.tw-alarm[data-uid="training"]');
     const name = card.querySelector('.n');
-    assert.equal(name.textContent.trim(), 'Stable 3 units remain');
+    assert.match(name.textContent.trim(), /^Stable 3 units remain · next 0:(09|10)$/);
+    h.tickAt(due - 15_000);
+    assert.equal(name.textContent.trim(), 'Stable 2 units remain · next 0:05');
     h.tickAt(due - 10_000);
     assert.equal(card.querySelector('.t').textContent, '0:10');
     assert.equal(name.textContent.trim(), 'Stable 1 unit remains');

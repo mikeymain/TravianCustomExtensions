@@ -1111,6 +1111,28 @@ function countTrainingUnits(batches, remaining) {
     total + Math.min(count, Math.max(0, Math.ceil((remaining - endOffset) / interval))), 0);
 }
 
+/** Milliseconds until the next unit finishes, or null when none remain. */
+function nextTrainingUnitMs(batches, remaining) {
+  let next = null;
+  for (const { count, endOffset, interval } of batches) {
+    const batchLeft = remaining - endOffset;
+    const units = Math.min(count, Math.max(0, Math.ceil(batchLeft / interval)));
+    if (units === 0) continue;
+    const unitLeft = batchLeft - (units - 1) * interval;
+    if (next === null || unitLeft < next) next = unitLeft;
+  }
+  return next;
+}
+
+/** " 5 units remain · next 0:10"; the next-unit time only while several remain. */
+function trainingUnitsText(batches, remaining) {
+  const count = countTrainingUnits(batches, remaining);
+  const label = ` ${count.toLocaleString()} ${count === 1 ? "unit remains" : "units remain"}`;
+  if (count < 2) return label;
+  const next = nextTrainingUnitMs(batches, remaining);
+  return next === null ? label : `${label} · next ${formatHMS(Math.max(0, Math.ceil(next / 1000)))}`;
+}
+
 // Party ends read from the Town Hall still describe this alarm only while the
 // last one matches its end time; a later statistics read that moved the end
 // (party added, finished with gold) makes them stale.
@@ -1196,11 +1218,10 @@ function tick() {
       if (ref.finishNode) ref.finishNode.textContent = finishTime;
     }
     if (ref.unitsNode) {
-      const count = a.unitBatches ? countTrainingUnits(a.unitBatches, remaining) : null;
-      const units = count === null ? "" : ` ${count.toLocaleString()} ${count === 1 ? "unit remains" : "units remain"}`;
+      const units = a.unitBatches ? trainingUnitsText(a.unitBatches, remaining) : "";
       if (ref.unitsNode.textContent !== units) {
         ref.unitsNode.textContent = units;
-        ref.unitsNode.hidden = count === null;
+        ref.unitsNode.hidden = !units;
       }
     }
 
