@@ -74,11 +74,12 @@
 	box-shadow: 0 0 12px 3px rgba(255, 180, 0, .65);
 }
 /* Drawn above the card's children: an inset shadow on the card itself is hidden
-   behind the cost box background, so the frame stopped halfway down. */
+   behind the cost box background, so the frame stopped halfway down.
+   The overlay sits just outside the card so it does not cover the title text. */
 [id^="contract_building"][data-tqol-bo="1"]::after {
 	content: '';
 	position: absolute;
-	inset: 0;
+	inset: -5px;
 	pointer-events: none;
 	box-shadow: inset 0 0 0 3px #ffe176, inset 0 0 0 5px #412700,
 		inset 0 0 16px rgba(255, 180, 0, .45);
