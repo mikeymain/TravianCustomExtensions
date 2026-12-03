@@ -497,7 +497,7 @@ let detectedServerType = null; // "3-tribe" | "5-tribe" | "6-tribe"
 const RISK_STEEPNESS = 2.5;
 
 // Safety margin (HP %) kept in reserve so estimation error can't kill the hero
-const HERO_HP_BUFFER = 7;
+const HERO_HP_BUFFER = 9;
 
 // x1 guide cadence. Arabics 3 readings support the rat, spider and boar timings.
 const ANIMAL_SPAWN_MINUTES = { 31: 5, 32: 6, 33: 7, 34: 8, 35: 9, 36: 10, 37: 11, 38: 12, 39: 13, 40: 14 };
@@ -514,7 +514,7 @@ function getRiskThresholds(level, forTroops = true) {
 		label: labels[step],
 		fraction: step / 4,
 		hp: [15, 25, 35, 50, 70][step],
-		hpBand: [[0, 9], [9, 12], [12, 17], [20, 30], [30, Infinity]][step],
+		hpBand: [[0, 7], [7, 12], [12, 17], [20, 30], [30, Infinity]][step],
 	};
 }
 
