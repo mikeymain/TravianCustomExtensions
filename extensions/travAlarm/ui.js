@@ -1111,6 +1111,38 @@ function countTrainingUnits(batches, remaining) {
     total + Math.min(count, Math.max(0, Math.ceil((remaining - endOffset) / interval))), 0);
 }
 
+// Party ends read from the Town Hall still describe this alarm only while the
+// last one matches its end time; a later statistics read that moved the end
+// (party added, finished with gold) makes them stale.
+const PARTY_END_TOLERANCE_MS = 120000;
+
+/** Ends of the parties still running or queued, or [] when unknown/stale. */
+function pendingPartyEnds(a, now) {
+  const ends = Array.isArray(a.partyEnds) ? a.partyEnds : [];
+  if (!ends.length || Math.abs(ends.at(-1) - a.scheduledTime) > PARTY_END_TOLERANCE_MS)
+    return [];
+  return ends.filter((end) => end > now);
+}
+
+/** "2 parties · next 1:13:20" under the village while more than one remains. */
+function updatePartyLine(ref, a, now) {
+  if (a.customType !== "culture" || !ref.cardNode) return;
+  const ends = pendingPartyEnds(a, now);
+  let line = ref.cardNode.querySelector(".tw-alarm-party");
+  if (ends.length < 2) {
+    line?.remove();
+    return;
+  }
+  if (!line) {
+    line = document.createElement("div");
+    line.className = "tw-alarm-party";
+    ref.cardNode.querySelector(".tw-alarm-name")?.appendChild(line);
+  }
+  const next = formatHMS(Math.max(0, Math.ceil((ends[0] - now) / 1000)));
+  const text = `${ends.length} parties · next ${next}`;
+  if (line.textContent !== text) line.textContent = text;
+}
+
 function tick() {
   const now = Date.now();
 
@@ -1186,6 +1218,8 @@ function tick() {
       ref.cardNode.classList.toggle("is-silenced", s === 0 && isSilenced);
     }
     ref.timeNode.style.color = s !== 0 && isSilenced ? "#666" : "";
+
+    updatePartyLine(ref, a, now);
 
     if (ref.progressNode) {
       const firstSeen = firstSeenTimes.get(uniqueId) || now;

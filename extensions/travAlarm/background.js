@@ -532,6 +532,7 @@ function handleMessage(msg, sender, sendResponse) {
             }
             const previousTime = existing.scheduledTime;
             existing.scheduledTime = newScheduledTime;
+            if (Array.isArray(newB.partyEnds)) existing.partyEnds = newB.partyEnds;
             logFarmRestart(existing, "REFRESH_ALARMS", previousTime, sender);
             existing.notified = false;
             if (newB.customType !== "culture" && newB.customType !== "world")
@@ -604,6 +605,7 @@ function handleMessage(msg, sender, sendResponse) {
             isPinned: false,
             noSound: newB.noSound || false,
             ...(newB.unitBatches ? { unitBatches: newB.unitBatches } : {}),
+            ...(Array.isArray(newB.partyEnds) ? { partyEnds: newB.partyEnds } : {}),
           });
         }
       });

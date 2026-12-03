@@ -88,6 +88,7 @@ function scan() {
       tryScan(scanTrainingBuilding, activeVillage);
       tryScan(scanSettlerTraining, activeVillage);
       tryScan(scanResearch, activeVillage);
+      tryScan(scanTownHall, activeVillage);
     }
 
     // Celebrations on-page trigger
@@ -595,6 +596,45 @@ function scanResearch(activeVillage) {
         { name: alarmName, delay: maxSeconds * 1000, customType: "research" },
       ],
     });
+  }
+}
+
+// The Town Hall lists the running party and any queued one, each with a
+// cumulative timer. The culture points statistics page only shows the total,
+// so this is the one place that tells the parties apart. partyEnds lets the
+// popup show how many parties remain and when the first one ends.
+function scanTownHall(activeVillage) {
+  const build = document.querySelector("#build.gid24");
+  if (!build) return;
+
+  const now = Date.now();
+  const partyEnds = [...build.querySelectorAll(".under_progress .timer")]
+    .map((t) => parseInt(t.getAttribute("value"), 10) || 0)
+    .filter((s) => s > 0)
+    .sort((a, b) => a - b)
+    .map((s) => now + s * 1000);
+
+  const alarmName = `🎉 Celebrations Ends In | ${activeVillage} ${serverTag}`;
+  if (partyEnds.length > 0) {
+    api.runtime.sendMessage({
+      type: "REFRESH_ALARMS",
+      buildings: [
+        {
+          name: alarmName,
+          delay: partyEnds.at(-1) - now,
+          customType: "culture",
+          partyEnds,
+        },
+      ],
+    });
+    return;
+  }
+
+  // No party running here (finished with gold or cancelled): drop this
+  // village's future alarm. A fired alarm stays for the user to dismiss.
+  const existing = currentAlarms.find((a) => a.name === alarmName);
+  if (existing && existing.scheduledTime - now > 10000) {
+    api.runtime.sendMessage({ type: "DELETE_ALARM", id: existing.id, name: existing.name });
   }
 }
 

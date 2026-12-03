@@ -484,6 +484,14 @@
   letter-spacing: 0.2px;
 }
 
+.tw-alarm-party {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--tw-sec-culture, #10b981);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
 .tw-village-dot {
   display: inline-block;
   width: 6px;
