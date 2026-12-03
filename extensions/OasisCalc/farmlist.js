@@ -104,7 +104,9 @@
       a && Number.isInteger(a.id) && ANIMAL_STATS[a.id] && Number.isSafeInteger(a.count) && a.count > 0);
     const cavalry = listMode === "cavalry";
     const def = valid ? oasisDefense(animals, cavalry ? 1 : 0) : OASIS_BASE_DEF;
-    setTip(rowOf(cell), `${cavalry ? "Cav" : "Inf"} def ${def}`);
+    const lines = valid ? animals.map(({ id, count }) => `${ANIMAL_STATS[id].name} ×${count}`) : [];
+    lines.push(`${cavalry ? "Cav" : "Inf"} def ${def}`);
+    setTip(rowOf(cell), lines.join("\n"));
     if (!label) {
       label = document.createElement("small");
       label.className = "_vpfl-animals";
@@ -120,18 +122,28 @@
       label.replaceChildren();
       if (valid) {
         delete label.dataset.noData;
+        for (const { id, count } of animals) {
+          const item = document.createElement("span");
+          const icon = document.createElement("i");
+          const name = ANIMAL_STATS[id].name;
+          icon.className = "unit u" + id;
+          icon.setAttribute("role", "img");
+          icon.setAttribute("aria-label", name);
+          item.append(icon, "×" + count);
+          label.appendChild(item);
+        }
         label.dataset.infantry = oasisDefense(animals, 0);
         label.dataset.cavalry = oasisDefense(animals, 1);
         const parts = [];
         if (defenceMode) parts.push("Def " + label.dataset[defenceMode]);
         if (age) parts.push(age);
         if (scan.observationIncomplete) parts.push("last known");
-        label.textContent = parts.join(" · ");
+        if (parts.length) label.append(" · " + parts.join(" · "));
       } else {
         label.dataset.noData = "1";
         label.dataset.infantry = OASIS_BASE_DEF;
         label.dataset.cavalry = OASIS_BASE_DEF;
-        label.textContent = "No scan";
+        label.textContent = "None";
         if (defenceMode) label.append(" · Def " + OASIS_BASE_DEF);
       }
     }

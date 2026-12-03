@@ -148,26 +148,25 @@ test('animal counts follow saved scans, including incomplete and removed observa
   const labels = () => [...h.w.document.querySelectorAll('._vpfl-animals')].map(el => el.textContent);
   try {
     await wait(20);
-    assert.deepEqual(labels(), ['', 'No scan', 'No scan']);
+    assert.deepEqual(labels(), ['×8×3', 'None', 'None']);
     h.update(key, [['91|-66', { ...scan, observationIncomplete: true }]]);
     await wait(20);
-    assert.equal(labels()[0], 'last known');
+    assert.equal(labels()[0], '×8×3 · last known');
     h.update(key, []);
     await wait(20);
-    assert.equal(labels()[0], 'No scan');
+    assert.equal(labels()[0], 'None');
   } finally { h.close(); }
 });
 
-test('hovering an oasis shows only its whole-oasis defence for the list troop type', async () => {
+test('hovering an oasis shows one tooltip listing its animals and whole-oasis defence', async () => {
   const scan = { x: 91, y: -66, scannedAt: Date.now(), animals: [{ id: 31, count: 8 }, { id: 36, count: 3 }] };
   const h = harness('/build.php?gid=16&tt=99', { ['sc_' + host]: [['91|-66', scan]] });
   try {
     await wait(20);
     const doc = h.w.document;
     const rows = [...doc.querySelectorAll('._vpfl-row')];
-    assert.deepEqual(rows.map(r => r.title), ['Inf def 450', 'Inf def 10', 'Inf def 10']);
+    assert.deepEqual(rows.map(r => r.title), ['Rat ×8\nWolf ×3\nInf def 450', 'Inf def 10', 'Inf def 10']);
     assert.equal(doc.querySelectorAll('._vpfl-row [title]').length, 0);
-    assert.equal(doc.querySelectorAll('._vpfl-animals .unit').length, 0);
     rows[0].title = '';
     h.update('sc_' + host, [['91|-66', scan]]);
     await wait(20);
@@ -192,7 +191,7 @@ test('one Def control sorts by infantry defence for infantry lists, base defence
     const order = () => [...doc.querySelectorAll('.coordinateX')].map(el => el.textContent);
     btn().click();
     assert.deepEqual(order(), ['(3', '(1', '(2']);
-    assert.match(doc.querySelector('._vpfl-animals').textContent, /No scan · Def 10/);
+    assert.match(doc.querySelector('._vpfl-animals').textContent, /None · Def 10/);
     btn().click();
     assert.deepEqual(order(), ['(2', '(1', '(3']);
     doc.querySelector('th.target').click();

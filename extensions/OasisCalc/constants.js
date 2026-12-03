@@ -514,7 +514,7 @@ function getRiskThresholds(level, forTroops = true) {
 		label: labels[step],
 		fraction: step / 4,
 		hp: [15, 25, 35, 50, 70][step],
-		hpBand: [[0, 7], [7, 12], [12, 17], [20, 30], [30, Infinity]][step],
+		hpBand: [[0, 9], [9, 12], [12, 17], [20, 30], [30, Infinity]][step],
 	};
 }
 
