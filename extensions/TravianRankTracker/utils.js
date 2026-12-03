@@ -949,9 +949,9 @@ async function fetchAllEndpoints(serverOrigin, api, storageKey, options = {}) {
 const RANK_TIERS = [
 	{ name: "immortal", maxPct: 0.0045, color: "#a50512" }, // top 0.45% (~83 on an 18k world)
 	{ name: "ascended", maxPct: 0.009, color: "#e668a5" }, // top 0.9% (~166)
-	{ name: "diamond", maxPct: 0.02, color: "hsl(250, 71%, 66%)" }, // top 2%
-	{ name: "emerald", maxPct: 0.03, color: "#13b958" }, // top 3%
-	{ name: "platinum", maxPct: 0.06, color: "#7ac3e0" }, // top 6%
+	{ name: "diamond", maxPct: 0.03, color: "hsl(250, 71%, 66%)" }, // top 3%
+	{ name: "emerald", maxPct: 0.06, color: "#13b958" }, // top 6%
+	{ name: "platinum", maxPct: 0.09, color: "#7ac3e0" }, // top 9%
 	{ name: "gold", maxPct: 0.14, color: "#ffb020" }, // top 14%
 	{ name: "silver", maxPct: 0.20, color: "#acacac" }, // top 20%
 	{ name: "bronze", maxPct: 0.30, color: "#cd7f32" }, // top 30%

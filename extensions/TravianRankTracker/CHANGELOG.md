@@ -1,5 +1,9 @@
 # Rank Tracker changelog
 
+## Rank Tracker 5.1.27 — 2026-12-03
+
+- Wider rank tiers: Diamond is top 3% (was 2%), Emerald top 6% (was 3%), Platinum top 9% (was 6%).
+
 ## Rank Tracker 5.1.26 — 2026-12-02
 
 - Header keeps only the Playtime chip. Hovering it shows how long after the server start you joined.
