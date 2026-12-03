@@ -191,9 +191,6 @@
 .bo__guide-label:has(input:enabled):hover { background: var(--amber-dim); }
 .bo__guide-label:has(input:focus-visible) { outline: 2px solid var(--amber); outline-offset: -2px; }
 .bo__guide-label input { flex: none; margin: 0; accent-color: var(--amber); width: 16px; height: 16px; }
-.bo__guide-start { margin-left: auto; padding: 4px 0; font-size: 11px; white-space: nowrap; opacity: 0; }
-.bo__guide tr:hover .bo__guide-start,
-.bo__guide-start:focus-visible { opacity: 1; }
 .bo__guide th:nth-child(n + 2) { text-align: right; white-space: nowrap; }
 .bo__guide th:first-child { width: 100%; }
 .bo__guide tr.is-done td { color: var(--text-tertiary); }

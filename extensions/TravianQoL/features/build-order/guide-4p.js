@@ -22,6 +22,8 @@
 	// label, need (null = manual), cost, reward res, CP/day, population, options
 	const S = (label, need, cost = 0, reward = 0, cp = 0, pop = 0, opts = {}) => ({ label, need, cost, reward, cp, pop, ...opts });
 
+	// The guide starts at "Clay Pit 1x to 2"; ids stay as in the sheet so saved ticks keep matching.
+	const FIRST_STEP = 7;
 	const STEPS = [
 		S('Hero adventure for a horse, then raid animals', null),
 		S('Main Building 1', [b(GID.main, 1)], 0, 600, 2, 2),
@@ -120,7 +122,7 @@
 		S('Academy 12', [b(GID.academy, 12)], 7710, 0, 6, 3, { optional: true }),
 		S('Main Building 16', [b(GID.main, 16)], 7710, 0, 6, 3, { optional: true }),
 		S('Embassy 12', [b(GID.embassy, 12)], 8160, 0, 6, 3, { optional: true }),
-	].map((s, i) => ({ ...s, id: i + 1 }));
+	].map((s, i) => ({ ...s, id: i + 1 })).slice(FIRST_STEP - 1);
 
 	function met(item, fields, slots) {
 		if (item.k === 'f') {

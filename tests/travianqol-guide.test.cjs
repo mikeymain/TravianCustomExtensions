@@ -16,14 +16,16 @@ function load() {
 const fields = (gid, levels) => levels.map((level, i) => ({ slot: gid * 10 + i, gid, level }));
 const step = (G, label) => G.STEPS.find((s) => s.label === label);
 
-test('step ids are unique and sequential', () => {
+test('guide starts at Clay Pit 1x to 2 and keeps the sheet ids', () => {
   const G = load();
-  assert.deepEqual(G.STEPS.map((s) => s.id), G.STEPS.map((_, i) => i + 1));
+  assert.equal(G.STEPS[0].label, 'Clay Pit 1x to 2');
+  assert.deepEqual(G.STEPS.map((s) => s.id), G.STEPS.map((_, i) => i + 7));
 });
 
 test('field counts are cumulative: 1x to 4 does not tick on one level-2 field', () => {
   const G = load();
-  assert.equal(G.isDone(step(G, 'Cropland 1x to 2'), fields(4, [2, 0, 0]), {}), true);
+  assert.equal(G.isDone(step(G, 'Clay Pit 1x to 2'), fields(2, [2, 0, 0]), {}), true);
+  assert.equal(G.isDone(step(G, 'Clay Pit 1x to 4'), fields(2, [2, 0, 0]), {}), false);
   assert.equal(G.isDone(step(G, 'Cropland 1x to 4'), fields(4, [4, 0, 0]), {}), true);
   assert.equal(G.isDone(step(G, 'Cropland 2nd to 4'), fields(4, [4, 0, 0]), {}), false);
   assert.equal(G.isDone(step(G, 'Cropland 2nd to 4'), fields(4, [4, 4, 0]), {}), true);
@@ -109,42 +111,20 @@ test('options tab: guide ticks detected steps, marks the next one, saves manual 
   assert.equal(byLabel('Population 150').querySelector('input').checked, false);
   assert.equal(byLabel('Culture points 50/day').querySelector('input').checked, true);
   assert.equal(byLabel('Culture points 100/day').querySelector('input').checked, false);
-  assert.ok(byLabel('Main Building 1').classList.contains('is-done'));
+  assert.ok(byLabel('Clay Pit 1x to 2').classList.contains('is-done'));
+  assert.equal(byLabel('Hero adventure'), undefined);
   assert.ok(byLabel('Even growth: 1 of each to 2').classList.contains('is-done'));
   assert.ok(!byLabel('Clay Pit 1x to 4').classList.contains('is-done'));
   const next = w.document.querySelector('.bo__guide tr.is-next');
-  assert.match(next.textContent, /Hero adventure/);
+  assert.match(next.textContent, /Granary 1/);
   next.querySelector('.bo__guide-name').click();
-  assert.deepEqual([...Object.values(saved)[0][1]], [1]);
-  assert.match(w.document.querySelector('.bo__guide tr.is-next').textContent, /Activate \+25% production/);
+  assert.deepEqual([...Object.values(saved)[0][1]], [10]);
+  assert.match(w.document.querySelector('.bo__guide tr.is-next').textContent, /Warehouse 1/);
   w.document.querySelector('.bo__guide button').click();
   const nextBox = w.document.querySelector('.bo__guide tr.is-next input');
   nextBox.focus();
   nextBox.click();
   assert.equal(w.document.activeElement, w.document.querySelector('.bo__guide tr.is-next input'));
-  w.close();
-});
-
-test('options tab: Start here ticks every unfinished earlier step by hand', async () => {
-  const { JSDOM } = require('jsdom');
-  const dir = path.join(__dirname, '..', 'extensions', 'TravianQoL');
-  const key = 'travianQoL.buildFields.ts1.x1.europe.travian.com';
-  const f = (gid, level, slot) => ({ slot, gid, level });
-  const saved = {};
-  const store = { [key]: { 1: { name: 'Home', fields: [f(1, 2, 1), f(2, 1, 2), f(3, 1, 3), f(4, 2, 4)], slots: { 15: [1], 16: [1] }, updatedAt: Date.now() } } };
-  const dom = new JSDOM(fs.readFileSync(path.join(dir, 'options/options.html'), 'utf8'), { runScripts: 'outside-only' });
-  const w = dom.window;
-  w.chrome = { tabs: { query: async () => [] }, storage: { local: { get: async () => store, set: (o, cb) => { Object.assign(saved, o); cb && cb(); } }, onChanged: { addListener() {} } } };
-  for (const file of ['features/build-order/core.js', 'features/build-order/guide-4p.js', 'options/server.js', 'options/build-order.js']) {
-    vm.runInContext(fs.readFileSync(path.join(dir, file), 'utf8'), dom.getInternalVMContext());
-  }
-  await wait(50);
-  const row = (text) => [...w.document.querySelectorAll('.bo__guide tbody tr')].find((r) => r.textContent.includes(text));
-  assert.equal(row('Hero adventure').querySelector('.bo__guide-start'), null);
-  row('Clay Pit 1x to 2').querySelector('.bo__guide-start').click();
-  assert.deepEqual([...Object.values(saved)[0][1]], [1, 6]);
-  assert.match(w.document.querySelector('.bo__guide tr.is-next').textContent, /Clay Pit 1x to 2/);
-  assert.equal(row('Clay Pit 1x to 2').querySelector('input').checked, false);
   w.close();
 });
 
@@ -205,7 +185,7 @@ test('options tab: removing a village clears its snapshot and keeps its saved gu
   const store = {
     [FIELD_KEY]: { 1: { ...village, updatedAt: 3 }, 2: { ...village, name: 'Second', updatedAt: 2, count: 2 } },
     [`travianQoL.buildFields.${otherHost}`]: { 1: { ...village, updatedAt: 1 } },
-    [GUIDE_KEY]: { 1: [1] },
+    [GUIDE_KEY]: { 1: [7] },
   };
   let storageChanged;
   const dom = new JSDOM(fs.readFileSync(path.join(dir, 'options/options.html'), 'utf8'), { runScripts: 'outside-only' });
@@ -244,7 +224,7 @@ test('options tab: removing a village clears its snapshot and keeps its saved gu
   selector.value = `${HOST}|1`;
   selector.dispatchEvent(new w.Event('change'));
   assert.equal(selector.value, `${HOST}|1`);
-  assert.match(w.document.querySelector('.bo__guide .is-done').textContent, /Hero adventure/);
+  assert.match(w.document.querySelector('.bo__guide .is-done').textContent, /Clay Pit 1x to 2/);
   w.close();
 });
 
