@@ -263,6 +263,7 @@
 		const inactive = rows.filter((r) => !r.own && r.status === "inactive").length;
 		const others = rows.filter((r) => !r.own).length;
 		if ($("near-inactive").checked) rows = rows.filter((r) => r.own || r.status === "inactive");
+		else if ($("near-active").checked) rows = rows.filter((r) => r.own || r.status === "active");
 		const hours = older ? Math.round((cur.t - older.t) / 3_600_000) : 0;
 		const windowText = !older ? "Pick an older Compare with snapshot for inactives" :
 			hours < 24 ? `${hours} h window: pick a snapshot ≥ 24 h older` : `${hours} h window`;
@@ -489,7 +490,14 @@
 	for (const id of ["cur", "prev", "spawn-count", "radius", "flagged"]) $(id).addEventListener("change", render);
 	$("point").addEventListener("change", render);
 	$("near-point").addEventListener("change", render);
-	$("near-inactive").addEventListener("change", render);
+	$("near-inactive").addEventListener("change", () => {
+		if ($("near-inactive").checked) $("near-active").checked = false;
+		render();
+	});
+	$("near-active").addEventListener("change", () => {
+		if ($("near-active").checked) $("near-inactive").checked = false;
+		render();
+	});
 	$("near-radius").addEventListener("change", () => {
 		api.storage.local.set({ wwNearRadius: Number($("near-radius").value) || 15 });
 		render();
