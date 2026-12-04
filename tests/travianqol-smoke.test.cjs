@@ -130,6 +130,50 @@ test('resource full-at time survives the tooltip re-rendering its content', asyn
   } finally { h.close(); }
 });
 
+function routeStockBar(countdown) {
+  return `<div class="villageList"><div class="listEntry active" data-did="1"><span class="name">Home</span></div></div>
+  <div id="stockBar"><div class="granary"><div class="capacity"><div class="value">2,300</div></div>
+  <a class="stockBarButton"><div class="value" id="l4">379</div></a></div></div>
+  <div id="tippy-1"><div class="tippy-content"><span>${countdown}</span></div></div>`;
+}
+const routeStore = { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': { 1: { targets: { 2: { name: 'B', perDay: [2400, 2400, 2400, 2400] } } } } };
+
+test('full-in countdown uses the net crop from the resources page table', async () => {
+  const table = '<table id="production"><tbody>' + [176, 176, 166, 383].map(v => `<tr><td class="num">${v}</td></tr>`).join('') + '</tbody></table>';
+  const h = harness('/dorf1.php', routeStockBar('Full in: 5:00:00') + table, routeStore);
+  h.w.requestAnimationFrame = cb => setTimeout(cb, 0);
+  try {
+    await wait(30);
+    assert.equal(h.doc.querySelectorAll('#production td.num')[3].textContent, '283');
+    h.doc.querySelector('.stockBarButton').setAttribute('aria-describedby', 'tippy-1');
+    await wait(30);
+    assert.match(h.doc.querySelector('#tippy-1 .tippy-content').textContent, /^Full in: 6:47:17 \(at .*\)$/);
+  } finally { h.close(); }
+});
+
+test('full-in countdown adds the trade-route balance on other pages', async () => {
+  const h = harness('/dorf2.php', routeStockBar('Full in: 5:00:00'), routeStore);
+  h.w.requestAnimationFrame = cb => setTimeout(cb, 0);
+  try {
+    await wait(30);
+    h.doc.querySelector('.stockBarButton').setAttribute('aria-describedby', 'tippy-1');
+    await wait(30);
+    assert.match(h.doc.querySelector('#tippy-1 .tippy-content').textContent, /^Full in: 6:45:34 \(at .*\)$/);
+  } finally { h.close(); }
+});
+
+test('full-in countdown says never when routes take more than production', async () => {
+  const store = { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': { 1: { targets: { 2: { name: 'B', perDay: [0, 0, 0, 12000] } } } } };
+  const h = harness('/dorf2.php', routeStockBar('Full in: 5:00:00'), store);
+  h.w.requestAnimationFrame = cb => setTimeout(cb, 0);
+  try {
+    await wait(30);
+    h.doc.querySelector('.stockBarButton').setAttribute('aria-describedby', 'tippy-1');
+    await wait(30);
+    assert.equal(h.doc.querySelector('#tippy-1 .tippy-content').textContent, 'Full in: never');
+  } finally { h.close(); }
+});
+
 test('to-do widget appears on the renamed /resources and /village pages', async () => {
   for (const page of ['/resources', '/village', '/dorf1.php']) {
     const h = harness(page, sidebar);
