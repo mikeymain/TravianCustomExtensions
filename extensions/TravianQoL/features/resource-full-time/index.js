@@ -40,6 +40,10 @@
 	const written = new Map();
 	// Game production per hour per key, derived from the game's countdown.
 	const gameRates = new Map();
+	// "Full in" / "Empty in" label: the texts we wrote, and the game's direction.
+	const LABEL_RE = /\b(full|empty)\s+in\b/i;
+	const writtenLabels = new Map();
+	const gameEmptying = new Map();
 
 	function formatClock(date) {
 		const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -106,11 +110,42 @@
 		return delta ? gameRate + delta : null;
 	}
 
+	/** The tooltip text node holding the "Full in" / "Empty in" label, or null. */
+	function findLabel(box) {
+		const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+		for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+			if (LABEL_RE.test(n.nodeValue)) return n;
+		}
+		return null;
+	}
+
 	/**
-	 * Replaces the duration in `node` with the trade-route-adjusted one.
+	 * Whether the game's own countdown is "Empty in". Read from the label
+	 * unless the label is one we rewrote; then the stored game direction is kept.
+	 */
+	function gameIsEmptying(label, key, node) {
+		if (!label) return /empty/i.test(node.parentNode?.textContent || node.nodeValue);
+		const word = label.nodeValue.match(LABEL_RE)[1].toLowerCase();
+		if (writtenLabels.get(key) !== word) gameEmptying.set(key, word === 'empty');
+		return gameEmptying.get(key) === true;
+	}
+
+	/** Rewrites the label to "Full in" or "Empty in"; the game's styling stays. */
+	function setLabel(label, key, emptying) {
+		if (!label) return;
+		const target = emptying ? 'Empty' : 'Full';
+		const next = label.nodeValue.replace(LABEL_RE, (m, word) =>
+			m.replace(word, word[0] === word[0].toLowerCase() ? target.toLowerCase() : target));
+		writtenLabels.set(key, target.toLowerCase());
+		if (next !== label.nodeValue) label.nodeValue = next;
+	}
+
+	/**
+	 * Replaces the duration in `node` with the trade-route-adjusted one, and
+	 * the label with the direction of the net production.
 	 * Returns seconds from now, null when not adjusted, or Infinity for never.
 	 */
-	function adjustCountdown(node, key, button) {
+	function adjustCountdown(node, key, button, box) {
 		const idx = resourceIndexOf(button);
 		if (idx < 0) return null;
 		const stock = readNum(document.getElementById(`l${idx + 1}`));
@@ -119,23 +154,26 @@
 			|| document.querySelector(`#stockBar .${idx === 3 ? 'granary' : 'warehouse'} .capacity .value`);
 		const capacity = readNum(store);
 		if (stock === null || capacity === null) return null;
-		const line = node.parentNode?.textContent || node.nodeValue;
-		const emptying = /empty/i.test(line);
+		const label = box ? findLabel(box) : null;
+		const gameEmpty = gameIsEmptying(label, key, node);
 		const shown = node.nodeValue.match(DURATION_RE)?.[0];
 		if (shown && shown !== written.get(key)) {
 			const secs = durationSeconds(shown);
 			if (secs > 0) {
-				const left = emptying ? -stock : capacity - stock;
+				const left = gameEmpty ? -stock : capacity - stock;
 				gameRates.set(key, (left / secs) * SECONDS_PER_HOUR);
 			}
 		}
 		const rate = netRate(idx, gameRates.get(key) ?? null);
 		if (rate === null) return null;
+		// Direction follows the net rate, not the game's label.
+		const emptying = label ? rate < 0 : gameEmpty;
 		let seconds = Infinity;
 		if (emptying ? rate < 0 : rate > 0) {
 			const left = emptying ? stock : capacity - stock;
 			seconds = (left / Math.abs(rate)) * SECONDS_PER_HOUR;
 		}
+		setLabel(label, key, emptying);
 		const text = Number.isFinite(seconds) ? formatDuration(seconds) : NEVER;
 		written.set(key, text);
 		const next = node.nodeValue.replace(COUNTDOWN_RE, text);
@@ -151,7 +189,7 @@
 			if (node.parentNode.classList?.contains(MARK_CLASS)) continue;
 			const ours = written.get(key) === NEVER && node.nodeValue.includes(NEVER);
 			if (!DURATION_RE.test(node.nodeValue) && !ours) continue;
-			const adjusted = button ? adjustCountdown(node, key, button) : null;
+			const adjusted = button ? adjustCountdown(node, key, button, box) : null;
 			let clock = null;
 			if (adjusted === null) clock = clockFor(node, key);
 			else if (Number.isFinite(adjusted)) clock = formatClock(new Date(Date.now() + adjusted * 1000));
@@ -254,6 +292,8 @@
 			storageListener = null;
 			written.clear();
 			gameRates.clear();
+			writtenLabels.clear();
+			gameEmptying.clear();
 			document.querySelectorAll(`.${MARK_CLASS}`).forEach((el) => el.remove());
 		},
 	});

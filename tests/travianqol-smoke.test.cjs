@@ -162,7 +162,7 @@ test('full-in countdown adds the trade-route balance on other pages', async () =
   } finally { h.close(); }
 });
 
-test('full-in countdown says never when routes take more than production', async () => {
+test('full-in countdown turns into empty-in when routes take more than production', async () => {
   const store = { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': { 1: { targets: { 2: { name: 'B', perDay: [0, 0, 0, 12000] } } } } };
   const h = harness('/dorf2.php', routeStockBar('Full in: 5:00:00'), store);
   h.w.requestAnimationFrame = cb => setTimeout(cb, 0);
@@ -170,7 +170,7 @@ test('full-in countdown says never when routes take more than production', async
     await wait(30);
     h.doc.querySelector('.stockBarButton').setAttribute('aria-describedby', 'tippy-1');
     await wait(30);
-    assert.equal(h.doc.querySelector('#tippy-1 .tippy-content').textContent, 'Full in: never');
+    assert.match(h.doc.querySelector('#tippy-1 .tippy-content').textContent, /^Empty in: \d+:\d{2}:\d{2} \(at .*\)$/);
   } finally { h.close(); }
 });
 
