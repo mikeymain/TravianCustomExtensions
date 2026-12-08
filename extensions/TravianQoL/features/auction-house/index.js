@@ -299,11 +299,12 @@
 
   // Inserts the panel once after the wrapper of the last game table; re-inserts it if removed.
   function ensurePanel(root, api) {
-    const tables = root.querySelectorAll('table:not([class*="tqol-ah"])');
+    const tables = [...root.querySelectorAll('table')].filter((t) => !panel?.contains(t));
     const anchor = tables[tables.length - 1]?.parentElement;
     if (!anchor) return false;
     if (!panel) buildPanel(api);
-    if (!panel.isConnected) anchor.after(panel);
+    // React keeps our node when it re-renders a tab, so re-anchor it, not only when detached.
+    if (panel.previousElementSibling !== anchor) anchor.after(panel);
     return true;
   }
 

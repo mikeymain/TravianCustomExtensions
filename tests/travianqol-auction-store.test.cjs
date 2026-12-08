@@ -488,3 +488,11 @@ test('identical finished "Your bids" rows stay separate entries across re-render
   assert.equal(lost(once), 4);
   assert.equal(lost(twice), 4);
 });
+
+test('a row the game marks Finished before our computed end is dated now, not in the future', () => {
+  const S = loadStore();
+  const END = T0 + 5 * MIN;
+  let s = S.ingest(undefined, page({ list: [listRow({ price: 90, endsAt: END })] }), T0);
+  s = S.ingest(s, page({ list: [listRow({ price: 100, bids: 3, finished: true })] }), END - 2000);
+  assert.equal(plain(s).sales[0].at, END - 2000);
+});

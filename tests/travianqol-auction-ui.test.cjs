@@ -226,3 +226,19 @@ test('extension context gone: observer stops quietly without an error', async ()
     h.close();
   }
 });
+
+test('panel moves after the last game table when React keeps it at the top of #auctions', async () => {
+  const h = harness(OVERVIEW_URL, fixtures.OVERVIEW_PAGE);
+  try {
+    h.feature.init();
+    await wait(600);
+    const root = h.doc.querySelector('#auctions');
+    const panel = h.doc.querySelector('.tqol-ah-panel');
+    root.prepend(panel);
+    await wait(600);
+    assert.equal(panel.previousElementSibling.className, 'soldListWrapper');
+  } finally {
+    h.feature.destroy();
+    h.close();
+  }
+});

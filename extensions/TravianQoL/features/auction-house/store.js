@@ -174,7 +174,8 @@
     const seen = { ...state, settled: [...state.settled, { sig, at: now }] };
     const match = findFinalMatch(seen.live, row, now);
     if (match) {
-      const sale = saleOf(row, seen.live[match].endsAt, 'final');
+      // The game can flip a row to Finished before our computed end time; never date a sale in the future.
+      const sale = saleOf(row, Math.min(seen.live[match].endsAt, now), 'final');
       return { ...seen, live: withoutKey(seen.live, match), sales: [...seen.sales, sale] };
     }
     const late = findRecentLate(seen.sales, row, now);
