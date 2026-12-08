@@ -67,13 +67,13 @@
     return medianOf(recentUnits) / restMedian - 1;
   }
 
-  // sales: window-filtered, sorted ascending by at
-  function summaryFrom(sales, now) {
+  // sales: window-filtered, sorted ascending by at. field: 'unit' (per unit) or 'price' (whole stack).
+  function summaryFrom(sales, now, field = 'unit') {
     if (sales.length === 0) return null;
-    const units = sortedCopy(sales.map((s) => s.unit));
+    const units = sortedCopy(sales.map((s) => s[field]));
     const recentStart = now - TREND_RECENT_MS;
-    const recentUnits = sales.filter((s) => s.at > recentStart).map((s) => s.unit);
-    const restUnits = sales.filter((s) => s.at <= recentStart).map((s) => s.unit);
+    const recentUnits = sales.filter((s) => s.at > recentStart).map((s) => s[field]);
+    const restUnits = sales.filter((s) => s.at <= recentStart).map((s) => s[field]);
     return {
       n: sales.length,
       median: quantile(units, MEDIAN_Q),
@@ -82,7 +82,7 @@
       mean: meanOf(units),
       min: units[0],
       max: units[units.length - 1],
-      last: sales[sales.length - 1].unit,
+      last: sales[sales.length - 1][field],
       trend: trendOf(recentUnits, restUnits),
     };
   }
@@ -90,6 +90,28 @@
   function summary(state, type, now, days = DEFAULT_SUMMARY_DAYS) {
     const sales = inWindow(salesOf(state).filter((s) => s.type === type), now, days).sort(byAt);
     return summaryFrom(sales, now);
+  }
+
+  // Final prices of stacks of exactly `qty` (x5 and x10 sell at different unit prices, so
+  // they are never derived from each other). Values are whole-stack prices; perUnit = mean / qty.
+  function stackSummary(state, type, qty, now, days = DEFAULT_SUMMARY_DAYS) {
+    const sales = inWindow(
+      salesOf(state).filter((s) => s.type === type && (s.qty || QTY_DEFAULT) === qty && typeof s.price === 'number'),
+      now, days,
+    ).sort(byAt);
+    const summ = summaryFrom(sales, now, 'price');
+    return summ && { ...summ, qty, perUnit: summ.mean / qty };
+  }
+
+  // Distinct item + amount pairs with sales in the last 30 days, sorted by name then amount.
+  function stacksSeen(state, now) {
+    const names = (state && state.names) || {};
+    const seen = new Map();
+    for (const s of inWindow(salesOf(state), now, ITEMS_SEEN_DAYS)) {
+      const qty = s.qty || QTY_DEFAULT;
+      seen.set(`${s.type}|${qty}`, { type: s.type, qty, name: names[s.type] || s.type });
+    }
+    return [...seen.values()].sort((a, b) => compare(a.name, b.name) || a.qty - b.qty);
   }
 
   // Bids climb toward the close, so a current bid is only judged against final prices
@@ -248,6 +270,8 @@
   globalThis.TravianQoLAuctionStats = {
     quantile,
     summary,
+    stackSummary,
+    stacksSeen,
     verdict,
     hourGrid,
     bestTimes,

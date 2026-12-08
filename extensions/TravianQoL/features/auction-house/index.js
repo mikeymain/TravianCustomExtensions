@@ -237,10 +237,19 @@
     if (!row) return;
     const { fmt, pct } = api.panel;
     setBadge(cell, 'unit', row.qty > 1 ? { text: `${fmt(row.unit)}/u`, variant: 'tqol-ah-unit' } : null);
-    const summary = api.stats.summary(state, row.type, now);
-    const verdict = api.stats.verdict(row.unit, summary, row.endsAt === null ? null : row.endsAt - now);
+    const stack = api.stats.stackSummary(state, row.type, row.qty, now);
+    const amount = row.qty > 1 ? ` x${row.qty}` : '';
+    setBadge(cell, 'avg', stack
+      ? {
+        text: row.qty > 1 ? `Avg${amount} ${fmt(stack.mean)} (${fmt(stack.perUnit)}/u)` : `Avg ${fmt(stack.mean)}`,
+        variant: 'tqol-ah-median',
+        title: `${stack.n} sales${amount} · ${fmt(stack.p25)}-${fmt(stack.p75)}`,
+      }
+      : null);
+    const msLeft = row.endsAt === null ? null : row.endsAt - now;
+    const verdict = api.stats.verdict(row.price, stack, msLeft);
     setBadge(cell, 'verdict', verdict
-      ? { text: pct(verdict.pct), variant: `tqol-ah-${verdict.label}`, title: `Median ${fmt(summary.median)}/u` }
+      ? { text: pct(verdict.pct), variant: `tqol-ah-${verdict.label}`, title: `Median${amount} ${fmt(stack.median)}` }
       : null);
     let bid = null;
     if (row.bidder === 'self' && !row.finished) bid = { text: 'Leading', variant: 'tqol-ah-leading' };

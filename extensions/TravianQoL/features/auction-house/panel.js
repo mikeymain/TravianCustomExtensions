@@ -47,17 +47,21 @@
     return node;
   }
 
-  function summaryCells(s) {
-    if (!s) return ['0', '-', '-', '-', '-'];
-    return [String(s.n), fmt(s.median), `${fmt(s.p25)}-${fmt(s.p75)}`, pct(s.trend), fmt(s.last)];
+  function stackCells(s) {
+    if (!s) return ['0', '-', '-', '-', '-', '-'];
+    return [String(s.n), fmt(s.mean), fmt(s.perUnit), `${fmt(s.p25)}-${fmt(s.p75)}`, pct(s.trend), fmt(s.last)];
   }
 
   function prices({ state, now }) {
     const stats = globalThis.TravianQoLAuctionStats;
-    const items = stats.itemsSeen(state, now);
-    if (!items.length) return emptyState();
-    const rows = items.map((item) => [item.name, ...summaryCells(stats.summary(state, item.type, now, 30))]);
-    return table(['Item', 'Sales', 'Median/u', 'Range (p25-p75)', '24h trend', 'Last'], rows);
+    const stacks = stats.stacksSeen(state, now);
+    if (!stacks.length) return emptyState();
+    const rows = stacks.map((st) => {
+      const s = stats.stackSummary(state, st.type, st.qty, now, 30);
+      const label = st.qty > 1 ? `${st.name} x${st.qty}` : st.name;
+      return [label, ...stackCells(s)];
+    });
+    return table(['Item', 'Sales', 'Avg', 'Per unit', 'Range (p25-p75)', '24h trend', 'Last'], rows);
   }
 
   function tone(priceIndex) {

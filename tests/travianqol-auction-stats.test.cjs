@@ -280,3 +280,42 @@ test('verdict: an auction with more than 30 minutes left is fair, near the close
   assert.equal(S.verdict(50, summ, 10 * 60 * 1000).label, 'low');
   assert.equal(S.verdict(150, summ, null).label, 'high');
 });
+
+test('stackSummary: uses only sales of the same amount, from their whole-stack prices', () => {
+  const stats = loadStats();
+  const sale = (qty, price, hoursAgo) => ({ type: 'item112', qty, unit: Math.round(price / qty), price, bids: 1, at: NOW - hoursAgo * HOUR, src: 'final' });
+  const s = state({
+    sales: [
+      sale(10, 1000, 30), sale(10, 1200, 20), sale(10, 1400, 10),
+      sale(5, 300, 15), sale(5, 350, 5),
+      sale(1, 40, 2),
+    ],
+  });
+  const ten = plain(stats.stackSummary(s, 'item112', 10, NOW));
+  assert.equal(ten.n, 3);
+  assert.equal(ten.qty, 10);
+  assert.equal(ten.mean, 1200);
+  assert.equal(ten.median, 1200);
+  assert.equal(ten.last, 1400);
+  assert.equal(ten.perUnit, 120);
+  const five = plain(stats.stackSummary(s, 'item112', 5, NOW));
+  assert.equal(five.n, 2);
+  assert.equal(five.mean, 325);
+  assert.equal(five.perUnit, 65);
+  assert.notEqual(five.perUnit, ten.perUnit);
+  assert.equal(stats.stackSummary(s, 'item112', 20, NOW), null);
+});
+
+test('stacksSeen: one entry per item and amount, sorted by name then amount', () => {
+  const stats = loadStats();
+  const sale = (type, qty, daysAgo) => ({ type, qty, unit: 10, price: 10 * qty, bids: 1, at: NOW - daysAgo * DAY, src: 'final' });
+  const s = state({
+    names: { item112: 'Ointment', item113: 'Bandage' },
+    sales: [sale('item112', 10, 1), sale('item112', 5, 1), sale('item112', 10, 2), sale('item113', 1, 1), sale('item113', 3, 40)],
+  });
+  assert.deepEqual(plain(stats.stacksSeen(s, NOW)), [
+    { type: 'item113', qty: 1, name: 'Bandage' },
+    { type: 'item112', qty: 5, name: 'Ointment' },
+    { type: 'item112', qty: 10, name: 'Ointment' },
+  ]);
+});
