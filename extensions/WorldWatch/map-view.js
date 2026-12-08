@@ -18,7 +18,7 @@
 	const OWN = "#1e88e5";
 	const CROPPER = "#124c44";
 	// Weekly Top 10 layers: ring colour, label tag and extra ring radius so both fit around one village.
-	const WEEKLY = { robbers: { color: "#ff8f00", tag: "Raid", gap: 3 }, pve: { color: "#8e24aa", tag: "PvE", gap: 6 } };
+	const WEEKLY = { robbers: { color: "#ff8f00", tag: "Robbers", gap: 3 }, pve: { color: "#8e24aa", tag: "PvE", gap: 6 } };
 	const OASIS_COLORS = {
 		crop: { free: "#e8b400", occupied: "#8a6e10" },
 		lumber: { free: "#2d8c2d", occupied: "#1a5a1a" },
