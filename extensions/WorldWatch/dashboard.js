@@ -211,8 +211,10 @@
 		const cur = metaById($("cur").value);
 		if (view === "map") {
 			const host = $("host").value;
-			const [snap, crops] = await Promise.all([cur ? loadSnap(cur.id) : null, scoredCroppers(host)]);
-			return { rows: [], summary: "", drawMap: () => renderMap(host, cur, snap, crops) };
+			const top10Key = `wwTop10:${host}`;
+			const [snap, crops, top10] = await Promise.all([cur ? loadSnap(cur.id) : null, scoredCroppers(host), api.storage.local.get(top10Key)]);
+			const history = Array.isArray(top10[top10Key]) ? top10[top10Key] : [];
+			return { rows: [], summary: "", drawMap: () => renderMap(host, cur, snap, crops, history) };
 		}
 		if (!cur) return { rows: [], summary: "" };
 		const snap = await loadSnap(cur.id);
@@ -349,11 +351,24 @@
 		return li;
 	}
 
-	function renderMap(host, meta, snap, crops) {
+	// Latest weekly Top 10 list per map layer, placed on each player's largest village.
+	function weeklyLayers(history, snap) {
+		const out = {};
+		for (const kind of Object.keys(WWMap.WEEKLY)) {
+			const list = WWTop10.latest(history, kind);
+			if (!list) continue;
+			out[kind] = { t: list.t, rows: WWTop10.placeOnMap(list.rows, snap), all: list.rows,
+				byUid: new Map(list.rows.map((r) => [r.uid, { rank: r.rank, name: r.name, value: r.value }])) };
+		}
+		return out;
+	}
+
+	function renderMap(host, meta, snap, crops, history = []) {
 		const m = mapInstance();
 		const count = Math.max(5, Math.min(500, Number($("map-count").value) || 40));
 		const layers = snap ? A.mapLayers(snap, { spawnCount: count, allianceCount: 10 }) : { top: [], alliances: [] };
 		layers.own = state.own?.villages || [];
+		layers.weekly = weeklyLayers(history, snap);
 		const key = `${host}:${meta?.id ?? ""}:${Boolean(crops.length)}`;
 		m.setData(snap, layers, crops);
 		if (key !== mapKey) {
@@ -381,6 +396,20 @@
 			for (const t of layers.top.slice(0, 10)) items.push(legendItem("transparent", `#${t.rank} ${t.player || t.uid} · ${t.pop} · ${t.x}|${t.y}`, "blank"));
 		}
 		if ($("map-top100").checked) items.push(legendItem("#ffffff", "Top 100", "ring white"));
+		for (const [kind, title] of [["robbers", "Top 10 Robbers"], ["pve", "Top 10 PvE"]]) {
+			if (!$(`map-${kind}`).checked) continue;
+			const layer = layers.weekly[kind];
+			if (!layer) {
+				items.push(legendItem(WWMap.WEEKLY[kind].color, `${title}: no capture. Open Statistics → Player(s) → Top 10 in the game.`, `ring ${kind}`));
+				continue;
+			}
+			items.push(legendItem(WWMap.WEEKLY[kind].color, `${title} · ${fmtTime(layer.t)}`, `ring ${kind}`));
+			const placed = new Map(layer.rows.map((r) => [r.uid, r]));
+			for (const r of layer.all) {
+				const p = placed.get(r.uid);
+				items.push(legendItem("transparent", `#${r.rank} ${r.name || r.uid} · ${r.value.toLocaleString()}${p ? ` · ${p.x}|${p.y}` : " · not on map"}`, "blank"));
+			}
+		}
 		for (const a of layers.alliances) items.push(legendItem(a.color, `${a.tag || "#" + a.aid} · ${a.members} · ${a.pop} · ${a.centre}`));
 		$("map-legend").replaceChildren(...items);
 		const newest = layers.newest ? ` · newest uid ${layers.newest.uid} at ${layers.newest.sx}|${layers.newest.sy}` : "";
@@ -524,6 +553,12 @@
 		if ($("map-oasis-heat").checked) loadHeatLayer();
 		else { mapInstance().setHeat(null); render(); }
 	});
+	for (const kind of ["robbers", "pve"]) {
+		$(`map-${kind}`).addEventListener("change", () => {
+			mapInstance().setShow({ [kind]: $(`map-${kind}`).checked });
+			render();
+		});
+	}
 	for (const id of ["map-top10", "map-top100"]) {
 		$(id).addEventListener("change", () => {
 			mapInstance().setShow({ top10: $("map-top10").checked, top100: $("map-top100").checked });
@@ -552,7 +587,7 @@
 			if ($("map-oases").checked) loadOasesLayer();
 			if ($("map-oasis-heat").checked) { clearTimeout(heatDebounce); heatDebounce = setTimeout(loadHeatLayer, 3000); }
 		}
-		if (changes[`wwTop10:${$("host").value}`] && state.view === "top10") render();
+		if (changes[`wwTop10:${$("host").value}`] && ["top10", "map"].includes(state.view)) render();
 		if (changes.wwCroppers || changes.wwHosts || changes.wwTop10Hosts) loadHosts();
 		else if (changes.wwStatus || changes.wwOwn) loadMetas();
 		else if (changes[`wwOasis:${$("host").value}`] && ["map", "croppers", "top10"].includes(state.view)) render();

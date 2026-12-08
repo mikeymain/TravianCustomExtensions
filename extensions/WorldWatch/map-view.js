@@ -17,6 +17,8 @@
 	const TOP100 = "#ffffff";
 	const OWN = "#1e88e5";
 	const CROPPER = "#124c44";
+	// Weekly Top 10 layers: ring colour, label tag and extra ring radius so both fit around one village.
+	const WEEKLY = { robbers: { color: "#ff8f00", tag: "Raid", gap: 3 }, pve: { color: "#8e24aa", tag: "PvE", gap: 6 } };
 	const OASIS_COLORS = {
 		crop: { free: "#e8b400", occupied: "#8a6e10" },
 		lumber: { free: "#2d8c2d", occupied: "#1a5a1a" },
@@ -142,7 +144,7 @@
 				if (resize()) draw();
 			}).observe(container);
 		}
-		const st = { snap: null, layers: null, croppers: new Map(), oases: new Map(), heatCanvas: null, show: { spawns: true, alliances: true, top10: false, top100: false, croppers: true, oases: false, oasisHeat: false }, cx: 0, cy: 0, zoom: 0, byField: new Map(), onChange: null };
+		const st = { snap: null, layers: null, croppers: new Map(), oases: new Map(), heatCanvas: null, show: { spawns: true, alliances: true, top10: false, top100: false, robbers: false, pve: false, croppers: true, oases: false, oasisHeat: false }, cx: 0, cy: 0, zoom: 0, byField: new Map(), onChange: null };
 
 		const levels = () => zoomLevels(vw, vh);
 		const zoomValue = () => levels()[st.zoom];
@@ -224,6 +226,27 @@
 			return st.show.top100 ? rank : 0;
 		}
 
+		// Shown weekly Top 10 entries ({ kind, rank, name, value }) of the account.
+		function weeklyOf(uid) {
+			const weekly = st.layers && st.layers.weekly;
+			if (!weekly) return [];
+			return Object.keys(WEEKLY).filter((k) => st.show[k] && weekly[k] && weekly[k].byUid.has(uid))
+				.map((k) => ({ kind: k, ...weekly[k].byUid.get(uid) }));
+		}
+
+		function drawWeeklyMarker(sx, sy, s, kind) {
+			const r = Math.max(5, s * 0.4) + WEEKLY[kind].gap + 2;
+			g.lineWidth = Math.max(2, s * 0.05);
+			g.strokeStyle = "rgba(0, 0, 0, 0.5)";
+			g.beginPath();
+			g.arc(sx, sy, r + 1, 0, Math.PI * 2);
+			g.stroke();
+			g.strokeStyle = WEEKLY[kind].color;
+			g.beginPath();
+			g.arc(sx, sy, r, 0, Math.PI * 2);
+			g.stroke();
+		}
+
 		function drawTopMarker(sx, sy, s, rank) {
 			const r = Math.max(rank <= 10 ? 5 : 4, s * 0.4);
 			g.lineWidth = rank <= 10 ? Math.max(2.5, s * 0.07) : Math.max(1.5, s * 0.04);
@@ -242,10 +265,12 @@
 			const pad = Math.max(s, 8);
 			const spawnIdx = [];
 			const topIdx = [];
+			const weeklyIdx = [];
 			for (let i = 0; i < snap.uid.length; i++) {
 				const [sx, sy] = project(snap.x[i], snap.y[i]);
 				if (sx < RULER_Y_W - pad || sx > RULER_Y_W + vw + pad || sy < -pad || sy > vh + pad) continue;
 				if (shownRank(snap.uid[i])) topIdx.push(i);
+				for (const w of weeklyOf(snap.uid[i])) weeklyIdx.push([i, w.kind]);
 				if (st.show.spawns && st.layers.spawnVids.has(snap.vid[i])) {
 					spawnIdx.push(i);
 					continue;
@@ -264,6 +289,10 @@
 			for (const i of topIdx) {
 				const [sx, sy] = project(snap.x[i], snap.y[i]);
 				drawTopMarker(sx, sy, s, shownRank(snap.uid[i]));
+			}
+			for (const [i, kind] of weeklyIdx) {
+				const [sx, sy] = project(snap.x[i], snap.y[i]);
+				drawWeeklyMarker(sx, sy, s, kind);
 			}
 			for (const v of st.layers.own || []) {
 				const [sx, sy] = project(v.x, v.y);
@@ -312,6 +341,15 @@
 					const [sx, sy] = project(a.x, a.y);
 					if (sx < RULER_Y_W || sx > RULER_Y_W + vw || sy < 0 || sy > vh) continue;
 					label(`#${a.rank} ${a.player || a.uid}`, sx, sy - 22, TOP10, placed);
+				}
+			}
+			for (const kind of Object.keys(WEEKLY)) {
+				const layer = st.layers.weekly && st.layers.weekly[kind];
+				if (!st.show[kind] || !layer) continue;
+				for (const r of layer.rows) {
+					const [sx, sy] = project(r.x, r.y);
+					if (sx < RULER_Y_W || sx > RULER_Y_W + vw || sy < 0 || sy > vh) continue;
+					label(`${WEEKLY[kind].tag} #${r.rank} ${r.name || r.uid}`, sx, sy - 22, WEEKLY[kind].color, placed);
 				}
 			}
 			if (!st.show.alliances) return;
@@ -538,6 +576,7 @@
 				lines.push(`Population: ${snap.pop[i]}`);
 				const rank = st.layers.topRank && st.layers.topRank.get(snap.uid[i]);
 				if (rank) lines.push(`Rank: ${rank}`);
+				for (const w of weeklyOf(snap.uid[i])) lines.push(`${w.kind === "pve" ? "PvE" : "Robbers"} #${w.rank} · ${w.value.toLocaleString()}`);
 				if (st.layers.spawnVids.has(snap.vid[i])) lines.push(`New account · uid ${snap.uid[i]}`);
 			}
 			tooltip.replaceChildren(
@@ -671,5 +710,5 @@
 		return api;
 	}
 
-	root.WWMap = { createMap, zoomLevels, niceStep, signedWrap, wrapCoord, sizeClass, FIELD_PX, ZOOMS, VIEW_W, VIEW_H, CROPPER };
+	root.WWMap = { createMap, zoomLevels, niceStep, signedWrap, wrapCoord, sizeClass, FIELD_PX, ZOOMS, VIEW_W, VIEW_H, CROPPER, WEEKLY };
 })(globalThis);

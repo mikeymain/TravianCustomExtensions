@@ -643,6 +643,34 @@ test("the zoomed-out canvas repeats villages and hover coordinates across both s
 	}
 });
 
+test("weekly Top 10 layers ring the player's villages and name the rank in the tooltip", () => {
+	const ctx = load(["map-view.js"]);
+	const arcs = [];
+	const canvas = {
+		style: {},
+		addEventListener(type, listener) { this[type] = listener; },
+		getBoundingClientRect: () => ({ left: 0, top: 0 }),
+		getContext: () => new Proxy({ arc: (x, y, r) => arcs.push(r), clearRect: () => { arcs.length = 0; }, measureText: () => ({ width: 40 }) }, {
+			get: (target, key) => target[key] ?? (() => {}),
+		}),
+	};
+	ctx.document = { createElement: (tag) => tag === "canvas" ? canvas : {} };
+	const tip = { style: {}, replaceChildren(...lines) { this.text = lines.map((line) => line.textContent); } };
+	const map = ctx.WWMap.createMap({ getBoundingClientRect: () => ({ width: 600, height: 418 }), replaceChildren() {} }, tip);
+	map.centre(0, 0);
+	const weekly = { robbers: { rows: [{ rank: 2, uid: 7, name: "raider", value: 500, x: 0, y: 0 }],
+		byUid: new Map([[7, { rank: 2, name: "raider", value: 500 }]]) } };
+	map.setData({ x: [0], y: [0], uid: [7], vid: [1], pop: [90], aid: [0], players: { 7: "raider" } },
+		{ alliances: [], spawnVids: new Set(), weekly });
+	const hidden = arcs.length;
+	map.setShow({ robbers: true });
+	assert.equal(arcs.length, hidden + 2);
+	canvas.pointermove({ clientX: 26 + 287, clientY: 200 });
+	assert.ok(tip.text.includes("Robbers #2 · 500"), String(tip.text));
+	map.setShow({ robbers: false, pve: true });
+	assert.equal(arcs.length, hidden);
+});
+
 test("topAccounts ranks by total population and points at the largest village", () => {
 	const ctx = load();
 	const snap = snapOf(ctx, [

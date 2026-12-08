@@ -107,5 +107,26 @@
 		return out;
 	}
 
-	root.WWTop10 = { LISTS, LABELS, listKinds, parseCount, normalize, addCapture, weekKey, players, gains, MAX_CAPTURES };
+	// Newest capture whose list of this kind has rows, as { t, rows }, or null.
+	function latest(history, kind) {
+		const list = Array.isArray(history) ? history : [];
+		for (let i = list.length - 1; i >= 0; i--) {
+			const rows = list[i]?.lists?.[kind];
+			if (Array.isArray(rows) && rows.length) return { t: list[i].t, rows };
+		}
+		return null;
+	}
+
+	// Rows with x and y of each player's largest village in the snapshot; players not in it are skipped.
+	function placeOnMap(rows, snap) {
+		if (!snap || !Array.isArray(rows)) return [];
+		const best = new Map(rows.map((r) => [r.uid, -1]));
+		for (let i = 0; i < snap.uid.length; i++) {
+			const b = best.get(snap.uid[i]);
+			if (b !== undefined && (b < 0 || snap.pop[i] > snap.pop[b])) best.set(snap.uid[i], i);
+		}
+		return rows.filter((r) => best.get(r.uid) >= 0).map((r) => ({ ...r, x: snap.x[best.get(r.uid)], y: snap.y[best.get(r.uid)] }));
+	}
+
+	root.WWTop10 = { LISTS, LABELS, listKinds, parseCount, normalize, addCapture, weekKey, players, gains, latest, placeOnMap, MAX_CAPTURES };
 })(globalThis);

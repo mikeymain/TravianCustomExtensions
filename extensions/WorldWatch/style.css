@@ -313,6 +313,12 @@ button.tv-btn {
 .swatch.ring.blue {
 	border-color: #1e88e5;
 }
+.swatch.ring.robbers {
+	border-color: #ff8f00;
+}
+.swatch.ring.pve {
+	border-color: #8e24aa;
+}
 .swatch.cropper {
 	width: 11px;
 	height: 11px;

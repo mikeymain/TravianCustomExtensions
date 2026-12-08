@@ -125,3 +125,24 @@ test("gains compares the last two captures and resets weekly", () => {
 	assert.equal(reset.get(1), 30);
 	assert.equal(T.gains([], "robbers").size, 0);
 });
+
+test("latest returns the newest capture that has the list", () => {
+	const T = load();
+	const history = [
+		{ t: 1, lists: { robbers: [{ rank: 1, uid: 5, name: "a", value: 10 }], pve: [] } },
+		{ t: 2, lists: { robbers: [], pve: [{ rank: 1, uid: 7, name: "b", value: 3 }] } },
+	];
+	assert.equal(T.latest(history, "robbers").t, 1);
+	assert.equal(T.latest(history, "pve").t, 2);
+	assert.equal(T.latest(history, "defenders"), null);
+	assert.equal(T.latest(null, "pve"), null);
+});
+
+test("placeOnMap puts each player on their largest village and skips missing players", () => {
+	const T = load();
+	const snap = { uid: [5, 5, 9], x: [1, 2, 3], y: [4, 5, 6], pop: [100, 300, 50] };
+	const placed = T.placeOnMap([{ rank: 1, uid: 5, name: "a", value: 10 }, { rank: 2, uid: 8, name: "gone", value: 4 }], snap);
+	assert.equal(placed.length, 1);
+	assert.deepEqual({ ...placed[0] }, { rank: 1, uid: 5, name: "a", value: 10, x: 2, y: 5 });
+	assert.equal(T.placeOnMap([{ rank: 1, uid: 5 }], null).length, 0);
+});
