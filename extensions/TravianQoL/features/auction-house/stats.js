@@ -92,11 +92,16 @@
     return summaryFrom(sales, now);
   }
 
-  function verdict(unit, summ) {
+  // Bids climb toward the close, so a current bid is only judged against final prices
+  // when the auction ends within VERDICT_WINDOW_MS; earlier it is always "fair".
+  const VERDICT_WINDOW_MS = 30 * 60 * 1000;
+
+  function verdict(unit, summ, msLeft = null) {
     if (!summ || summ.n < MIN_VERDICT_SALES) return null;
     let label = 'fair';
+    const closing = msLeft === null || msLeft <= VERDICT_WINDOW_MS;
     // A flat market (p25 === p75) has no spread to judge against.
-    if (summ.p25 < summ.p75) {
+    if (closing && summ.p25 < summ.p75) {
       if (unit <= summ.p25) label = 'low';
       else if (unit >= summ.p75) label = 'high';
     }

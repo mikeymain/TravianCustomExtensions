@@ -272,3 +272,11 @@ test('verdict: a flat market (p25 === p75) is always fair', () => {
   assert.equal(S.verdict(90, summ).label, 'fair');
   assert.equal(S.verdict(120, summ).label, 'fair');
 });
+
+test('verdict: an auction with more than 30 minutes left is fair, near the close it is judged', () => {
+  const S = loadStats();
+  const summ = { n: 10, median: 100, p25: 90, p75: 110 };
+  assert.equal(S.verdict(50, summ, 2 * 60 * 60 * 1000).label, 'fair');
+  assert.equal(S.verdict(50, summ, 10 * 60 * 1000).label, 'low');
+  assert.equal(S.verdict(150, summ, null).label, 'high');
+});

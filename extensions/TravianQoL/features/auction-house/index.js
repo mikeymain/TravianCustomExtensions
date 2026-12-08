@@ -238,7 +238,7 @@
     const { fmt, pct } = api.panel;
     setBadge(cell, 'unit', row.qty > 1 ? { text: `${fmt(row.unit)}/u`, variant: 'tqol-ah-unit' } : null);
     const summary = api.stats.summary(state, row.type, now);
-    const verdict = api.stats.verdict(row.unit, summary);
+    const verdict = api.stats.verdict(row.unit, summary, row.endsAt === null ? null : row.endsAt - now);
     setBadge(cell, 'verdict', verdict
       ? { text: pct(verdict.pct), variant: `tqol-ah-${verdict.label}`, title: `Median ${fmt(summary.median)}/u` }
       : null);

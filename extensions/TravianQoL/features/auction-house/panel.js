@@ -19,10 +19,6 @@
     if (!Number.isFinite(v)) return '-';
     return `${v >= 0 ? '+' : '-'}${Math.round(Math.abs(v) * 100)}%`;
   };
-  const clock = (ms) => {
-    const total = Math.max(0, Math.floor(ms / 1000));
-    return `${pad(Math.floor(total / 3600))}:${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`;
-  };
   const stamp = (ms) => {
     const d = new Date(ms);
     return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -133,7 +129,7 @@
         String(bid.qty),
         STATE_LABEL[bid.state] || bid.state,
         fmt(bid.price),
-        active ? clock(bid.endsAt - now) : stamp(bid.endsAt ?? bid.lastAt),
+        stamp(bid.endsAt ?? bid.lastAt),
       ];
     });
     wrap.appendChild(rows.length
