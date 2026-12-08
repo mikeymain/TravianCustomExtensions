@@ -2485,20 +2485,29 @@ function removeCSS() {
 	buttonStyle = null;
 	varsStyle = null;
 	loadGuardStyle = null;
-	releaseButtonGuard();
 }
 
-// The picked round-button color comes from an async storage read. Until it
-// lands, the disc is hidden so the game's native green never paints first.
-let buttonGuardStyle = null;
+// chrome.storage is async, so the picked round-button color would land after
+// first paint and the native green would flash. A copy kept in the site's
+// localStorage is read synchronously at document_start instead.
+const BUTTON_CACHE_KEY = "nmBtnColor";
 
-function guardButtonColor() {
-	buttonGuardStyle ??= addStyle(".buttonFramed.round.green:before { opacity: 0 !important; }");
+function readCachedButtonColor() {
+	try {
+		const c = localStorage.getItem(BUTTON_CACHE_KEY);
+		return isHexColor(c) ? c : defaultButtonColor;
+	} catch {
+		return defaultButtonColor;
+	}
 }
 
-function releaseButtonGuard() {
-	buttonGuardStyle?.remove();
-	buttonGuardStyle = null;
+function cacheButtonColor(color) {
+	try {
+		if (isHexColor(color)) localStorage.setItem(BUTTON_CACHE_KEY, color);
+		else localStorage.removeItem(BUTTON_CACHE_KEY);
+	} catch {
+		// Storage blocked: the color still applies once chrome.storage answers.
+	}
 }
 
 // While the page loads, the game's stylesheets and scripts keep restyling
@@ -2650,8 +2659,8 @@ function applyButtonColor() {
 // Storage reads are async, so waiting for them lets the first paint happen
 // unthemed. Apply the default synchronously at document_start; the stored
 // value corrects it afterwards if it differs.
+currentButtonColor = readCachedButtonColor();
 if (NIGHT_MODE_CONFIG.defaultEnabled) setNightMode(true);
-guardButtonColor();
 
 chrome.storage.local
 	.get({
@@ -2666,14 +2675,13 @@ chrome.storage.local
 			currentButtonColor = validButtonColor(result[NIGHT_MODE_CONFIG.buttonColorKey]);
 			setNightMode(typeof enabled === "boolean" ? enabled : NIGHT_MODE_CONFIG.defaultEnabled);
 			if (themeObserver) applyGameTheme(document.body);
-			releaseButtonGuard();
+			cacheButtonColor(currentButtonColor);
 		},
 		// Only a failed read falls back to the default; an error thrown while
 		// applying the theme is no longer masked by a second attempt.
 		(error) => {
 			console.warn("Travian Dark Mode: could not read settings", error);
 			setNightMode(NIGHT_MODE_CONFIG.defaultEnabled);
-			releaseButtonGuard();
 		},
 	);
 
@@ -2712,6 +2720,7 @@ chrome.storage.onChanged?.addListener((changes, area) => {
 	if (color) {
 		currentButtonColor = validButtonColor(color.newValue);
 		applyButtonColor();
+		cacheButtonColor(currentButtonColor);
 	}
 	const enabled = changes[NIGHT_MODE_CONFIG.storageKey]?.newValue;
 	if (typeof enabled === "boolean") setNightMode(enabled);
