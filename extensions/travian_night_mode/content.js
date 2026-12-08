@@ -2485,6 +2485,20 @@ function removeCSS() {
 	buttonStyle = null;
 	varsStyle = null;
 	loadGuardStyle = null;
+	releaseButtonGuard();
+}
+
+// The picked round-button color comes from an async storage read. Until it
+// lands, the disc is hidden so the game's native green never paints first.
+let buttonGuardStyle = null;
+
+function guardButtonColor() {
+	buttonGuardStyle ??= addStyle(".buttonFramed.round.green:before { opacity: 0 !important; }");
+}
+
+function releaseButtonGuard() {
+	buttonGuardStyle?.remove();
+	buttonGuardStyle = null;
 }
 
 // While the page loads, the game's stylesheets and scripts keep restyling
@@ -2637,6 +2651,7 @@ function applyButtonColor() {
 // unthemed. Apply the default synchronously at document_start; the stored
 // value corrects it afterwards if it differs.
 if (NIGHT_MODE_CONFIG.defaultEnabled) setNightMode(true);
+guardButtonColor();
 
 chrome.storage.local
 	.get({
@@ -2651,12 +2666,14 @@ chrome.storage.local
 			currentButtonColor = validButtonColor(result[NIGHT_MODE_CONFIG.buttonColorKey]);
 			setNightMode(typeof enabled === "boolean" ? enabled : NIGHT_MODE_CONFIG.defaultEnabled);
 			if (themeObserver) applyGameTheme(document.body);
+			releaseButtonGuard();
 		},
 		// Only a failed read falls back to the default; an error thrown while
 		// applying the theme is no longer masked by a second attempt.
 		(error) => {
 			console.warn("Travian Dark Mode: could not read settings", error);
 			setNightMode(NIGHT_MODE_CONFIG.defaultEnabled);
+			releaseButtonGuard();
 		},
 	);
 
