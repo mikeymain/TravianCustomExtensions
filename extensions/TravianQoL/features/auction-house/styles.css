@@ -1,0 +1,146 @@
+/* Auction house. Every selector is scoped to .tqol-ah-. Colours are set explicitly
+   so text meets WCAG AA (4.5:1) on the dark panel and on the chips. */
+
+.tqol-ah-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.tqol-ah-unit { background: #3d4450; color: #f2f4f8; }
+.tqol-ah-median { background: #2f3a4a; color: #f2f4f8; }
+.tqol-ah-low { background: #1e5e2e; color: #e8ffe8; }
+.tqol-ah-fair { background: #4a4a4a; color: #f0f0f0; }
+.tqol-ah-high { background: #7a1f1f; color: #ffe6e6; }
+.tqol-ah-leading { background: #1f4e79; color: #ffffff; }
+.tqol-ah-outbid { background: #7a4a00; color: #fff3d6; }
+
+.tqol-ah-panel {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 8px 0;
+  padding: 8px;
+  overflow-x: auto;
+  border-radius: 4px;
+  background: #252525;
+  color: #eeeeee;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.tqol-ah-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #4a4a4a;
+}
+
+.tqol-ah-tab {
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #d8d8d8;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tqol-ah-tab[aria-selected="true"] {
+  border-bottom-color: #c9a227;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.tqol-ah-tab:focus-visible {
+  outline: 2px solid #ffd166;
+  outline-offset: 1px;
+}
+
+.tqol-ah-body { min-width: 0; }
+
+.tqol-ah-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: inherit;
+  font-size: 12px;
+}
+
+.tqol-ah-table th {
+  padding: 3px 6px;
+  border-bottom: 1px solid #4a4a4a;
+  color: #c4c4c4;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tqol-ah-table td {
+  padding: 3px 6px;
+  border-bottom: 1px solid #353535;
+  color: #eeeeee;
+  white-space: nowrap;
+}
+
+.tqol-ah-totals { margin: 2px 0 6px; font-weight: 600; }
+.tqol-ah-empty { padding: 6px 0; color: #c4c4c4; }
+.tqol-ah-best { margin-top: 6px; color: #eeeeee; }
+
+.tqol-ah-select {
+  margin-bottom: 6px;
+  padding: 2px 4px;
+  border: 1px solid #5a5a5a;
+  border-radius: 3px;
+  background: #1a1a1a;
+  color: #eeeeee;
+  font: inherit;
+  font-size: 12px;
+}
+
+.tqol-ah-heat { overflow-x: auto; }
+
+.tqol-ah-row {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-bottom: 1px;
+}
+
+.tqol-ah-day {
+  flex: none;
+  width: 34px;
+  color: #d0d0d0;
+  font-size: 11px;
+}
+
+.tqol-ah-hour {
+  flex: none;
+  width: 14px;
+  color: #c4c4c4;
+  font-size: 9px;
+  text-align: center;
+}
+
+.tqol-ah-cell {
+  flex: none;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  border: 1px solid #3c3c3c;
+}
+
+.tqol-ah-cell-none { background: #2e2e2e; }
+.tqol-ah-cell-low { background: #2f7d3b; border-color: #2f7d3b; }
+.tqol-ah-cell-fair { background: #6b6b6b; border-color: #6b6b6b; }
+.tqol-ah-cell-high { background: #a33a3a; border-color: #a33a3a; }

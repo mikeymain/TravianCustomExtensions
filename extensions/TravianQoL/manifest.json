@@ -6,7 +6,7 @@
 	},
 	"manifest_version": 3,
 	"name": "Travian QoL",
-	"version": "1.8.21",
+	"version": "1.8.37",
 	"description": "Collection of small quality-of-life tweaks for Travian. Each feature is independently toggleable.",
 	"permissions": ["storage", "contextMenus", "webRequest"],
 	"host_permissions": [
@@ -87,9 +87,16 @@
 				"features/resource-full-time/index.js",
 				"features/trade-route-production/core.js",
 				"features/trade-route-production/index.js",
+				"features/auction-house/core.js",
+				"features/auction-house/store-mine.js",
+				"features/auction-house/store.js",
+				"features/auction-house/stats.js",
+				"features/auction-house/persist.js",
+				"features/auction-house/panel.js",
+				"features/auction-house/index.js",
 				"content.js"
 			],
-			"css": ["features/loot-calc/styles.css"],
+			"css": ["features/loot-calc/styles.css", "features/auction-house/styles.css"],
 			"run_at": "document_end"
 		},
 		{
