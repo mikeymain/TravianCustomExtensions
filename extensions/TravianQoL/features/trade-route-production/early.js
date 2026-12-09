@@ -1,8 +1,7 @@
 // Runs at document_start on the resources page. Writes the net production
 // values as soon as the production table and the village list are parsed,
 // so the game's numbers never show first. The values stay hidden until then.
-// The hide is dropped when the feature is off, no routes are stored for this
-// server, or after REVEAL_FALLBACK_MS.
+// The hide is dropped when the feature is off or after REVEAL_FALLBACK_MS.
 (function () {
 	const core = window.TravianQoLTradeRoutes;
 	if (!core || !core.isResourcesPage()) return;
@@ -42,12 +41,8 @@
 			}
 			const key = core.storageKey();
 			chrome.storage.local.get(key, (local) => {
-				const routes = local?.[key];
-				if (chrome.runtime?.lastError || !routes || !Object.keys(routes).length) {
-					done();
-					return;
-				}
-				start(routes);
+				// No stored routes still renders, so the tooltip shows a zero change.
+				start(chrome.runtime?.lastError ? {} : local?.[key] || {});
 			});
 		});
 	} catch (_) {

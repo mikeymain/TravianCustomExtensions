@@ -78,19 +78,33 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 // When the content script lets the first Start click through, we observe
 // the request via chrome.webRequest, extract the endpoint and payload
 // structure, and store it for future intercepts.
-const START_FORMAT_KEY = 'travianQoL.startApiFormat';
-let startLearning = false;
+const START_FORMAT_KEY = 'travianQoL.startApiFormat.v2';
+const START_LEARN_WINDOW_MS = 10000;
+// { tabId, slotIds: Set<string>, until } while a learning click is pending.
+let startLearning = null;
 
 chrome.runtime.onMessage.addListener((request, sender) => {
 	if (!request || sender.id !== chrome.runtime.id) return;
-	if (request.action === 'qol_start_learn') {
-		startLearning = true;
-		// Auto-reset after 10 s — the request should arrive quickly.
-		setTimeout(() => {
-			startLearning = false;
-		}, 10000);
+	if (
+		request.action === 'qol_start_learn' &&
+		sender.tab?.id != null &&
+		Array.isArray(request.slotIds) &&
+		request.slotIds.length
+	) {
+		startLearning = {
+			tabId: sender.tab.id,
+			slotIds: new Set(request.slotIds.map(String)),
+			until: Date.now() + START_LEARN_WINDOW_MS,
+		};
 	}
 });
+
+// The slot-ID array must hold exactly the slots the user clicked Start on;
+// any other POST (statistics, other tabs) is ignored.
+function matchesLearnSlots(arr) {
+	if (arr.length !== startLearning.slotIds.size) return false;
+	return arr.every((id) => startLearning.slotIds.has(String(id)));
+}
 
 if (chrome.webRequest) {
 	const TRAVIAN_URLS = [
@@ -110,6 +124,11 @@ if (chrome.webRequest) {
 	chrome.webRequest.onBeforeRequest.addListener(
 		(details) => {
 			if (!startLearning) return;
+			if (Date.now() > startLearning.until) {
+				startLearning = null;
+				return;
+			}
+			if (details.tabId !== startLearning.tabId) return;
 			if (details.method !== 'POST') return;
 			if (!details.requestBody?.raw?.length) return;
 
@@ -138,7 +157,8 @@ if (chrome.webRequest) {
 					v.every(
 						(id) =>
 							typeof id === 'number' || /^\d+$/.test(String(id)),
-					),
+					) &&
+					matchesLearnSlots(v),
 			);
 			if (arrayFields.length === 0) return;
 
@@ -162,7 +182,7 @@ if (chrome.webRequest) {
 			}
 
 			chrome.storage.local.set({ [START_FORMAT_KEY]: format });
-			startLearning = false;
+			startLearning = null;
 		},
 		{ urls: TRAVIAN_URLS },
 		['requestBody'],

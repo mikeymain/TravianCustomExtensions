@@ -503,7 +503,7 @@ function makePanelDraggable(panel, handle) {
 
 // Refresh the hero summary line from the (possibly synced) input values
 function updateHeroSummary() {
-  const off = parseInt(document.getElementById("_vphero-off")?.value) || 0;
+  const off = (parseInt(document.getElementById("_vphero-off")?.value) || 0) + escortAttack();
   const hp = document.getElementById("_vpmax-hp")?.value ?? "100";
   const ts = document.getElementById("_vpts-lvl")?.value ?? "0";
   const tier = document.getElementById("_vphero-map")?.value ?? "0";
@@ -791,7 +791,11 @@ function createUI() {
     btn.textContent = open ? "Adjust" : "Done";
   });
 
-  document.getElementById("_vpescort-unit").addEventListener("change", saveSettings);
+  document.getElementById("_vpescort-unit").addEventListener("change", () => {
+    saveSettings();
+    updateHeroSummary();
+    renderResults();
+  });
 
   // Stepper buttons for panel inputs (Radius, Health, TS Level, Map Tier)
   div.addEventListener("click", (e) => {
@@ -903,8 +907,10 @@ function createUI() {
     saveSettings();
     renderResults();
   });
-  document.getElementById("_vpescort-enabled").addEventListener("change", (e) => {
+  document.getElementById("_vpescort-enabled").addEventListener("change", () => {
     saveSettings();
+    updateHeroSummary();
+    renderResults();
   });
 
   document.getElementById("_vpclear-db").onclick = clearDatabase;

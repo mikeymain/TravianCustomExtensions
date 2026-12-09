@@ -257,7 +257,7 @@
 		const stamp = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 		if (same(d, today)) return stamp;
 		if (same(d, tomorrow)) return `tomorrow ${stamp}`;
-		return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${stamp}`;
+		return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${stamp}`;
 	}
 
 	const outEl = document.getElementById('ca-out');

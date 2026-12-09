@@ -55,13 +55,13 @@ test('simulate-to-20 toggle lifts the level cap only when on', () => {
   assert.equal(B.plan(crop, [0, 0, 0, 0], 1, undefined, true)[0].to, 11);
 });
 
-function dorf1(stored = {}) {
-  const anchors = Object.entries(SAMPLE).map(([s, [gid, level]]) => {
+function dorf1(stored = {}, sample = SAMPLE, centre = '') {
+  const anchors = Object.entries(sample).map(([s, [gid, level]]) => {
     const uc = s === '12' || s === '13';
     return `<a class="notNow level colorLayer resourceField gid${gid} buildingSlot${s} ${uc ? 'underConstruction' : ''} level${uc ? level - 1 : level}" href="/slot?id=${s}"><div class="labelLayer">${level}</div></a>`;
   }).join('');
   const body = `<div class="villageList"><div class="listEntry active" data-did="77"><span class="name">Home</span></div></div>
-    <div id="resourceFieldContainer">${anchors}</div><table id="production"><tbody></tbody></table>`;
+    <div id="resourceFieldContainer">${anchors}${centre}</div><table id="production"><tbody></tbody></table>`;
   const dom = new JSDOM(`<html><head></head><body>${body}</body></html>`, { url: 'https://ts1.x1.europe.travian.com/dorf1.php', runScripts: 'outside-only' });
   const w = dom.window, local = { ...stored }, listeners = [];
   w.chrome = { storage: {
@@ -109,6 +109,20 @@ test('dorf1: saved per-village bonus is used, settings edits re-rank live', asyn
   h.w.close();
 });
 
+test('dorf1: the village centre glows when a boost building is the next step', async () => {
+  const host = 'ts1.x1.europe.travian.com';
+  const maxed = Object.fromEntries(Object.entries(SAMPLE).map(([slot, [gid]]) => [slot, [gid, 10]]));
+  const fields = Object.entries(maxed).map(([slot, [gid, level]]) => ({ slot: +slot, gid, level }));
+  const stored = { ['travianQoL.buildFields.' + host]: { 77: { name: 'Home', fields, buildings: { 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 15: 0, 37: 0 }, updatedAt: 1 } } };
+  const h = dorf1(stored, maxed, '<svg class="villageCenter"><path></path></svg>');
+  h.feature.init();
+  await wait(20);
+  assert.equal(h.doc.querySelectorAll('a.resourceField[data-tqol-bo]').length, 0, 'no field marked');
+  assert.ok(h.doc.querySelector('svg.villageCenter > path[data-tqol-bo="1"]'), 'village centre marked for the Grain Mill');
+  h.feature.destroy();
+  h.w.close();
+});
+
 test('boost buildings: suggested once their field is ready, and raise field bonus', () => {
   const B = loadCore();
   const crop10 = Array.from({ length: 6 }, (_, i) => ({ slot: i + 1, gid: 4, level: 10 }));
@@ -124,6 +138,12 @@ test('boost buildings: suggested once their field is ready, and raise field bonu
   assert.ok(saw === -1 || saw > wood10, 'sawmill only after woodcutter 10');
   assert.equal(B.plan(low, [0, 0, 0, 0], 3, { buildings: { 15: 3 } }).some((s) => s.name === 'Sawmill'), false, 'sawmill needs main building 5');
   assert.equal(B.boostPct({ 8: 5, 9: 2 }, 3), 35);
+});
+
+test('Hero\'s Mansion cost matches kirilloid T4', () => {
+  const B = loadCore();
+  assert.deepEqual([...B.MANSION.cost], [80, 120, 70, 90]);
+  assert.equal(B.MANSION.k, 1.33);
 });
 
 test('planned oasis: Hero\'s Mansion step to 10 for the first oasis', () => {

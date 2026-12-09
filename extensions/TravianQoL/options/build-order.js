@@ -21,27 +21,13 @@
 	const BOOST_DEPTH = 450;
 	const RES_NAMES = ['Lumber', 'Clay', 'Iron', 'Crop'];
 	const RES_FILES = ['lumber', 'clay', 'iron', 'crop'];
-	const OASIS_SLOTS = 3;
-	const GOLD_PCT = 25;
-	// Travian oasis types: bonus % per [lumber, clay, iron, crop].
-	const OASES = {
-		'': { label: 'None', bonus: [0, 0, 0, 0] },
-		l25: { label: 'Lumber 25%', bonus: [25, 0, 0, 0] },
-		c25: { label: 'Clay 25%', bonus: [0, 25, 0, 0] },
-		i25: { label: 'Iron 25%', bonus: [0, 0, 25, 0] },
-		f25: { label: 'Crop 25%', bonus: [0, 0, 0, 25] },
-		f50: { label: 'Crop 50%', bonus: [0, 0, 0, 50] },
-		lf: { label: 'Lumber 25% + Crop 25%', bonus: [25, 0, 0, 25] },
-		cf: { label: 'Clay 25% + Crop 25%', bonus: [0, 25, 0, 25] },
-		if: { label: 'Iron 25% + Crop 25%', bonus: [0, 0, 25, 25] },
-	};
-
 	const root = document.getElementById('bo-root');
 	const select = document.getElementById('bo-village');
 	const serverSelect = document.getElementById('bo-server');
 	const Server = window.TravianQoLServer;
 	const planner = window.TravianQoLBuildOrder;
 	if (!root || !select || !planner || !window.TravianQoLGuide4P) return;
+	const { OASES } = planner;
 	// Editable buildings: the five boosts (max 5). The Hero's Mansion level is
 	// always the one read in game.
 	const EDIT_BUILDINGS = Object.entries(planner.BOOSTS).map(([gid, b]) => ({ gid: Number(gid), name: b.name, res: b.res, max: 5 }));
@@ -66,7 +52,6 @@
 	}
 
 	const formatHours = (h) => (h < 48 ? `${Math.round(h)}h` : `${Math.round(h / 24)}d`);
-	const sumOf = (a) => a.reduce((x, y) => x + y, 0);
 
 	function formatAge(ms) {
 		const min = Math.round((Date.now() - ms) / 60000);
@@ -158,44 +143,17 @@
 	const current = () => villages.find((v) => v.value === select.value);
 
 	// setup = { oases: [{ type, owned }] x3, gold, buildings: {gid: level} | null }
-	// buildings null = use the levels read in game. Older saves stored oases
-	// as plain type strings (all owned).
-	function setupFor(v) {
-		const s = setupStore[v.host]?.[v.id] || {};
-		const oases = Array.from({ length: OASIS_SLOTS }, (_, i) => {
-			const o = s.oases?.[i];
-			const type = typeof o === 'string' ? o : o?.type;
-			return { type: type in OASES ? type : '', owned: typeof o === 'string' ? true : o?.owned !== false };
-		});
-		const gold = v.host in goldStore ? goldStore[v.host] : !!s.gold;
-		return { oases, gold, buildings: s.buildings && typeof s.buildings === 'object' ? s.buildings : null };
-	}
-
-	function buildingLevels(v, setup) {
-		const game = v.buildings || {};
-		const levels = { ...game };
-		for (const b of EDIT_BUILDINGS) levels[b.gid] = Number((setup.buildings || game)[b.gid]) || 0;
-		return levels;
-	}
-
-	// Bonus % that is not from boost buildings: owned oases and gold.
-	function ownBonus(setup) {
-		return [0, 1, 2, 3].map((r) => (setup.gold ? GOLD_PCT : 0)
-			+ sumOf(setup.oases.filter((o) => o.owned).map((o) => OASES[o.type].bonus[r])));
-	}
+	// buildings null = use the levels read in game.
+	const setupFor = (v) => planner.normalizeSetup(setupStore[v.host]?.[v.id], goldStore[v.host]);
+	const buildingLevels = (v, setup) => planner.buildingLevels(v.buildings, setup);
+	const ownBonus = planner.ownBonus;
 
 	function totalBonus(v, setup) {
 		const levels = buildingLevels(v, setup);
 		return ownBonus(setup).map((b, r) => b + planner.boostPct(levels, r));
 	}
 
-	function planExtra(v, setup) {
-		return {
-			buildings: buildingLevels(v, setup),
-			plannedOases: setup.oases.filter((o) => !o.owned && o.type).map((o) => OASES[o.type].bonus),
-			ownedOases: setup.oases.filter((o) => o.owned && o.type).length,
-		};
-	}
+	const planExtra = (v, setup) => planner.planExtra(v.buildings, setup);
 
 	const max20Of = (v) => !!max20Store[v.host]?.[v.id];
 

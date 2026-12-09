@@ -70,7 +70,7 @@ browser.tabs.onRemoved.addListener((tabId) => activeTabs.delete(tabId));
 
 // Gap between map tabs. Short gaps produce several karte.php loads per second
 // from one account, a server-side automation signal (TIM-04).
-const SPAWN_GAP_MS = [700, 1600];
+const SPAWN_GAP_MS = [350, 800];
 const spawnGap = () => SPAWN_GAP_MS[0] + Math.random() * (SPAWN_GAP_MS[1] - SPAWN_GAP_MS[0]);
 let spawnTimer = null;
 

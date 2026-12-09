@@ -11,7 +11,8 @@ const scripts = JSON.parse(
 	fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'),
 ).content_scripts[0].js;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const FORMAT_KEY = 'travianQoL.startApiFormat';
+const FORMAT_KEY = 'travianQoL.startApiFormat.v2';
+const LEGACY_FORMAT_KEY = 'travianQoL.startApiFormat';
 
 /** Minimal slot row with a data-slot-id and data-farm-list-id. */
 const slot = ({ id = '100', listId = '1', disabled = false, bounty = 50, units = [[3, 4, 2]], dist = '5.0' } = {}) =>
@@ -28,7 +29,7 @@ const slot = ({ id = '100', listId = '1', disabled = false, bounty = 50, units =
 const list = (rows) =>
 	`<div class="buildRallyPointFarmList"><div class="farmListWrapper"><table class="slots"><thead><tr><th class="state"></th><th class="lastRaid"></th></tr></thead><tbody>${rows}</tbody></table><button class="startFarmList">Start</button></div></div>`;
 
-function harness(body, stored = {}) {
+function harness(body, stored = {}, response = { ok: true, redirected: false, json: true }) {
 	const dom = new JSDOM(
 		`<html><body><div id="content">${body}</div></body></html>`,
 		{
@@ -60,6 +61,11 @@ function harness(body, stored = {}) {
 					cb?.();
 					return Promise.resolve();
 				},
+				remove: (keys, cb) => {
+					for (const k of [].concat(keys)) delete local[k];
+					cb?.();
+					return Promise.resolve();
+				},
 			},
 			onChanged: { addListener() {}, removeListener() {} },
 		},
@@ -73,7 +79,11 @@ function harness(body, stored = {}) {
 	// Mock fetch for sendRaid.
 	w.fetch = async (url, opts) => {
 		fetches.push({ url, opts });
-		return { ok: true };
+		return {
+			ok: response.ok,
+			redirected: response.redirected,
+			headers: { get: () => (response.json ? 'application/json' : 'text/html') },
+		};
 	};
 	const ctx = dom.getInternalVMContext();
 	for (const f of scripts) {
@@ -97,10 +107,10 @@ test('first click without stored format lets through and sends learn message', a
 		let propagated = false;
 		h.doc.addEventListener('click', () => { propagated = true; });
 		btn.dispatchEvent(ev);
-		assert.ok(
-			h.messages.some((m) => m.action === 'qol_start_learn'),
-			'sends learn message',
-		);
+		const learn = h.messages.find((m) => m.action === 'qol_start_learn');
+		assert.ok(learn, 'sends learn message');
+		assert.deepEqual([...learn.slotIds], ['100', '200'], 'learn message carries slot IDs');
+		assert.equal(learn.listId, '1', 'learn message carries list ID');
 		// The click was NOT intercepted (no stopPropagation), so it propagates.
 		assert.ok(propagated, 'click propagated through');
 		assert.equal(h.fetches.length, 0, 'no fetch sent');
@@ -183,6 +193,48 @@ test('Start All button is not intercepted', async () => {
 		h.close();
 	}
 });
+
+test('legacy stored format is removed and ignored', async () => {
+	const format = { url: 'https://example.com/api', bodyTemplate: {}, slotIdField: 'ids' };
+	const h = harness(list(slot({ id: '100' })), { [LEGACY_FORMAT_KEY]: format });
+	try {
+		await wait(20);
+		assert.ok(!(LEGACY_FORMAT_KEY in h.local), 'legacy key removed');
+		const btn = h.doc.querySelector('button.startFarmList');
+		btn.dispatchEvent(new h.w.MouseEvent('click', { bubbles: true, cancelable: true }));
+		await wait(10);
+		assert.equal(h.fetches.length, 0, 'legacy format not used');
+	} finally {
+		h.close();
+	}
+});
+
+for (const [name, response] of [
+	['HTTP error', { ok: false, redirected: false, json: true }],
+	['redirect', { ok: true, redirected: true, json: true }],
+	['HTML response', { ok: true, redirected: false, json: false }],
+]) {
+	test(`failed replay (${name}) forgets the format and re-enables Start`, async () => {
+		const format = { url: 'https://example.com/api', bodyTemplate: {}, slotIdField: 'ids' };
+		const h = harness(list(slot({ id: '100' })), { [FORMAT_KEY]: format }, response);
+		try {
+			await wait(20);
+			const btn = h.doc.querySelector('button.startFarmList');
+			btn.dispatchEvent(new h.w.MouseEvent('click', { bubbles: true, cancelable: true }));
+			await wait(10);
+			assert.equal(h.fetches.length, 1, 'replay attempted');
+			assert.ok(!(FORMAT_KEY in h.local), 'format forgotten');
+			assert.ok(!btn.classList.contains('disabled'), 'button re-enabled');
+			// Next click passes through natively (learning mode).
+			btn.dispatchEvent(new h.w.MouseEvent('click', { bubbles: true, cancelable: true }));
+			await wait(10);
+			assert.equal(h.fetches.length, 1, 'no second replay');
+			assert.ok(h.messages.some((m) => m.action === 'qol_start_learn'), 'back to learning');
+		} finally {
+			h.close();
+		}
+	});
+}
 
 // --- bag % sort tests ---
 

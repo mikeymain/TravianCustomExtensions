@@ -19,7 +19,9 @@
 //   FETCH  Pass: no monkey-patching of page's fetch/XHR
 //   MAIN   Pass: no code in page context
 (function () {
-	const FORMAT_KEY = 'travianQoL.startApiFormat';
+	const FORMAT_KEY = 'travianQoL.startApiFormat.v2';
+	// The old learner could store an unrelated POST; drop that value.
+	const LEGACY_FORMAT_KEY = 'travianQoL.startApiFormat';
 
 	let apiFormat = null; // { url, bodyTemplate, slotIdField, listIdField? }
 	let clickHandler = null;
@@ -63,10 +65,17 @@
 				credentials: 'include',
 				body: JSON.stringify(body),
 			});
-			return resp.ok;
+			const isJson = /json/i.test(resp.headers.get('content-type') || '');
+			return resp.ok && !resp.redirected && isJson;
 		} catch {
 			return false;
 		}
+	}
+
+	/** Forget a format that failed so the next click goes through natively. */
+	function forgetFormat() {
+		apiFormat = null;
+		chrome.storage.local.remove(FORMAT_KEY);
 	}
 
 	function onClick(ev) {
@@ -75,9 +84,16 @@
 
 		if (!apiFormat) {
 			// Learning mode: let this click through so the game sends its
-			// native request.  The background script will capture and store
-			// the API format for next time.
-			chrome.runtime.sendMessage({ action: 'qol_start_learn' });
+			// native request.  The background script stores the API format
+			// only if that request carries this list's slot IDs.
+			const learn = getListSlotIds(btn);
+			if (learn?.slotIds.length) {
+				chrome.runtime.sendMessage({
+					action: 'qol_start_learn',
+					listId: learn.listId,
+					slotIds: learn.slotIds,
+				});
+			}
 			return;
 		}
 
@@ -95,6 +111,7 @@
 				// Reload to sync the game UI with the server state.
 				location.assign(location.href);
 			} else {
+				forgetFormat();
 				btn.classList.remove('disabled');
 			}
 		});
@@ -104,7 +121,7 @@
 		id: 'farmlist-start-reorder',
 		label: 'Raid order follows sort',
 		description:
-			'When a sort is active the Start button sends raids in the display order instead of the game\'s native order. The first click in a session passes through normally so the extension can learn the API format.',
+			'When a sort is active the Start button sends raids in the display order instead of the game\'s native order. The first click passes through normally so the extension can learn the API format.',
 		init() {
 			const url = location.pathname + location.search;
 			const onFarmListUrl =
@@ -116,6 +133,7 @@
 			if (!onFarmListUrl && !hasFarmListDom) return;
 			if (clickHandler) return;
 
+			chrome.storage.local.remove(LEGACY_FORMAT_KEY);
 			// Load stored API format.
 			chrome.storage.local.get([FORMAT_KEY], (res) => {
 				apiFormat = res[FORMAT_KEY] || null;

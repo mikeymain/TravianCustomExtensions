@@ -36,6 +36,12 @@ function parseSmartDuration(input) {
     if (parts.length === 2) return parts[0] * 60 * 1000 + parts[1] * 1000;
   }
 
+  const unitMatch = str.match(/^(\d+(?:\.\d+)?)\s*([hms])$/i);
+  if (unitMatch) {
+    const units = { h: 3600000, m: 60000, s: 1000 };
+    return parseFloat(unitMatch[1]) * units[unitMatch[2].toLowerCase()];
+  }
+
   const num = parseFloat(str);
   if (!isNaN(num)) return num * 60 * 1000;
   return null;

@@ -246,7 +246,7 @@ Object.assign(
 		}
 
 		const shortDate = (ms) =>
-			new Date(ms).toLocaleString([], {
+			new Date(ms).toLocaleString("en-GB", {
 				month: "short",
 				day: "numeric",
 				hour: "2-digit",

@@ -1,11 +1,10 @@
-// Farm list oasis kills. Records the animals killed at each oasis target in
-// the past hour, read from each raid's report page. Shown in the Farm targets
-// settings tab, not on the farm list page.
+// Animal kill scraping. Records the animals killed at each oasis target in
+// the past three hours, read from each raid's report page. Shown in Farm targets.
 //
 // No raid is missed: besides the farm list's last raid, an oasis with a raid
 // in the last 30 minutes has its tile report list checked every 15-20
 // minutes on any game page (the tile lists every raid on it), and unread
-// reports from the last hour are read. Checks start only on a new raid and
+// reports from the last three hours are read. Checks start only on a new raid and
 // stop 30 minutes after the last one. All requests go one at a time with
 // randomised waits and pause while the tab is hidden.
 (function () {
@@ -219,8 +218,8 @@
 
 	window.TravianQoL.register({
 		id: 'farmlist-oasis-kills',
-		label: 'Farm list oasis kills',
-		description: 'Animals killed at each oasis in the past hour, in the Farm targets tab. Reads oasis raid reports in the background.',
+		label: 'Animal kill scraping',
+		description: 'Records animals killed at each oasis over the past 3 hours in Farm targets by reading oasis raid reports.',
 		init() {
 			if (!/\.travian\.com$/.test(location.hostname)) return;
 			stopped = false;

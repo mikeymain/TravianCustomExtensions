@@ -51,7 +51,7 @@
 	}
 
 	const pct = (v) => (v == null ? '–' : `${Math.round(v * 100)}%`);
-	const when = (ts) => new Date(ts).toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+	const when = (ts) => new Date(ts).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 	function td(text, cls) {
 		const el = document.createElement('td');

@@ -88,7 +88,6 @@ window.TravianQoLTradeRoutes = window.TravianQoLTradeRoutes || (function () {
 		if (!did || !cells) return false;
 		const balance = balancePerHour(routes, did);
 		removeCells();
-		if (balance.every((v) => v === 0)) return true;
 		injectStyle();
 		cells.forEach((cell, i) => {
 			const prod = parseNum(cell.textContent);

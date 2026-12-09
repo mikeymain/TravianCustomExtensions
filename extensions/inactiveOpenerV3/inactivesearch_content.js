@@ -337,7 +337,7 @@ async function collectAndOpen(openInBackground) {
 		if (visited.has(nextUrl)) break;
 		visited.add(nextUrl);
 
-		await new Promise((r) => setTimeout(r, jitter(400)));
+		await new Promise((r) => setTimeout(r, jitter(200)));
 		if (runId !== myRun) return;
 
 		try {
@@ -403,13 +403,15 @@ function unlistedVids(buttons) {
 const FARMLIST_START_BATCH = 4;
 const FARMLIST_MAX_BATCH = 10;
 const FARMLIST_RETRIES = 5;
+const FARMLIST_BATCH_DELAY = 500;
 
 // "Clicks" the list-plus button for every collected village, including those on
 // pages that were only fetched: sends the request the site's own button sends
 // (its jQuery handler in /js/app.js) and marks matching rows on this page the
 // way the button does. Requests go out in concurrent batches that grow by one
-// while the site keeps up; a 503/429 halves the batch, pauses (Retry-After or a
-// growing backoff) and requeues those villages. Returns false if the run was
+// while the site keeps up, with a short pause between successful batches; a
+// 503/429 halves the batch, pauses (Retry-After or a growing backoff) and
+// requeues those villages. Returns false if the run was
 // stopped; throws on the first rejected village so a sign-out or farmlist limit
 // is shown.
 async function addVillagesToFarmlist(vids, sid, myRun) {
@@ -461,6 +463,10 @@ async function addVillagesToFarmlist(vids, sid, myRun) {
 		if (busy.length === 0) {
 			busyStreak = 0;
 			batchSize = Math.min(FARMLIST_MAX_BATCH, batchSize + 1);
+			if (queue.length) {
+				await new Promise((r) => setTimeout(r, FARMLIST_BATCH_DELAY));
+				if (runId !== myRun) return false;
+			}
 			continue;
 		}
 		queue.unshift(...busy);

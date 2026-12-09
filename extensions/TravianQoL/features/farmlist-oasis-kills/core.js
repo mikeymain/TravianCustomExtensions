@@ -1,10 +1,10 @@
-// Farm list oasis kills: pure helpers. Animals killed come from the raid's
+// Animal kill scraping: pure helpers. Animals killed come from the raid's
 // report page: the defender (nature) table's dead row. Report links come from
 // the farm list (last raid) and from the oasis tile's report list, which
 // lists every raid on the tile.
 (function () {
 	const NATURE_NAMES = ['Rat', 'Spider', 'Snake', 'Bat', 'Wild boar', 'Wolf', 'Bear', 'Crocodile', 'Tiger', 'Elephant'];
-	const WINDOW_MS = 60 * 60 * 1000;
+	const WINDOW_MS = 3 * 60 * 60 * 1000;
 	const SEEN_KEEP = 40;
 	// Raid reports kept per oasis for the History tab.
 	const KILLS_KEEP = 2000;
@@ -85,8 +85,8 @@
 		return { ...entry, seen, kills: next };
 	}
 
-	/** Kills per species in the last hour, or null when no raid was read in it. */
-	function killsLastHour(entry, now = Date.now()) {
+	/** Kills per species in the last three hours, or null when none were read. */
+	function killsLastThreeHours(entry, now = Date.now()) {
 		const recent = (entry?.kills || []).filter((k) => now - k.t < WINDOW_MS);
 		if (recent.length === 0) return null;
 		return recent.reduce((sum, k) => sum.map((v, i) => v + (k.n[i] || 0)), Array(10).fill(0));
@@ -94,6 +94,6 @@
 
 	window.TravianQoLOasisKills = {
 		NATURE_NAMES, WINDOW_MS, KILLS_KEEP, isOasisRow, reportHref, reportId, rowCoords,
-		parseTravianDate, parseTileReports, parseKills, addReport, killsLastHour,
+		parseTravianDate, parseTileReports, parseKills, addReport, killsLastThreeHours,
 	};
 })();

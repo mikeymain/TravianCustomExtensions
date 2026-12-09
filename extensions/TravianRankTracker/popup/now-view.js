@@ -528,7 +528,7 @@ function renderWeekly(data, deltaCells) {
 	if (!body) return;
 	const items = data.top10 || [];
 	const meta = data.weeklyTimestamp ? `` : "";
-	const title = data.weeklyTimestamp ? `Weekly data observed: ${new Date(data.weeklyTimestamp).toLocaleString()}` : "";
+	const title = data.weeklyTimestamp ? `Weekly data observed: ${new Date(data.weeklyTimestamp).toLocaleString("en-GB")}` : "";
 	const rows = [groupRow("Weekly", meta, title)];
 
 	if (items.length === 0) rows.push(stateRow("empty", "No weekly data yet."));

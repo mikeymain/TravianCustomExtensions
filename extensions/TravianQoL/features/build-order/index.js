@@ -22,6 +22,9 @@
 	// Per-host { villageId: [starting guide step ids ticked by hand] }.
 	const GUIDE_PREFIX = 'travianQoL.buildGuide.';
 	const LAYOUT_KEY = 'travianQoL.buildGuideLayout';
+	// Per-host { villageId: setup } and per-host Plus flag, written by the settings tab.
+	const SETUP_PREFIX = 'travianQoL.buildOasis.';
+	const GOLD_PREFIX = 'travianQoL.buildGold.';
 	const VILLAGE_ENTRY = ':is(.villageList, #sidebarBoxVillageList, #sidebarBoxVillagelist) .listEntry:not(.group)';
 	const SLOT_SELECTOR = '#villageContent .buildingSlot:not(.top)';
 	const SLOT_HINT_ID = 'tqol-bo-slot-hint';
@@ -36,12 +39,7 @@
 }
 #resourceFieldContainer a.resourceField[data-tqol-bo="1"] .labelLayer,
 #resourceFieldContainer a:not(.resourceField)[data-tqol-bo="1"] {
-	box-shadow: 0 0 0 2px #ffd75e, 0 0 10px 4px rgba(255, 200, 40, .85);
-	animation: tqol-bo-glow 1.4s ease-in-out infinite alternate;
-}
-@keyframes tqol-bo-glow {
-	from { box-shadow: 0 0 0 2px #ffd75e, 0 0 6px 2px rgba(255, 200, 40, .6); }
-	to   { box-shadow: 0 0 0 2px #ffd75e, 0 0 16px 7px rgba(255, 200, 40, 1); }
+	box-shadow: 0 0 0 2px #ffd75e, 0 0 12px 5px rgba(255, 200, 40, .9);
 }
 #resourceFieldContainer svg.villageCenter:has(> path[data-tqol-bo="1"]) {
 	overflow: visible;
@@ -54,7 +52,6 @@
 }
 #resourceFieldContainer svg.villageCenter > path[data-tqol-bo="1"] {
 	filter: drop-shadow(0 0 4px #ffd75e) drop-shadow(0 0 8px rgba(255, 200, 40, .85));
-	animation: tqol-bo-pulse 1.4s ease-in-out infinite alternate;
 }
 #villageContent .buildingSlot[data-tqol-bo="1"] {
 	filter: drop-shadow(0 0 2px #412700) drop-shadow(0 0 4px #ffe176) drop-shadow(0 0 9px #ffb400);
@@ -91,15 +88,6 @@
 	color: #412700;
 	font-weight: bold;
 }
-@keyframes tqol-bo-pulse {
-	from { filter: drop-shadow(0 0 3px #ffd75e) drop-shadow(0 0 5px rgba(255, 200, 40, .6)); }
-	to   { filter: drop-shadow(0 0 5px #ffd75e) drop-shadow(0 0 12px rgba(255, 200, 40, 1)); }
-}
-@media (prefers-reduced-motion: reduce) {
-	#resourceFieldContainer a.resourceField[data-tqol-bo="1"] .labelLayer,
-	#resourceFieldContainer a:not(.resourceField)[data-tqol-bo="1"],
-	#resourceFieldContainer svg.villageCenter > path[data-tqol-bo="1"] { animation: none; }
-}
 `;
 
 	let observer = null;
@@ -115,6 +103,9 @@
 	let storedFields = null;
 	let storedSlots = null;
 	let storedLayout = {};
+	let storedBuildings = null;
+	let setupRaw = null;
+	let goldFlag;
 	let referenceLayout = {};
 	let guideReady = false;
 	let cpRequest = null;
@@ -174,7 +165,46 @@
 			if (!slot || !gid || !Number.isFinite(level)) continue;
 			out.push({ el: a, slot, gid, level: level + (a.classList.contains('underConstruction') ? 1 : 0) });
 		}
-		return out;
+		return rankClockwise(out);
+	}
+
+	const CLUSTER_LINK = 0.28; // complete-linkage distance, as a share of the field container width
+	const centre = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+	// Clockwise from 12 o'clock, 0..2π.
+	const angleOf = (p, o) => (Math.atan2(p.x - o.x, o.y - p.y) + 2 * Math.PI) % (2 * Math.PI);
+	const mean = (pts) => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length });
+
+	/** Groups nearby fields (complete linkage) into clusters. */
+	function clusterFields(items, limit) {
+		let groups = items.map((item) => [item]);
+		for (;;) {
+			let best = null;
+			for (let i = 0; i < groups.length; i++) {
+				for (let j = i + 1; j < groups.length; j++) {
+					const far = Math.max(...groups[i].flatMap((a) => groups[j].map((b) => Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y))));
+					if (far <= limit && (!best || far < best.far)) best = { i, j, far };
+				}
+			}
+			if (!best) return groups;
+			groups = groups.filter((_, k) => k !== best.i && k !== best.j).concat([groups[best.i].concat(groups[best.j])]);
+		}
+	}
+
+	/** Adds `rank`: clusters clockwise around the village, fields clockwise inside each cluster. */
+	function rankClockwise(fields) {
+		const box = document.getElementById('resourceFieldContainer')?.getBoundingClientRect();
+		if (!box?.width || fields.length < 2) return fields;
+		const items = fields.map((field) => ({ field, p: centre(field.el.getBoundingClientRect()) }));
+		const middle = centre(box);
+		let rank = 0;
+		const clusters = clusterFields(items, box.width * CLUSTER_LINK)
+			.map((group) => ({ group, c: mean(group.map((item) => item.p)) }))
+			.sort((a, b) => angleOf(a.c, middle) - angleOf(b.c, middle));
+		for (const { group, c } of clusters) {
+			group.sort((a, b) => angleOf(a.p, c) - angleOf(b.p, c));
+			for (const item of group) item.field.rank = rank++;
+		}
+		return fields;
 	}
 
 	function injectStyle() {
@@ -321,6 +351,7 @@
 	}
 
 	function renderVillage(buildings, slots) {
+		if (!guideOn()) return markTargets(plannedBuildingEl(buildings));
 		const target = guideOn() && storedFields ? guideTarget(storedFields, slots) : null;
 		if (target?.item.k === 'visit') {
 			return markTargets(buildings.find((b) => b.gid === target.item.g)?.el);
@@ -480,19 +511,44 @@
 		const building = new Set(fields.filter((f) => f.el.classList.contains('underConstruction')).map((f) => f.slot));
 		let next = null;
 		let village = null;
+		const villageCentre = () => document.querySelector('#resourceFieldContainer svg.villageCenter > path')
+			|| document.querySelector('#resourceFieldContainer a:is(.village, .villageCenter, [href="/village"], [href^="/dorf2.php"])');
 		if (useGuide) {
 			// Show the guide's next field even while the previous step is building.
 			const candidates = target?.item.n === 'all' ? fields.filter((f) => !building.has(f.slot)) : fields;
 			next = target?.item.k === 'f' ? window.TravianQoLGuide4P.pickField(target.step, target.item, candidates) : null;
-			if (target?.item.k === 'b' || target?.item.k === 'visit') {
-				village = document.querySelector('#resourceFieldContainer svg.villageCenter > path')
-					|| document.querySelector('#resourceFieldContainer a:is(.village, .villageCenter, [href="/village"], [href^="/dorf2.php"])');
-			}
+			if (target?.item.k === 'b' || target?.item.k === 'visit') village = villageCentre();
 		} else {
-			const steps = window.TravianQoLBuildOrder.plan(fields, bonuses, PLAN_DEPTH, undefined, forceMax);
-			next = steps.find((s) => s.kind === 'field' && !building.has(s.slot));
+			const step = nextPlanned(fields, building);
+			// A building or Hero's Mansion step is built in the village centre.
+			if (step?.kind === 'field') next = step;
+			else if (step) village = villageCentre();
 		}
 		markTargets(fields.find((f) => f.slot === next?.slot)?.el || village);
+	}
+
+	/**
+	 * First planned step that still needs starting: fields with an upgrade
+	 * queued are skipped. Plans buildings and oases once the village centre
+	 * has been seen; until then, fields only.
+	 */
+	function nextPlanned(fields, queued) {
+		const planner = window.TravianQoLBuildOrder;
+		const setup = planner.normalizeSetup(setupRaw, goldFlag);
+		const steps = storedBuildings
+			? planner.plan(fields, planner.ownBonus(setup), PLAN_DEPTH, planner.planExtra(storedBuildings, setup), forceMax)
+			: planner.plan(fields, bonuses, PLAN_DEPTH, undefined, forceMax);
+		return steps.find((s) => s.kind !== 'field' || !queued.has(s.slot)) || null;
+	}
+
+	/** Village-centre slot for the next planned building step, or null. */
+	function plannedBuildingEl(buildings) {
+		if (!storedFields) return null;
+		const queued = new Set(storedFields.filter((f) => f.building).map((f) => f.slot));
+		const step = nextPlanned(storedFields, queued);
+		if (!step || step.kind === 'field') return null;
+		const gid = step.kind === 'oasis' ? window.TravianQoLBuildOrder.MANSION.gid : step.gid;
+		return pickBuildingSlot({ k: 'b', g: gid, n: 1, to: step.to }, buildings)?.el || null;
 	}
 
 	function observeBuildChanges(container, update) {
@@ -516,12 +572,13 @@
 
 	/** Loads the guide state and village snapshot. */
 	function guideKeys() {
-		return [GUIDE_PREFIX + location.host, fieldsKey(), LAYOUT_KEY];
+		return [GUIDE_PREFIX + location.host, fieldsKey(), LAYOUT_KEY, SETUP_PREFIX + location.host, GOLD_PREFIX + location.host];
 	}
 
 	function applyGuideSnapshot(snap) {
 		storedFields = snap?.fields || null;
 		storedSlots = snap?.slots || null;
+		storedBuildings = snap?.buildings || null;
 		storedLayout = snap?.layout || {};
 		farmProgress = { ...(snap?.farmResearch && { farmResearch: true }), ...(snap?.farmTraining && { farmTraining: true }),
 			...(snap?.farmTrainer && { farmTrainer: snap.farmTrainer }) };
@@ -534,6 +591,8 @@
 			guideManual = new Set(res?.[guideKey]?.[villageId()] || []);
 			applyGuideSnapshot(res?.[snapKey]?.[villageId()]);
 			referenceLayout = res?.[LAYOUT_KEY] || {};
+			setupRaw = res?.[SETUP_PREFIX + location.host]?.[villageId()] || null;
+			goldFlag = res?.[GOLD_PREFIX + location.host];
 			guideReady = true;
 			done();
 		};
@@ -546,9 +605,11 @@
 		const guideKey = GUIDE_PREFIX + location.host;
 		const snapKey = fieldsKey();
 		return (changes, area) => {
-			if (area !== 'local' || !(changes[guideKey] || changes[snapKey] || changes[LAYOUT_KEY])) return;
+			if (area !== 'local' || !(changes[guideKey] || changes[snapKey] || changes[LAYOUT_KEY] || changes[SETUP_PREFIX + location.host] || changes[GOLD_PREFIX + location.host])) return;
 			if (changes[guideKey]) guideManual = new Set(changes[guideKey].newValue?.[villageId()] || []);
 			if (changes[LAYOUT_KEY]) referenceLayout = changes[LAYOUT_KEY].newValue || {};
+			if (changes[SETUP_PREFIX + location.host]) setupRaw = changes[SETUP_PREFIX + location.host].newValue?.[villageId()] || null;
+			if (changes[GOLD_PREFIX + location.host]) goldFlag = changes[GOLD_PREFIX + location.host].newValue;
 			if (changes[snapKey]) {
 				applyGuideSnapshot(changes[snapKey].newValue?.[villageId()]);
 			}

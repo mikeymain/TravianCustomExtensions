@@ -108,28 +108,23 @@ function calculateMetrics(oasis, s) {
   const dy = torusDelta(oasis.y, s.cy);
   const dist = Math.sqrt(dx * dx + dy * dy);
 
-  const finalDef = oasisDefense(oasis.animals, heroIsMounted() ? 1 : 0);
-  const heroOff = Math.max(1, s.heroOff);
-  const isHeroStronger = heroOff > finalDef;
-  const ratio = isHeroStronger ? finalDef / heroOff : heroOff / finalDef;
-  const L = Math.pow(ratio, 1.5);
-  const NKP = isHeroStronger ? 1 / (1 + L) : L / (1 + L);
+  // The escort unit fights beside the hero: its attack adds to the total and
+  // its type shifts the infantry/cavalry split the animals defend against.
+  const attack = teamAttack(s.escort ?? [], { off: s.heroOff, mounted: heroIsMounted() });
 
-  let realizedRes = 0,
-    realizedXP = 0;
-  oasis.animals.forEach((u) => {
-    const stats = ANIMAL_STATS[u.id];
-    const killed = Math.round(u.count * NKP);
-    realizedRes += stats.res * killed;
-    realizedXP += stats.xp * killed;
-  });
+  // The hero marches at the pace of the slowest member, including the escort.
+  const timeHours = teamMarchHours(s.escort ?? [], { speed: s.speed, mounted: heroIsMounted() }, dist, s.tsLvl);
 
-  let hpLoss = isHeroStronger ? (100 * L) / (1 + L) : 100 * (1 - L / (1 + L));
-  hpLoss = Math.max(0, Math.min(100, hpLoss - s.dmgRed));
-
-  let timeHours = 0;
-  if (dist <= 20) timeHours = dist / s.speed;
-  else timeHours = 20 / s.speed + (dist - 20) / (s.speed * (1 + 0.1 * s.tsLvl));
+  // Fight the animals expected at arrival: those scanned plus what spawns
+  // between the scan and the hero arriving (same forecast as the troops tab).
+  // Rewards stay on the scanned animals, so the estimate does not count loot
+  // that may not be there.
+  // Worst case drives score, sorting and the HP filter; "now" is the same raid
+  // against only the animals seen at the scan, shown as the other end of a range.
+  const arrival = arrivalAnimals(oasis, timeHours * 60, attack.cavShare);
+  const worst = heroFight(arrival.animals, oasis.animals, attack, s.dmgRed);
+  const now = arrival.reserve ? heroFight(oasis.animals, oasis.animals, attack, s.dmgRed) : worst;
+  const { res: realizedRes, xp: realizedXP, hpLoss } = worst;
 
   const oneWayMinutes = Math.max(1, Math.round(timeHours * 60));
 
@@ -140,7 +135,7 @@ function calculateMetrics(oasis, s) {
   const rpm = realizedRes / roundTripMinutes;
 
   // Resources per HP point spent
-  const resPerHp = hpLoss > 1 ? Math.round(realizedRes / hpLoss) : realizedRes;
+  const resPerHp = resPerHpOf(worst);
 
   // Risk-adjusted RPM scoring
   const { hp: riskHp } = getRiskThresholds(s.riskLevel);
@@ -156,10 +151,42 @@ function calculateMetrics(oasis, s) {
     xp: realizedXP,
     hp: hpLoss.toFixed(0),
     time: (timeHours * 60).toFixed(1),
+    spawnReserve: arrival.reserve,
+    spawnSpecies: arrival.species,
     resPerHp: resPerHp,
+    now: { res: now.res, xp: now.xp, hp: now.hpLoss.toFixed(0), resPerHp: resPerHpOf(now) },
     rawScore: rawScore,
     score: 0,
   };
+}
+
+// One hero raid: the hero (and escort) fight `fightAnimals`; loot and XP come
+// from the share of `rewardAnimals` killed, so expected spawns raise the defence
+// without adding loot that may not be there.
+function heroFight(fightAnimals, rewardAnimals, attack, dmgRed) {
+  const def = oasisDefense(fightAnimals, attack.cavShare);
+  const off = Math.max(1, attack.total);
+  const isHeroStronger = off > def;
+  const L = Math.pow(isHeroStronger ? def / off : off / def, 1.5);
+  const killFrac = isHeroStronger ? 1 / (1 + L) : L / (1 + L);
+  let res = 0, xp = 0;
+  rewardAnimals.forEach(({ id, count }) => {
+    const killed = Math.round(count * killFrac);
+    res += ANIMAL_STATS[id].res * killed;
+    xp += ANIMAL_STATS[id].xp * killed;
+  });
+  const rawLoss = isHeroStronger ? (100 * L) / (1 + L) : 100 * (1 - L / (1 + L));
+  return { res, xp, hpLoss: Math.max(0, Math.min(100, rawLoss - dmgRed)) };
+}
+
+function resPerHpOf({ res, hpLoss }) {
+  return hpLoss > 1 ? Math.round(res / hpLoss) : res;
+}
+
+// "a" when both ends match, else "low–high"; `fmt` formats each number.
+function rangeText(a, b, fmt = String) {
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  return lo === hi ? fmt(lo) : `${fmt(lo)}–${fmt(hi)}`;
 }
 
 const _serverSpeed = (() => {
@@ -242,11 +269,23 @@ function raidOutcome(animals, troopUnits, hero, rewardAnimals = animals) {
   };
 }
 
+// Huns tribe bonus: a mounted hero leading an all-cavalry army gives the hero
+// and every unit +3 fields/hour, scaled by server speed. A hero alone or any
+// infantry in the army gets nothing.
+const HUNS_TRIBE_ID = 7;
+const HUNS_MOUNTED_SPEED_BONUS = 3;
+let _ownTribeId = null;
+function hunsSpeedBonus(units, hero) {
+  if (!hero?.mounted || units.length === 0 || !units.every((u) => u.cav)) return 0;
+  _ownTribeId ??= detectTribe();
+  return _ownTribeId === HUNS_TRIBE_ID ? HUNS_MOUNTED_SPEED_BONUS * _serverSpeed : 0;
+}
+
 function teamMarchHours(troopUnits, hero, dist, tsLvl) {
-  const speeds = troopUnits
-    .filter(({ count }) => count > 0)
-    .map(({ unit }) => unit.spd * _serverSpeed);
-  if (hero) speeds.push(hero.speed);
+  const units = troopUnits.filter(({ count }) => count > 0).map(({ unit }) => unit);
+  const bonus = hunsSpeedBonus(units, hero);
+  const speeds = units.map((unit) => unit.spd * _serverSpeed + bonus);
+  if (hero) speeds.push(hero.speed + bonus);
   return marchHours(dist, speeds.length > 0 ? Math.min(...speeds) : 1, tsLvl);
 }
 
@@ -478,6 +517,7 @@ function renderHeroTab() {
       HERO_HP_BUFFER,
     tsLvl: parseInt(document.getElementById("_vpts-lvl").value) || 0,
     speed: parseInt(document.getElementById("_vpspeed").value) || 7,
+    escort: escortTeam(),
     riskLevel: parseInt(document.getElementById("_vprisk")?.value) || 3,
   };
 
@@ -544,17 +584,22 @@ function renderHeroTab() {
     const scoreClass = getScoreClass(o.rawScore);
     const targetMapId = (-o.y + halfMap) * MAP_SIZE + (o.x + halfMap) + 1;
     const didParam = villageDid ? `&newdid=${villageDid}` : "";
+    const spawn = o.spawnReserve
+      ? `<span title="Expected to spawn before the hero arrives">+${escapeHTML(String(o.spawnReserve))} ${escapeHTML(ANIMAL_STATS[o.spawnSpecies].name.toLowerCase())}</span>`
+      : "";
+    // Ranges run between the animals seen now and the worst case with spawns.
+    const rangeTitle = o.spawnReserve ? ' title="Now – with expected spawns"' : "";
     const meta = _metaHTML(
       o,
-      `<span class="${hpCls}">−${escapeHTML(o.hp)}% hp</span>`,
+      `<span class="${hpCls}"${rangeTitle}>−${escapeHTML(rangeText(Number(o.now.hp), Number(o.hp)))}% hp</span>${spawn}`,
     );
     const stats =
       `<span>score <b class="_vpresult-xp">${escapeHTML(String(o.rawScore.toFixed(0)))}</b></span>` +
-      `<span>xp <b class="_vpresult-xp">${escapeHTML(String(o.xp))}</b></span>` +
-      `<span>res/hp <b style="color:#cfd3d8">${escapeHTML(String(o.resPerHp))}</b></span>`;
+      `<span${rangeTitle}>xp <b class="_vpresult-xp">${escapeHTML(rangeText(o.now.xp, o.xp))}</b></span>` +
+      `<span${rangeTitle}>res/hp <b style="color:#cfd3d8">${escapeHTML(rangeText(o.now.resPerHp, o.resPerHp))}</b></span>`;
     html += _resultRowHTML({
       scoreClass,
-      value: `+${escapeHTML(o.res.toLocaleString())}`,
+      value: `+${escapeHTML(rangeText(o.now.res, o.res, (n) => n.toLocaleString()))}`,
       unit: "res",
       meta,
       score: escapeHTML(String(o.xp)),
@@ -567,26 +612,42 @@ function renderHeroTab() {
 
   container.innerHTML = html;
 
-  const rk = rallyKey();
   container.querySelectorAll("._vprally-go").forEach((a) => {
     a.addEventListener("click", () => {
       const payload = { hero: true, ts: Date.now() };
       const troops = getEscortTroops();
       if (Object.keys(troops).length) payload.troops = troops;
-      sessionStorage.setItem(
-        rk,
-        JSON.stringify(payload),
-      );
+      stashRallyPayload(a.href, payload);
     });
   });
 }
 
-function getEscortTroops(troops = {}) {
-  if (!document.getElementById("_vpescort-enabled")?.checked) return troops;
-  const tribe = TROOP_DATA[detectTribe()];
+// The unit "add 1 unit" sends with the hero, or null when the toggle is off.
+function getEscortUnit() {
+  if (!document.getElementById("_vpescort-enabled")?.checked) return null;
+  const tribeId = detectTribe();
   const choice = document.getElementById("_vpescort-unit")?.value;
   const defaultIds = { 1: "u5", 2: "u11", 3: "u24", 6: "u55", 7: "u64", 8: "u75" };
-  const unit = tribe?.units.find((u) => u.id === (choice && choice !== "default" ? choice : defaultIds[detectTribe()]));
+  const id = choice && choice !== "default" ? choice : defaultIds[tribeId];
+  return TROOP_DATA[tribeId]?.units.find((u) => u.id === id) ?? null;
+}
+
+// The escort as a one-unit team, with its smithy level, or [] when off.
+function escortTeam() {
+  const unit = getEscortUnit();
+  if (!unit) return [];
+  const smithyLvl = parseInt(document.getElementById(`_vpsmithy-${unit.id}`)?.value) || 0;
+  return [{ unit, count: 1, smithyLvl }];
+}
+
+// Attack of the escort unit including its smithy upgrade, 0 when off.
+function escortAttack() {
+  const [member] = escortTeam();
+  return member ? Math.round(troopAttack(member.unit, member.smithyLvl)) : 0;
+}
+
+function getEscortTroops(troops = {}) {
+  const unit = getEscortUnit();
   if (unit) {
     const slot = ((parseInt(unit.id.substring(1)) - 1) % 10) + 1;
     troops[slot] = (parseInt(troops[slot]) || 0) + 1;
@@ -824,7 +885,6 @@ function renderTroopTabPreview(
 
   let html = _countLineHTML(animalsInRadiusTroop, topList.length);
 
-  const rk = rallyKey();
   const halfMap = (MAP_SIZE - 1) / 2;
   const villageDid = getSelectedVillageDid();
 
@@ -865,14 +925,11 @@ function renderTroopTabPreview(
 
   container.querySelectorAll("._vprally-go").forEach((a) => {
     a.addEventListener("click", () => {
-      sessionStorage.setItem(
-        rk,
-        JSON.stringify({
-          troops: getEscortTroops({ [a.dataset.slot]: a.dataset.count }),
-          hero: !!hero,
-          ts: Date.now(),
-        }),
-      );
+      stashRallyPayload(a.href, {
+        troops: { [a.dataset.slot]: a.dataset.count },
+        hero: !!hero,
+        ts: Date.now(),
+      });
     });
   });
 }
@@ -1025,7 +1082,6 @@ function renderTroopTab() {
 
   container.innerHTML = html;
 
-  const rk = rallyKey();
   const troops = {};
   troopUnits.forEach(({ unit, count }) => {
     const slot = ((parseInt(unit.id.substring(1)) - 1) % 10) + 1;
@@ -1036,13 +1092,13 @@ function renderTroopTab() {
   container.querySelectorAll("._vprally-go").forEach((a) => {
     a.addEventListener("click", () => {
       const payload = {
-        troops: getEscortTroops(troops),
+        troops,
         ts: Date.now(),
       };
       if (isHeroEnabled) {
         payload.hero = true;
       }
-      sessionStorage.setItem(rk, JSON.stringify(payload));
+      stashRallyPayload(a.href, payload);
     });
   });
 }

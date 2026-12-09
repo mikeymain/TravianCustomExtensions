@@ -1,4 +1,4 @@
-// Farm list oasis kills. Row markup follows the live farm list and report
+// Animal kill scraping. Row markup follows the live farm list and report
 // pages (2026-11-27), with names, coordinates and ids replaced.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -112,14 +112,18 @@ test('nothing is fetched while the tab is hidden', async () => {
   } finally { h.close(); }
 });
 
-test('kills older than an hour drop out', () => {
+test('kills from the last three hours are included', () => {
   const h = harness('');
   try {
     const k = h.w.TravianQoLOasisKills;
     const now = Date.now();
-    const entry = { seen: [], kills: [{ t: now - 2 * 3600000, n: [9, 0, 0, 0, 0, 0, 0, 0, 0, 0] }, { t: now - 60000, n: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0] }] };
-    assert.equal(k.killsLastHour(entry, now)[0], 1);
-    assert.equal(k.killsLastHour({ seen: [], kills: [] }, now), null);
+    const entry = { seen: [], kills: [
+      { t: now - 4 * 3600000, n: [30, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { t: now - 2 * 3600000, n: [9, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      { t: now - 60000, n: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    ] };
+    assert.equal(k.killsLastThreeHours(entry, now)[0], 10);
+    assert.equal(k.killsLastThreeHours({ seen: [], kills: [] }, now), null);
   } finally { h.close(); }
 });
 
@@ -132,17 +136,21 @@ test('the tile sweep reads raids the farm list missed, with their own times', as
   const tile = `<div id="tileDetails"><table><tbody>${tileRow('t3', now - 5 * 60000)}${tileRow('t2', now - 10 * 60000)}${tileRow('r1', now - 15 * 60000)}${tileRow('old', now - 2 * 3600000)}</tbody></table></div>`;
   const h = harness('', {
     stored: { [KEY]: { [ID]: { seen: ['r1'], kills: [], x: -25, y: -70, raidAt: now - 60000 } } },
-    reports: { t2: natureReport([1, 0, 0, 0, 0, 0, 0, 0, 0, 0]), t3: natureReport([0, 2, 0, 0, 0, 0, 0, 0, 0, 0]) },
+    reports: {
+      old: natureReport([3, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      t2: natureReport([1, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      t3: natureReport([0, 2, 0, 0, 0, 0, 0, 0, 0, 0]),
+    },
     tile,
   });
   try {
     await wait(300);
     const reportFetches = h.fetched.filter(u => u.includes('/report?id='));
     assert.ok(h.fetched.some(u => u.endsWith('/api/v1/map/tile-details')), 'tile checked');
-    assert.deepEqual(reportFetches.map(u => new URL(u).searchParams.get('id')).sort(), ['t2', 't3'], 'only unseen raids from the last hour');
+    assert.deepEqual(reportFetches.map(u => new URL(u).searchParams.get('id')).sort(), ['old', 't2', 't3'], 'only unseen raids from the last three hours');
     const entry = h.local[KEY][ID];
-    assert.equal(entry.kills.length, 2);
-    assert.ok(entry.kills.every(k => now - k.t < 11 * 60000 && now - k.t > 60000), 'kill times come from the tile list');
+    assert.equal(entry.kills.length, 3);
+    assert.ok(entry.kills.every(k => now - k.t < 3 * 3600000 && now - k.t > 60000), 'kill times come from the tile list');
     assert.ok(entry.tileAt >= now, 'tile check claimed');
     const fills = h.local['travianQoL.raidFill'][ID];
     assert.deepEqual([...fills.map(f => f.key)], ['old', 'r1', 't2', 't3'], 'tile raids added to bag fill, oldest first');

@@ -665,6 +665,7 @@ function handleMessage(msg, sender, sendResponse) {
         if (delay) {
           const now = Date.now();
           const previousTime = alarmToEdit.scheduledTime;
+          if (alarmToEdit.customType === "farmlist") alarmToEdit.recurring = delay;
           alarmToEdit.scheduledTime = now + delay;
           logFarmRestart(alarmToEdit, "EDIT_ALARM", previousTime, sender);
           alarmToEdit.createdAt = now;

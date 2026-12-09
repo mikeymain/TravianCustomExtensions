@@ -69,7 +69,7 @@
 				week = wk;
 				segment.push(`${sx(s.t).toFixed(1)},${sy(s.value).toFixed(1)}`);
 				const dot = el("circle", { cx: sx(s.t), cy: sy(s.value), r: 3, fill: colour });
-				dot.append(el("title", {}, `${p.name} · ${fmt(s.value)} · #${s.rank} · ${new Date(s.t).toLocaleString()}`));
+				dot.append(el("title", {}, `${p.name} · ${fmt(s.value)} · #${s.rank} · ${new Date(s.t).toLocaleString("en-GB")}`));
 				nodes.push(dot);
 			}
 			flush();
@@ -146,7 +146,7 @@
 				lastWeek: fmt(p.weeks[lastWeek]), total: fmt(p.total),
 				weeks: Object.keys(p.weeks).length, captures: p.appearances,
 				villageCount: snap ? villages.length : "—", pop: snap ? fmt(villages.reduce((s, v) => s + v.pop, 0)) : "—",
-				villages: villages.map((v) => `${v.x}|${v.y}`).join(" "), seen: new Date(p.last).toLocaleString(),
+				villages: villages.map((v) => `${v.x}|${v.y}`).join(" "), seen: new Date(p.last).toLocaleString("en-GB"),
 			};
 		});
 		return {
@@ -156,7 +156,7 @@
 				drawMap(players, colours, snap);
 				legend(players, colours);
 				if (!history.length) return "No Top 10 captures yet. Open Statistics → Player(s) → Top 10 in the game.";
-				return `${history.length} captures · ${weeks.length} weeks · ${players.length} players · last capture ${new Date(latestCapture.t).toLocaleString()}` +
+				return `${history.length} captures · ${weeks.length} weeks · ${players.length} players · last capture ${new Date(latestCapture.t).toLocaleString("en-GB")}` +
 					(snapshotTime ? ` · villages from map.sql ${snapshotTime}` : " · no map.sql snapshot for villages");
 			},
 		};

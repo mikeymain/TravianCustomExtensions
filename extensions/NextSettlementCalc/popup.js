@@ -422,7 +422,7 @@
 			targetDate = new Date(now + result.seconds * 1000);
 			dom.timeRemaining.textContent = formatDuration(result.seconds);
 			dom.targetDate.textContent = Number.isFinite(targetDate.getTime())
-				? targetDate.toLocaleString([], {
+				? targetDate.toLocaleString("en-GB", {
 						weekday: "short",
 						month: "short",
 						day: "numeric",

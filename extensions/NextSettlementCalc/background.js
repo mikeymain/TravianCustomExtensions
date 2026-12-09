@@ -137,10 +137,10 @@ async function refreshProtectionStart(origin) {
                 console.log("NSC protection detection:", {
                     observed,
                     previousStart: data.accountStart
-                        ? new Date(data.accountStart).toLocaleString()
+                        ? new Date(data.accountStart).toLocaleString("en-GB")
                         : null,
                     inferredStart: protectionStart
-                        ? new Date(protectionStart).toLocaleString()
+                        ? new Date(protectionStart).toLocaleString("en-GB")
                         : null,
                 });
 

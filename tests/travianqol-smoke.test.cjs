@@ -281,7 +281,7 @@ test('trade routes are recorded on the marketplace and shown in the production t
   const row = n => `<tr><td class="resources"><div><div><i class="lumber_small"></i><span class="value">${n}</span></div><div><i class="clay_small"></i><span class="value">${n}</span></div><div><i class="iron_small"></i><span class="value">0</span></div><div><i class="crop_small"></i><span class="value">${n * 2}</span></div></div></td></tr>`;
   const routes = `<div id="tradeRoutes">
     <div class="tradeRouteCollection"><div class="headline"><a href="/building?id=17&t=3&newdid=200">v3</a></div>
-      <form><table><tbody>${row(120).repeat(4)}<tr><td class="addRoute">Add</td></tr></tbody></table></form></div>
+      <form><table><tbody>${row(120).repeat(4)}${row(999).replace("<tr>", "<tr class=\"deactivated\">")}<tr><td class="addRoute">Add</td></tr></tbody></table></form></div>
     <div class="tradeRouteCollection"><div class="headline"><a href="/building?id=17&t=3&newdid=300">v1</a></div></div>
   </div>`;
   const stored = { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': { 100: { targets: { 300: { name: 'v1', perDay: [24, 0, 0, 0] } } } } };
@@ -350,4 +350,16 @@ test('early script writes net values as soon as the table is parsed', async () =
   assert.deepEqual(run('', routes), { hidden: true, first: undefined }, 'stays hidden until the table is parsed');
   assert.deepEqual(run(table, {}), { hidden: false, first: '100' });
   assert.deepEqual(run(table, routes, { 'trade-route-production': false }), { hidden: false, first: '100' });
+});
+
+test('production tooltip shows with no trade routes stored', async () => {
+  const village = '<div class="villageList"><div class="listEntry village active" data-did="100"><span class="name">v</span></div></div>';
+  const rows = [238, 268, 238, 3980].map(n => `<tr><td class="num">${n}</td></tr>`).join('');
+  const h = harness('/resources', village + `<table id="production"><tbody>${rows}</tbody></table>`, {});
+  try {
+    await wait(20);
+    const span = h.doc.querySelector('#production td.num span');
+    assert.equal(span.textContent, '238');
+    assert.equal(span.title, 'Production 238, trade routes 0');
+  } finally { h.close(); }
 });

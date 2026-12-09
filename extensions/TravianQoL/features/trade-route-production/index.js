@@ -30,10 +30,10 @@
 		return RESOURCE_CLASSES.findIndex((name) => cls.includes(name));
 	}
 
-	/** Daily totals [w, c, i, cr] of one expanded route group. */
+	/** Daily totals [w, c, i, cr] of one expanded route group; deactivated departures are skipped. */
 	function groupDailyTotals(group) {
 		const totals = [0, 0, 0, 0];
-		group.querySelectorAll('tbody td.resources').forEach((cell) => {
+		group.querySelectorAll('tbody tr:not(.deactivated) td.resources').forEach((cell) => {
 			cell.querySelectorAll('.value').forEach((valueEl, pos) => {
 				const idx = resourceIndex(valueEl.parentElement?.querySelector('i'));
 				const value = parseNum(valueEl.textContent);

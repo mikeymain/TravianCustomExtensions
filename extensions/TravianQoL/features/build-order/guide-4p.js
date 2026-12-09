@@ -168,14 +168,16 @@
 	}
 
 	// Candidate closest to the target level: it finishes soonest.
-	const closest = (list) => [...list].sort((a, b) => b.level - a.level || (a.slot ?? 0) - (b.slot ?? 0))[0] || null;
+	// Ties go by `rank` (clockwise by cluster) when the page supplied it, else slot.
+	const order = (a, b) => (a.rank ?? a.slot ?? 0) - (b.rank ?? b.slot ?? 0);
+	const closest = (list) => [...list].sort((a, b) => b.level - a.level || order(a, b))[0] || null;
 
 	/** Resource field to upgrade for an unmet field need, or null. */
 	function pickField(step, item, fields) {
 		if (item.n === 'all') {
 			const eligible = fields.filter((field) => step.need.some((need) =>
 				need.k === 'f' && need.n === 'all' && need.g === field.gid && field.level < need.to));
-			return eligible.sort((a, b) => a.level - b.level || a.slot - b.slot)[0] || null;
+			return eligible.sort((a, b) => a.level - b.level || order(a, b))[0] || null;
 		}
 		return closest(fields.filter((field) => field.gid === item.g && field.level < item.to));
 	}

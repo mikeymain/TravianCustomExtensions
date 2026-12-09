@@ -1,6 +1,6 @@
 // Farm targets tab: one row per farm list target, joining the details the
 // farm list page records (farmlist-raid-fill) with its bag fill history and,
-// for oases, the animals killed in the past hour (farmlist-oasis-kills).
+// for oases, the animals killed in the past 3 hours (farmlist-oasis-kills).
 (function () {
 	const TARGETS_KEY = 'travianQoL.farmTargets';
 	const FILL_KEY = 'travianQoL.raidFill';
@@ -34,7 +34,7 @@
 		{ key: 'sumBounty', label: 'Sum', num: true },
 		{ key: 'fill', label: 'Bag fill', num: true },
 		{ key: 'raids', label: 'Raids', num: true },
-		{ key: 'kills', label: 'Kills 1h', num: true },
+		{ key: 'kills', label: 'Kills 3h', num: true },
 		{ key: 'seenAt', label: 'Updated', num: true },
 	];
 
@@ -46,7 +46,7 @@
 			.filter(([id]) => id.startsWith(`${host}|`))
 			.map(([id, t]) => {
 				const raids = fills?.[id] || [];
-				const killed = t.oasis ? oasisKills?.killsLastHour(kills?.[id], now) : null;
+				const killed = t.oasis ? oasisKills?.killsLastThreeHours(kills?.[id], now) : null;
 				return {
 					id,
 					...t,

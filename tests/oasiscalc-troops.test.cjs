@@ -160,3 +160,55 @@ test('one-way travel, tournament square, and scan age change the defence forecas
   assert.ok(plans[0].defense > plans[1].defense);
   assert.equal(plans[2].forecast.reserve, plans[0].forecast.reserve + 2);
 });
+
+const STEPPE = '{ id: "u64", name: "Steppe", cav: true, atk: 120, spd: 16, cost: [290, 370, 190, 45] }';
+const MERC = '{ id: "u61", name: "Mercenary", atk: 35, spd: 6, cost: [130, 80, 40, 40] }';
+const asHuns = run => run(`document.body.innerHTML = '<script>var d = {"village": {"tribeId": 7}};</scr' + 'ipt>'; _ownTribeId = null;`);
+
+test('Huns get +3 speed for a mounted hero with an all-cavalry army', () => {
+  const run = setup();
+  asHuns(run);
+  const hero = '{ speed: 14, mounted: true }';
+  assert.equal(run(`teamMarchHours([{ unit: ${STEPPE}, count: 1 }], ${hero}, 17, 0)`), 1);
+  assert.equal(run(`teamMarchHours([{ unit: ${MERC}, count: 1 }], ${hero}, 6, 0)`), 1);
+  assert.equal(run(`teamMarchHours([{ unit: ${STEPPE}, count: 1 }], { speed: 14, mounted: false }, 14, 0)`), 1);
+  assert.equal(run(`teamMarchHours([], ${hero}, 14, 0)`), 1);
+});
+
+test('non-Huns get no mounted army speed bonus', () => {
+  const run = setup();
+  assert.equal(run(`teamMarchHours([{ unit: ${TT}, count: 1 }], { speed: 14, mounted: true }, 14, 0)`), 1);
+});
+
+test('the hero escort adds its attack and slows the march to its speed', () => {
+  const run = setup();
+  const oasis = '{ x: 14, y: 0, animals: [{ id: 31, count: 10 }] }';
+  const s = (escort) => `{ cx: 0, cy: 0, heroOff: 500, dmgRed: 0, speed: 20, tsLvl: 0, riskLevel: 3, escort: ${escort} }`;
+  const alone = run(`calculateMetrics(${oasis}, ${s('[]')})`);
+  const escorted = run(`calculateMetrics(${oasis}, ${s(`[{ unit: ${TT}, count: 1, smithyLvl: 0 }]`)})`);
+  assert.ok(Number(escorted.hp) < Number(alone.hp));
+  const slow = run(`calculateMetrics(${oasis}, ${s(`[{ unit: ${MERC}, count: 1, smithyLvl: 0 }]`)})`);
+  assert.ok(JSON.stringify(slow) !== JSON.stringify(escorted));
+});
+
+test('hero estimate fights the animals that spawn before it arrives', () => {
+  const run = setup();
+  const s = '{ cx: 0, cy: 0, heroOff: 400, dmgRed: 0, speed: 7, tsLvl: 0, riskLevel: 3 }';
+  const fresh = run(`calculateMetrics({ x: 14, y: 0, animals: [{ id: 31, count: 10 }] }, ${s})`);
+  assert.equal(fresh.spawnReserve, 24);
+  const now = run(`calculateMetrics({ x: 1, y: 0, animals: [{ id: 31, count: 10 }] }, ${s})`);
+  assert.ok(Number(fresh.hp) > Number(now.hp));
+  assert.ok(fresh.res <= now.res);
+});
+
+test('hero results give the current and worst-case values when animals spawn', () => {
+  const run = setup();
+  const s = '{ cx: 0, cy: 0, heroOff: 400, dmgRed: 0, speed: 7, tsLvl: 0, riskLevel: 3 }';
+  const m = run(`calculateMetrics({ x: 14, y: 0, animals: [{ id: 31, count: 10 }] }, ${s})`);
+  assert.ok(m.now.res >= m.res && m.now.xp >= m.xp);
+  assert.ok(Number(m.now.hp) < Number(m.hp));
+  assert.equal(run('rangeText(5, 5)'), '5');
+  assert.equal(run('rangeText(9, 4)'), '4–9');
+  const still = run(`calculateMetrics({ x: 0, y: 0, animals: [{ id: 31, count: 10 }] }, ${s})`);
+  assert.equal(still.now.hp, still.hp);
+});
