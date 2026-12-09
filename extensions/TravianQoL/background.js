@@ -78,10 +78,14 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 // When the content script lets the first Start click through, we observe
 // the request via chrome.webRequest, extract the endpoint and payload
 // structure, and store it for future intercepts.
-const START_FORMAT_KEY = 'travianQoL.startApiFormat.v2';
+const START_FORMAT_KEY = 'travianQoL.startApiFormat.v3';
 const START_LEARN_WINDOW_MS = 10000;
+// Request headers the game's own API client sets; replayed as-is.
+const START_HEADER_ALLOW = /^(x-|accept$)/i;
 // { tabId, slotIds: Set<string>, until } while a learning click is pending.
 let startLearning = null;
+// requestId of the learned send request, to attach its headers.
+let startLearnedRequestId = null;
 
 chrome.runtime.onMessage.addListener((request, sender) => {
 	if (!request || sender.id !== chrome.runtime.id) return;
@@ -99,11 +103,25 @@ chrome.runtime.onMessage.addListener((request, sender) => {
 	}
 });
 
-// The slot-ID array must hold exactly the slots the user clicked Start on;
+// The target array must hold exactly the slots the user clicked Start on;
 // any other POST (statistics, other tabs) is ignored.
 function matchesLearnSlots(arr) {
-	if (arr.length !== startLearning.slotIds.size) return false;
+	if (!Array.isArray(arr) || arr.length !== startLearning.slotIds.size) return false;
 	return arr.every((id) => startLearning.slotIds.has(String(id)));
+}
+
+// The game's send request:
+//   POST /api/v1/farm-list/send
+//   {"action":"farmList","lists":[{"id":<listId>,"targets":[<slotId>, ...]}]}
+// Returns { url, bodyTemplate, listTemplate } or null.
+function extractStartFormat(url, body) {
+	if (!body || typeof body !== 'object' || !Array.isArray(body.lists)) return null;
+	if (body.lists.length !== 1) return null;
+	const entry = body.lists[0];
+	if (!entry || typeof entry !== 'object' || !matchesLearnSlots(entry.targets)) return null;
+	const { lists, ...bodyTemplate } = body;
+	const { targets, id, ...listTemplate } = entry;
+	return { url, bodyTemplate, listTemplate };
 }
 
 if (chrome.webRequest) {
@@ -132,59 +150,43 @@ if (chrome.webRequest) {
 			if (details.method !== 'POST') return;
 			if (!details.requestBody?.raw?.length) return;
 
-			const decoder = new TextDecoder();
-			let bodyText;
-			try {
-				bodyText = details.requestBody.raw
-					.map((r) => decoder.decode(new Uint8Array(r.bytes)))
-					.join('');
-			} catch {
-				return;
-			}
-
 			let body;
 			try {
-				body = JSON.parse(bodyText);
+				const decoder = new TextDecoder();
+				const text = details.requestBody.raw
+					.map((r) => decoder.decode(new Uint8Array(r.bytes)))
+					.join('');
+				body = JSON.parse(text);
 			} catch {
 				return;
 			}
 
-			// Look for an array of numeric IDs — the slot ID list.
-			const arrayFields = Object.entries(body).filter(
-				([, v]) =>
-					Array.isArray(v) &&
-					v.length > 0 &&
-					v.every(
-						(id) =>
-							typeof id === 'number' || /^\d+$/.test(String(id)),
-					) &&
-					matchesLearnSlots(v),
-			);
-			if (arrayFields.length === 0) return;
-
-			const format = {
-				url: details.url,
-				bodyTemplate: { ...body },
-				slotIdField: arrayFields[0][0],
-			};
-			delete format.bodyTemplate[format.slotIdField];
-
-			// Identify a list-id field: single numeric value with key
-			// containing "list" or "farm".
-			const idFields = Object.entries(body).filter(
-				([k, v]) =>
-					/list|farm/i.test(k) &&
-					(typeof v === 'number' || /^\d+$/.test(String(v))),
-			);
-			if (idFields.length) {
-				format.listIdField = idFields[0][0];
-				delete format.bodyTemplate[format.listIdField];
-			}
-
+			const format = extractStartFormat(details.url, body);
+			if (!format) return;
 			chrome.storage.local.set({ [START_FORMAT_KEY]: format });
+			startLearnedRequestId = details.requestId;
 			startLearning = null;
 		},
 		{ urls: TRAVIAN_URLS },
 		['requestBody'],
+	);
+
+	// Copy the game's API headers (e.g. X-Version) onto the learned format.
+	chrome.webRequest.onBeforeSendHeaders.addListener(
+		(details) => {
+			if (!startLearnedRequestId || details.requestId !== startLearnedRequestId) return;
+			startLearnedRequestId = null;
+			const headers = {};
+			for (const h of details.requestHeaders || []) {
+				if (START_HEADER_ALLOW.test(h.name) && typeof h.value === 'string') headers[h.name] = h.value;
+			}
+			chrome.storage.local.get(START_FORMAT_KEY, (res) => {
+				const format = res[START_FORMAT_KEY];
+				if (!format || format.url !== details.url) return;
+				chrome.storage.local.set({ [START_FORMAT_KEY]: { ...format, headers } });
+			});
+		},
+		{ urls: TRAVIAN_URLS },
+		['requestHeaders'],
 	);
 }

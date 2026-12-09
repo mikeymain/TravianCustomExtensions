@@ -11,8 +11,16 @@ const scripts = JSON.parse(
 	fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'),
 ).content_scripts[0].js;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const FORMAT_KEY = 'travianQoL.startApiFormat.v2';
-const LEGACY_FORMAT_KEY = 'travianQoL.startApiFormat';
+const FORMAT_KEY = 'travianQoL.startApiFormat.v3';
+const LEGACY_FORMAT_KEY = 'travianQoL.startApiFormat.v2';
+const SEND_URL = 'https://ts1.x1.europe.travian.com/api/v1/farm-list/send';
+const sendFormat = (extra = {}) => ({
+	url: SEND_URL,
+	bodyTemplate: { action: 'farmList' },
+	listTemplate: {},
+	headers: { 'X-Version': '1.2.3' },
+	...extra,
+});
 
 /** Minimal slot row with a data-slot-id and data-farm-list-id. */
 const slot = ({ id = '100', listId = '1', disabled = false, bounty = 50, units = [[3, 4, 2]], dist = '5.0' } = {}) =>
@@ -29,7 +37,7 @@ const slot = ({ id = '100', listId = '1', disabled = false, bounty = 50, units =
 const list = (rows) =>
 	`<div class="buildRallyPointFarmList"><div class="farmListWrapper"><table class="slots"><thead><tr><th class="state"></th><th class="lastRaid"></th></tr></thead><tbody>${rows}</tbody></table><button class="startFarmList">Start</button></div></div>`;
 
-function harness(body, stored = {}, response = { ok: true, redirected: false, json: true }) {
+function harness(body, stored = {}, response = { ok: true, redirected: false, json: true, data: {} }) {
 	const dom = new JSDOM(
 		`<html><body><div id="content">${body}</div></body></html>`,
 		{
@@ -83,6 +91,7 @@ function harness(body, stored = {}, response = { ok: true, redirected: false, js
 			ok: response.ok,
 			redirected: response.redirected,
 			headers: { get: () => (response.json ? 'application/json' : 'text/html') },
+			json: async () => response.data ?? {},
 		};
 	};
 	const ctx = dom.getInternalVMContext();
@@ -120,15 +129,9 @@ test('first click without stored format lets through and sends learn message', a
 });
 
 test('with stored format, click is intercepted and fetch sends slot IDs in DOM order', async () => {
-	const format = {
-		url: 'https://ts1.x1.europe.travian.com/api/v1/farmList/start',
-		bodyTemplate: { action: 'startFarmList' },
-		slotIdField: 'slotIds',
-		listIdField: 'listId',
-	};
 	const h = harness(
 		list(slot({ id: '300' }) + slot({ id: '100' }) + slot({ id: '200' })),
-		{ [FORMAT_KEY]: format },
+		{ [FORMAT_KEY]: sendFormat() },
 	);
 	try {
 		await wait(20);
@@ -137,21 +140,55 @@ test('with stored format, click is intercepted and fetch sends slot IDs in DOM o
 		btn.dispatchEvent(ev);
 		await wait(10);
 		assert.equal(h.fetches.length, 1, 'one fetch sent');
+		assert.equal(h.fetches[0].url, SEND_URL);
 		const body = JSON.parse(h.fetches[0].opts.body);
-		assert.deepEqual(body.slotIds, [300, 100, 200], 'slot IDs in DOM order');
-		assert.equal(body.listId, 1, 'listId included');
-		assert.equal(body.action, 'startFarmList', 'template fields preserved');
+		assert.deepEqual(body, { action: 'farmList', lists: [{ id: 1, targets: [300, 100, 200] }] });
+		assert.equal(h.fetches[0].opts.headers['X-Version'], '1.2.3', 'learned headers replayed');
+		assert.ok(ev.defaultPrevented, 'native click blocked');
+	} finally {
+		h.close();
+	}
+});
+
+test('bag % sort order is the order sent', async () => {
+	const fillData = {
+		'ts1.x1.europe.travian.com|100': [{ key: 'a', fill: 0.5, t: 1 }],
+		'ts1.x1.europe.travian.com|200': [{ key: 'b', fill: 0.9, t: 1 }],
+		'ts1.x1.europe.travian.com|300': [{ key: 'c', fill: 0.1, t: 1 }],
+	};
+	const h = harness(
+		list(slot({ id: '100' }) + slot({ id: '200' }) + slot({ id: '300' })),
+		{ [FORMAT_KEY]: sendFormat(), 'travianQoL.raidFill': fillData, 'travianQoL.bagSort.active': true },
+	);
+	try {
+		await wait(50);
+		h.doc.querySelector('button.startFarmList')
+			.dispatchEvent(new h.w.MouseEvent('click', { bubbles: true, cancelable: true }));
+		await wait(10);
+		const body = JSON.parse(h.fetches[0].opts.body);
+		assert.deepEqual(body.lists[0].targets, [200, 100, 300]);
+	} finally {
+		h.close();
+	}
+});
+
+test('collapsed list (no rows) is left to the game', async () => {
+	const body = '<div class="buildRallyPointFarmList"><div class="farmListWrapper"><table class="slots"><tbody></tbody></table><button class="startFarmList">Start</button></div></div>';
+	const h = harness(body, { [FORMAT_KEY]: sendFormat() });
+	try {
+		await wait(20);
+		const ev = new h.w.MouseEvent('click', { bubbles: true, cancelable: true });
+		h.doc.querySelector('button.startFarmList').dispatchEvent(ev);
+		await wait(10);
+		assert.equal(h.fetches.length, 0);
+		assert.ok(!ev.defaultPrevented, 'native click not blocked');
 	} finally {
 		h.close();
 	}
 });
 
 test('disabled slots are excluded from the reordered raid', async () => {
-	const format = {
-		url: 'https://ts1.x1.europe.travian.com/api/v1/farmList/start',
-		bodyTemplate: {},
-		slotIdField: 'slots',
-	};
+	const format = sendFormat();
 	const h = harness(
 		list(
 			slot({ id: '1' }) +
@@ -166,18 +203,14 @@ test('disabled slots are excluded from the reordered raid', async () => {
 		btn.dispatchEvent(new h.w.MouseEvent('click', { bubbles: true, cancelable: true }));
 		await wait(10);
 		const body = JSON.parse(h.fetches[0].opts.body);
-		assert.deepEqual(body.slots, [1, 3], 'disabled slot excluded');
+		assert.deepEqual(body.lists[0].targets, [1, 3], 'disabled slot excluded');
 	} finally {
 		h.close();
 	}
 });
 
 test('Start All button is not intercepted', async () => {
-	const format = {
-		url: 'https://example.com/api',
-		bodyTemplate: {},
-		slotIdField: 'ids',
-	};
+	const format = sendFormat();
 	const body =
 		'<div class="buildRallyPointFarmList"><div class="farmListWrapper"><table class="slots"><tbody>' +
 		slot() +
@@ -194,9 +227,9 @@ test('Start All button is not intercepted', async () => {
 	}
 });
 
-test('legacy stored format is removed and ignored', async () => {
+test('legacy and invalid stored formats are removed or ignored', async () => {
 	const format = { url: 'https://example.com/api', bodyTemplate: {}, slotIdField: 'ids' };
-	const h = harness(list(slot({ id: '100' })), { [LEGACY_FORMAT_KEY]: format });
+	const h = harness(list(slot({ id: '100' })), { [LEGACY_FORMAT_KEY]: format, [FORMAT_KEY]: format });
 	try {
 		await wait(20);
 		assert.ok(!(LEGACY_FORMAT_KEY in h.local), 'legacy key removed');
@@ -213,10 +246,10 @@ for (const [name, response] of [
 	['HTTP error', { ok: false, redirected: false, json: true }],
 	['redirect', { ok: true, redirected: true, json: true }],
 	['HTML response', { ok: true, redirected: false, json: false }],
+	['game error', { ok: true, redirected: false, json: true, data: { error: 'raidList.error' } }],
 ]) {
 	test(`failed replay (${name}) forgets the format and re-enables Start`, async () => {
-		const format = { url: 'https://example.com/api', bodyTemplate: {}, slotIdField: 'ids' };
-		const h = harness(list(slot({ id: '100' })), { [FORMAT_KEY]: format }, response);
+		const h = harness(list(slot({ id: '100' })), { [FORMAT_KEY]: sendFormat() }, response);
 		try {
 			await wait(20);
 			const btn = h.doc.querySelector('button.startFarmList');
@@ -292,4 +325,72 @@ test('bag sort and bounty sort are mutually exclusive', async () => {
 	} finally {
 		h.close();
 	}
+});
+
+// --- background learner tests ---
+
+function background() {
+	const local = {};
+	const msgListeners = [];
+	const reqListeners = [];
+	const hdrListeners = [];
+	const noop = { addListener() {} };
+	const chrome = {
+		runtime: {
+			id: 'ext',
+			onMessage: { addListener: (f) => msgListeners.push(f) },
+			onInstalled: noop,
+			onStartup: noop,
+		},
+		contextMenus: { removeAll() {}, create() {}, onClicked: noop },
+		tabs: { create() {}, sendMessage: () => Promise.resolve() },
+		storage: {
+			sync: { get: (k, cb) => cb({}) },
+			local: {
+				get: (k, cb) => cb(Object.fromEntries([].concat(k).filter((x) => x in local).map((x) => [x, local[x]]))),
+				set: (o) => Object.assign(local, o),
+			},
+		},
+		webRequest: {
+			onBeforeRequest: { addListener: (f) => reqListeners.push(f) },
+			onBeforeSendHeaders: { addListener: (f) => hdrListeners.push(f) },
+		},
+	};
+	const ctx = vm.createContext({ chrome, TextDecoder, Uint8Array, Date, JSON, console });
+	vm.runInContext(fs.readFileSync(path.join(dir, 'background.js'), 'utf8'), ctx);
+	const learn = (slotIds) =>
+		msgListeners.forEach((f) => f({ action: 'qol_start_learn', listId: '7', slotIds }, { id: 'ext', tab: { id: 5 } }));
+	const post = (url, body, requestId = 'r1') =>
+		reqListeners.forEach((f) => f({
+			tabId: 5, method: 'POST', url, requestId,
+			requestBody: { raw: [{ bytes: new TextEncoder().encode(JSON.stringify(body)).buffer }] },
+		}));
+	const headers = (url, requestHeaders, requestId = 'r1') =>
+		hdrListeners.forEach((f) => f({ url, requestId, requestHeaders }));
+	return { local, learn, post, headers };
+}
+
+test('learner stores the nested farm-list/send format and its API headers', () => {
+	const b = background();
+	b.learn(['11', '22']);
+	b.post(SEND_URL, { action: 'farmList', lists: [{ id: 7, targets: [22, 11] }] });
+	b.headers(SEND_URL, [
+		{ name: 'X-Version', value: '9.9' },
+		{ name: 'Cookie', value: 'secret' },
+		{ name: 'Content-Type', value: 'application/json' },
+	]);
+	assert.deepEqual(JSON.parse(JSON.stringify(b.local[FORMAT_KEY])), {
+		url: SEND_URL,
+		bodyTemplate: { action: 'farmList' },
+		listTemplate: {},
+		headers: { 'X-Version': '9.9' },
+	});
+});
+
+test('learner ignores POSTs whose targets do not match the clicked list', () => {
+	const b = background();
+	b.learn(['11', '22']);
+	b.post(SEND_URL, { action: 'farmList', lists: [{ id: 7, targets: [11] }] });
+	b.post(SEND_URL, { ids: [11, 22] });
+	assert.ok(!(FORMAT_KEY in b.local));
 });

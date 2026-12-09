@@ -19,11 +19,16 @@
 //   FETCH  Pass: no monkey-patching of page's fetch/XHR
 //   MAIN   Pass: no code in page context
 (function () {
-	const FORMAT_KEY = 'travianQoL.startApiFormat.v2';
-	// The old learner could store an unrelated POST; drop that value.
-	const LEGACY_FORMAT_KEY = 'travianQoL.startApiFormat';
+	// Learned shape of the game's send request:
+	//   POST /api/v1/farm-list/send
+	//   {"action":"farmList","lists":[{"id":<listId>,"targets":[<slotId>, ...]}]}
+	// Stored as { url, bodyTemplate, listTemplate, headers }.
+	const FORMAT_KEY = 'travianQoL.startApiFormat.v3';
+	// Older learners only read top-level arrays and never matched the real
+	// request; drop whatever they stored.
+	const LEGACY_FORMAT_KEYS = ['travianQoL.startApiFormat', 'travianQoL.startApiFormat.v2'];
 
-	let apiFormat = null; // { url, bodyTemplate, slotIdField, listIdField? }
+	let apiFormat = null;
 	let clickHandler = null;
 	let storageListener = null;
 
@@ -46,27 +51,28 @@
 		return { listId, slotIds };
 	}
 
+	const toId = (id) => (/^\d+$/.test(String(id)) ? Number(id) : id);
+
+	function isValidFormat(f) {
+		return !!f && typeof f.url === 'string' && !!f.bodyTemplate && !!f.listTemplate;
+	}
+
 	/** Replay the raid with slot IDs in the given order. */
 	async function sendRaid(listId, slotIds) {
 		if (!apiFormat) return false;
-		const body = { ...apiFormat.bodyTemplate };
-		body[apiFormat.slotIdField] = slotIds.map((id) =>
-			/^\d+$/.test(id) ? Number(id) : id,
-		);
-		if (apiFormat.listIdField && listId != null) {
-			body[apiFormat.listIdField] = /^\d+$/.test(listId)
-				? Number(listId)
-				: listId;
-		}
+		const listEntry = { ...apiFormat.listTemplate, id: toId(listId), targets: slotIds.map(toId) };
+		const body = { ...apiFormat.bodyTemplate, lists: [listEntry] };
 		try {
 			const resp = await fetch(apiFormat.url, {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
+				headers: { ...(apiFormat.headers || {}), 'Content-Type': 'application/json' },
 				credentials: 'include',
 				body: JSON.stringify(body),
 			});
 			const isJson = /json/i.test(resp.headers.get('content-type') || '');
-			return resp.ok && !resp.redirected && isJson;
+			if (!resp.ok || resp.redirected || !isJson) return false;
+			const data = await resp.json().catch(() => null);
+			return !!data && !data.error;
 		} catch {
 			return false;
 		}
@@ -97,12 +103,13 @@
 			return;
 		}
 
+		// Collapsed lists have no rendered rows: leave those to the game.
+		const data = getListSlotIds(btn);
+		if (!data || data.listId == null || !data.slotIds.length) return;
+
 		// Intercept: prevent the game's React handler from firing.
 		ev.stopPropagation();
 		ev.preventDefault();
-
-		const data = getListSlotIds(btn);
-		if (!data || !data.slotIds.length) return;
 
 		// Visual feedback while the request is in flight.
 		btn.classList.add('disabled');
@@ -133,10 +140,10 @@
 			if (!onFarmListUrl && !hasFarmListDom) return;
 			if (clickHandler) return;
 
-			chrome.storage.local.remove(LEGACY_FORMAT_KEY);
+			chrome.storage.local.remove(LEGACY_FORMAT_KEYS);
 			// Load stored API format.
 			chrome.storage.local.get([FORMAT_KEY], (res) => {
-				apiFormat = res[FORMAT_KEY] || null;
+				apiFormat = isValidFormat(res[FORMAT_KEY]) ? res[FORMAT_KEY] : null;
 			});
 
 			clickHandler = onClick;
@@ -146,7 +153,8 @@
 			storageListener = (changes, area) => {
 				if (area !== 'local') return;
 				if (changes[FORMAT_KEY]) {
-					apiFormat = changes[FORMAT_KEY].newValue || null;
+					const next = changes[FORMAT_KEY].newValue;
+					apiFormat = isValidFormat(next) ? next : null;
 				}
 			};
 			chrome.storage.onChanged.addListener(storageListener);
