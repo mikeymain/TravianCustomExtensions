@@ -126,3 +126,15 @@ test('a slot removed from an expanded list is dropped from Farm targets', async 
     assert.ok(t[id(5)], 'collapsed list untouched');
   } finally { h.close(); }
 });
+
+test('the fill average uses only the last 20 raids', () => {
+  const h = harness('');
+  try {
+    const { averageFill, AVG_RAIDS } = h.w.TravianQoLRaidFill;
+    assert.equal(AVG_RAIDS, 20);
+    const raids = Array.from({ length: 30 }, (_, i) => ({ fill: i < 10 ? 0 : 1 }));
+    assert.equal(averageFill(raids), 1, 'the 10 oldest empty raids are ignored');
+    assert.equal(averageFill(raids.slice(0, 15)), 5 / 15, 'fewer than 20 raids average all of them');
+    assert.equal(averageFill([]), null);
+  } finally { h.close(); }
+});

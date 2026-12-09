@@ -66,7 +66,7 @@
 		setIfChanged(el.firstChild, 'className', icon);
 		setIfChanged(el.lastChild, 'textContent', `${Math.round(avg * 100)}%`);
 		setIfChanged(el.lastChild.style, 'color', avg < LOW_FILL ? LOW_COLOR : '');
-		setIfChanged(el, 'title', `${list.length} raids · last: ` + list.slice(-10).map((r) => `${Math.round(r.fill * 100)}%`).join(' · '));
+		setIfChanged(el, 'title', `Average of last ${Math.min(list.length, core().AVG_RAIDS)} of ${list.length} raids · last: ` + list.slice(-10).map((r) => `${Math.round(r.fill * 100)}%`).join(' · '));
 	}
 
 	function prune(all, now) {

@@ -12,6 +12,7 @@
 	};
 	// Raids kept and averaged per target: every raid seen, up to this many.
 	const MAX_RAIDS = 1000;
+	const AVG_RAIDS = 20; // the fill average uses only the most recent raids
 
 	const num = (text) => parseInt(String(text ?? '').replace(/[^\d]/g, ''), 10);
 
@@ -49,8 +50,11 @@
 		return [...list, { key: raid.key, fill: raid.fill, t: now }].slice(-MAX_RAIDS);
 	}
 
-	const averageFill = (list) =>
-		list.length ? list.reduce((s, r) => s + r.fill, 0) / list.length : null;
+	/** Average fill of the last AVG_RAIDS raids, or null with none. */
+	function averageFill(list) {
+		const recent = list.slice(-AVG_RAIDS);
+		return recent.length ? recent.reduce((s, r) => s + r.fill, 0) / recent.length : null;
+	}
 
 	// Travian wraps numbers in bidi marks and uses U+2212 for minus.
 	const clean = (text) =>
@@ -85,5 +89,5 @@
 		};
 	}
 
-	window.TravianQoLRaidFill = { UNIT_CARRY, MAX_RAIDS, slotCapacity, lastRaid, addRaid, averageFill, rowMeta };
+	window.TravianQoLRaidFill = { UNIT_CARRY, MAX_RAIDS, AVG_RAIDS, slotCapacity, lastRaid, addRaid, averageFill, rowMeta };
 })();
