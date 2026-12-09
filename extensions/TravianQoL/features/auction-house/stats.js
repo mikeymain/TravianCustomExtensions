@@ -103,15 +103,22 @@
     return summ && { ...summ, qty, perUnit: summ.mean / qty };
   }
 
-  // Distinct item + amount pairs with sales in the last 30 days, sorted by name then amount.
+  // Every item + amount seen in the last 30 days: sold, listed now, or in the grouped view.
+  // Grouped-view items with no known amount get qty null (no stack stats yet).
+  // Sorted by name then amount.
   function stacksSeen(state, now) {
     const names = (state && state.names) || {};
     const seen = new Map();
-    for (const s of inWindow(salesOf(state), now, ITEMS_SEEN_DAYS)) {
-      const qty = s.qty || QTY_DEFAULT;
-      seen.set(`${s.type}|${qty}`, { type: s.type, qty, name: names[s.type] || s.type });
+    const add = (type, qty) => {
+      if (type) seen.set(`${type}|${qty}`, { type, qty, name: names[type] || type });
+    };
+    for (const s of inWindow(salesOf(state), now, ITEMS_SEEN_DAYS)) add(s.type, s.qty || QTY_DEFAULT);
+    for (const entry of Object.values((state && state.live) || {})) add(entry.type, entry.qty || QTY_DEFAULT);
+    const typesWithStacks = new Set([...seen.values()].map((st) => st.type));
+    for (const snap of inWindow(supplyOf(state), now, ITEMS_SEEN_DAYS)) {
+      if (!typesWithStacks.has(snap.type)) add(snap.type, null);
     }
-    return [...seen.values()].sort((a, b) => compare(a.name, b.name) || a.qty - b.qty);
+    return [...seen.values()].sort((a, b) => compare(a.name, b.name) || (a.qty || 0) - (b.qty || 0));
   }
 
   // Bids climb toward the close, so a current bid is only judged against final prices

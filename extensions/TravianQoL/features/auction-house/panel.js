@@ -48,7 +48,7 @@
   }
 
   function stackCells(s) {
-    if (!s) return ['0', '-', '-', '-', '-', '-'];
+    if (!s) return ['-', '-', '-', '-', '-', '-'];
     return [String(s.n), fmt(s.mean), fmt(s.perUnit), `${fmt(s.p25)}-${fmt(s.p75)}`, pct(s.trend), fmt(s.last)];
   }
 
@@ -57,7 +57,7 @@
     const stacks = stats.stacksSeen(state, now);
     if (!stacks.length) return emptyState();
     const rows = stacks.map((st) => {
-      const s = stats.stackSummary(state, st.type, st.qty, now, 30);
+      const s = st.qty ? stats.stackSummary(state, st.type, st.qty, now, 30) : null;
       const label = st.qty > 1 ? `${st.name} x${st.qty}` : st.name;
       return [label, ...stackCells(s)];
     });

@@ -319,3 +319,18 @@ test('stacksSeen: one entry per item and amount, sorted by name then amount', ()
     { type: 'item112', qty: 10, name: 'Ointment' },
   ]);
 });
+
+test('stacksSeen: includes listed and grouped items without sales', () => {
+  const stats = loadStats();
+  const s = state({
+    names: { item112: 'Ointment', item113: 'Bandage', item114: 'Cage' },
+    live: { a: { type: 'item112', qty: 10, endsAt: NOW + HOUR, lastAt: NOW } },
+    supply: [{ type: 'item114', count: 3, at: NOW - HOUR }, { type: 'item112', count: 2, at: NOW - HOUR }],
+  });
+  const seen = plain(stats.stacksSeen(s, NOW));
+  assert.deepEqual(seen, [
+    { type: 'item114', qty: null, name: 'Cage' },
+    { type: 'item112', qty: 10, name: 'Ointment' },
+  ]);
+  assert.equal(stats.stackSummary(s, 'item112', 10, NOW), null);
+});

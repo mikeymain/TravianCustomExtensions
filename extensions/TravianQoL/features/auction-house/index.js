@@ -239,13 +239,13 @@
     setBadge(cell, 'unit', row.qty > 1 ? { text: `${fmt(row.unit)}/u`, variant: 'tqol-ah-unit' } : null);
     const stack = api.stats.stackSummary(state, row.type, row.qty, now);
     const amount = row.qty > 1 ? ` x${row.qty}` : '';
-    setBadge(cell, 'avg', stack
-      ? {
-        text: row.qty > 1 ? `Avg${amount} ${fmt(stack.mean)} (${fmt(stack.perUnit)}/u)` : `Avg ${fmt(stack.mean)}`,
-        variant: 'tqol-ah-median',
-        title: `${stack.n} sales${amount} · ${fmt(stack.p25)}-${fmt(stack.p75)}`,
-      }
-      : null);
+    const avg = stack ? fmt(stack.mean) : '-';
+    const perUnit = stack ? fmt(stack.perUnit) : '-';
+    setBadge(cell, 'avg', {
+      text: row.qty > 1 ? `Avg${amount} ${avg} (${perUnit}/u)` : `Avg ${avg}`,
+      variant: 'tqol-ah-median',
+      title: stack ? `${stack.n} sales${amount} · ${fmt(stack.p25)}-${fmt(stack.p75)}` : null,
+    });
     const msLeft = row.endsAt === null ? null : row.endsAt - now;
     const verdict = api.stats.verdict(row.price, stack, msLeft);
     setBadge(cell, 'verdict', verdict
@@ -261,9 +261,10 @@
     const group = api.core.parseGroupRow(tr, now);
     if (!group) return;
     const summary = api.stats.summary(state, group.type, now);
-    setBadge(cell, 'median', summary
-      ? { text: `Median ${api.panel.fmt(summary.median)}/u`, variant: 'tqol-ah-median' }
-      : null);
+    setBadge(cell, 'median', {
+      text: summary ? `Median ${api.panel.fmt(summary.median)}/u` : 'Median -',
+      variant: 'tqol-ah-median',
+    });
   }
 
   function decorate(root, state, now, api) {
