@@ -118,8 +118,7 @@ test('first click without stored format lets through and sends learn message', a
 		btn.dispatchEvent(ev);
 		const learn = h.messages.find((m) => m.action === 'qol_start_learn');
 		assert.ok(learn, 'sends learn message');
-		assert.deepEqual([...learn.slotIds], ['100', '200'], 'learn message carries slot IDs');
-		assert.equal(learn.listId, '1', 'learn message carries list ID');
+		assert.deepEqual(JSON.parse(JSON.stringify(learn.lists)), [{ listId: '1', slotIds: ['100', '200'] }], 'learn message carries list and slot IDs');
 		// The click was NOT intercepted (no stopPropagation), so it propagates.
 		assert.ok(propagated, 'click propagated through');
 		assert.equal(h.fetches.length, 0, 'no fetch sent');
@@ -209,19 +208,67 @@ test('disabled slots are excluded from the reordered raid', async () => {
 	}
 });
 
-test('Start All button is not intercepted', async () => {
-	const format = sendFormat();
-	const body =
-		'<div class="buildRallyPointFarmList"><div class="farmListWrapper"><table class="slots"><tbody>' +
-		slot() +
-		'</tbody></table><button class="startFarmList startAllFarmLists">Start All</button></div></div>';
-	const h = harness(body, { [FORMAT_KEY]: format });
+const listN = (listId, rows, { disabled = false } = {}) =>
+	`<div class="farmListWrapper"><input data-farm-list-id="${listId}" type="hidden"><table class="slots"><tbody>${rows}</tbody></table><button class="startFarmList${disabled ? ' disabled' : ''}">Start</button></div>`;
+const startAll = (lists) =>
+	`<div class="buildRallyPointFarmList"><button class="startFarmList startAllFarmLists">Start all</button>${lists}</div>`;
+
+test('Start all sends every list with slots in display order', async () => {
+	const h = harness(
+		startAll(
+			listN('1', slot({ id: '30', listId: '1' }) + slot({ id: '10', listId: '1' })) +
+			listN('2', slot({ id: '50', listId: '2' }) + slot({ id: '40', listId: '2', disabled: true }) + slot({ id: '20', listId: '2' })) +
+			listN('3', slot({ id: '60', listId: '3' }), { disabled: true }),
+		),
+		{ [FORMAT_KEY]: sendFormat() },
+	);
 	try {
 		await wait(20);
-		const btn = h.doc.querySelector('button.startAllFarmLists');
-		btn.dispatchEvent(new h.w.MouseEvent('click', { bubbles: true, cancelable: true }));
+		const ev = new h.w.MouseEvent('click', { bubbles: true, cancelable: true });
+		h.doc.querySelector('button.startAllFarmLists').dispatchEvent(ev);
 		await wait(10);
-		assert.equal(h.fetches.length, 0, 'Start All not intercepted');
+		assert.equal(h.fetches.length, 1, 'one request for all lists');
+		assert.deepEqual(JSON.parse(h.fetches[0].opts.body), {
+			action: 'farmList',
+			lists: [{ id: 1, targets: [30, 10] }, { id: 2, targets: [50, 20] }],
+		});
+		assert.ok(ev.defaultPrevented, 'native click blocked');
+	} finally {
+		h.close();
+	}
+});
+
+test('Start all with a collapsed list is left to the game', async () => {
+	const h = harness(
+		startAll(listN('1', slot({ id: '10', listId: '1' })) + listN('2', '')),
+		{ [FORMAT_KEY]: sendFormat() },
+	);
+	try {
+		await wait(20);
+		const ev = new h.w.MouseEvent('click', { bubbles: true, cancelable: true });
+		h.doc.querySelector('button.startAllFarmLists').dispatchEvent(ev);
+		await wait(10);
+		assert.equal(h.fetches.length, 0);
+		assert.ok(!ev.defaultPrevented, 'native click not blocked');
+	} finally {
+		h.close();
+	}
+});
+
+test('Start all without stored format learns from every list', async () => {
+	const h = harness(startAll(
+		listN('1', slot({ id: '10', listId: '1' })) + listN('2', slot({ id: '20', listId: '2' })),
+	));
+	try {
+		await wait(20);
+		h.doc.querySelector('button.startAllFarmLists')
+			.dispatchEvent(new h.w.MouseEvent('click', { bubbles: true, cancelable: true }));
+		const learn = h.messages.find((m) => m.action === 'qol_start_learn');
+		assert.deepEqual(JSON.parse(JSON.stringify(learn.lists)), [
+			{ listId: '1', slotIds: ['10'] },
+			{ listId: '2', slotIds: ['20'] },
+		]);
+		assert.equal(h.fetches.length, 0);
 	} finally {
 		h.close();
 	}
@@ -358,8 +405,9 @@ function background() {
 	};
 	const ctx = vm.createContext({ chrome, TextDecoder, Uint8Array, Date, JSON, console });
 	vm.runInContext(fs.readFileSync(path.join(dir, 'background.js'), 'utf8'), ctx);
-	const learn = (slotIds) =>
-		msgListeners.forEach((f) => f({ action: 'qol_start_learn', listId: '7', slotIds }, { id: 'ext', tab: { id: 5 } }));
+	const learnLists = (lists) =>
+		msgListeners.forEach((f) => f({ action: 'qol_start_learn', lists }, { id: 'ext', tab: { id: 5 } }));
+	const learn = (slotIds) => learnLists([{ listId: '7', slotIds }]);
 	const post = (url, body, requestId = 'r1') =>
 		reqListeners.forEach((f) => f({
 			tabId: 5, method: 'POST', url, requestId,
@@ -367,7 +415,7 @@ function background() {
 		}));
 	const headers = (url, requestHeaders, requestId = 'r1') =>
 		hdrListeners.forEach((f) => f({ url, requestId, requestHeaders }));
-	return { local, learn, post, headers };
+	return { local, learn, learnLists, post, headers };
 }
 
 test('learner stores the nested farm-list/send format and its API headers', () => {
@@ -393,4 +441,17 @@ test('learner ignores POSTs whose targets do not match the clicked list', () => 
 	b.post(SEND_URL, { action: 'farmList', lists: [{ id: 7, targets: [11] }] });
 	b.post(SEND_URL, { ids: [11, 22] });
 	assert.ok(!(FORMAT_KEY in b.local));
+});
+
+test('learner accepts a Start all request carrying every learned list', () => {
+	const b = background();
+	b.learnLists([{ listId: '7', slotIds: ['11'] }, { listId: '8', slotIds: ['22', '33'] }]);
+	b.post(SEND_URL, { action: 'farmList', lists: [{ id: 8, targets: [33, 22] }] });
+	assert.ok(!(FORMAT_KEY in b.local), 'partial request ignored');
+	b.post(SEND_URL, { action: 'farmList', lists: [{ id: 7, targets: [11] }, { id: 8, targets: [33, 22] }] });
+	assert.deepEqual(JSON.parse(JSON.stringify(b.local[FORMAT_KEY])), {
+		url: SEND_URL,
+		bodyTemplate: { action: 'farmList' },
+		listTemplate: {},
+	});
 });

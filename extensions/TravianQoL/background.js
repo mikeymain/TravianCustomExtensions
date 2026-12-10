@@ -82,32 +82,35 @@ const START_FORMAT_KEY = 'travianQoL.startApiFormat.v3';
 const START_LEARN_WINDOW_MS = 10000;
 // Request headers the game's own API client sets; replayed as-is.
 const START_HEADER_ALLOW = /^(x-|accept$)/i;
-// { tabId, slotIds: Set<string>, until } while a learning click is pending.
+// { tabId, lists: Map<listId, Set<slotId>>, until } while a learning click
+// is pending.
 let startLearning = null;
 // requestId of the learned send request, to attach its headers.
 let startLearnedRequestId = null;
 
 chrome.runtime.onMessage.addListener((request, sender) => {
 	if (!request || sender.id !== chrome.runtime.id) return;
-	if (
-		request.action === 'qol_start_learn' &&
-		sender.tab?.id != null &&
-		Array.isArray(request.slotIds) &&
-		request.slotIds.length
-	) {
-		startLearning = {
-			tabId: sender.tab.id,
-			slotIds: new Set(request.slotIds.map(String)),
-			until: Date.now() + START_LEARN_WINDOW_MS,
-		};
-	}
+	if (request.action !== 'qol_start_learn' || sender.tab?.id == null) return;
+	const lists = Array.isArray(request.lists) ? request.lists : [];
+	const valid = lists.filter(
+		(l) => l && l.listId != null && Array.isArray(l.slotIds) && l.slotIds.length,
+	);
+	if (!valid.length || valid.length !== lists.length) return;
+	startLearning = {
+		tabId: sender.tab.id,
+		lists: new Map(valid.map((l) => [String(l.listId), new Set(l.slotIds.map(String))])),
+		until: Date.now() + START_LEARN_WINDOW_MS,
+	};
 });
 
-// The target array must hold exactly the slots the user clicked Start on;
-// any other POST (statistics, other tabs) is ignored.
-function matchesLearnSlots(arr) {
-	if (!Array.isArray(arr) || arr.length !== startLearning.slotIds.size) return false;
-	return arr.every((id) => startLearning.slotIds.has(String(id)));
+// Each list entry must hold exactly the slots shown for the list the user
+// clicked Start (or Start all) on; any other POST is ignored.
+function matchesLearnList(entry) {
+	if (!entry || typeof entry !== 'object' || entry.id == null) return false;
+	const slots = startLearning.lists.get(String(entry.id));
+	const arr = entry.targets;
+	if (!slots || !Array.isArray(arr) || arr.length !== slots.size) return false;
+	return arr.every((id) => slots.has(String(id)));
 }
 
 // The game's send request:
@@ -116,11 +119,12 @@ function matchesLearnSlots(arr) {
 // Returns { url, bodyTemplate, listTemplate } or null.
 function extractStartFormat(url, body) {
 	if (!body || typeof body !== 'object' || !Array.isArray(body.lists)) return null;
-	if (body.lists.length !== 1) return null;
-	const entry = body.lists[0];
-	if (!entry || typeof entry !== 'object' || !matchesLearnSlots(entry.targets)) return null;
+	if (body.lists.length !== startLearning.lists.size) return null;
+	if (!body.lists.every(matchesLearnList)) return null;
+	const ids = new Set(body.lists.map((e) => String(e.id)));
+	if (ids.size !== body.lists.length) return null;
 	const { lists, ...bodyTemplate } = body;
-	const { targets, id, ...listTemplate } = entry;
+	const { targets, id, ...listTemplate } = body.lists[0];
 	return { url, bodyTemplate, listTemplate };
 }
 

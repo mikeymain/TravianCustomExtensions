@@ -32,10 +32,14 @@
 	let clickHandler = null;
 	let storageListener = null;
 
+	const START_ONE = 'button.startFarmList:not(.startAllFarmLists)';
+
 	function isStartButton(el) {
-		return el?.closest(
-			'button.startFarmList:not(.disabled):not(.startAllFarmLists)',
-		);
+		return el?.closest(`${START_ONE}:not(.disabled)`);
+	}
+
+	function isStartAllButton(el) {
+		return el?.closest('button.startAllFarmLists:not(.disabled)');
 	}
 
 	/** Read slot IDs from the DOM in display order (the extension's sort). */
@@ -51,17 +55,41 @@
 		return { listId, slotIds };
 	}
 
+	/**
+	 * Every list Start all would send, each in display order.  Returns null
+	 * when a startable list is collapsed (its targets are not rendered), so
+	 * the game handles that click itself.
+	 */
+	function getAllListSlotIds() {
+		const lists = [];
+		for (const wrapper of document.querySelectorAll('.farmListWrapper')) {
+			const start = wrapper.querySelector(START_ONE);
+			if (!start || start.classList.contains('disabled')) continue;
+			if (!wrapper.querySelector('tr.slot')) return null;
+			const data = getListSlotIds(start);
+			if (!data || data.listId == null) return null;
+			if (data.slotIds.length) lists.push(data);
+		}
+		return lists.length ? lists : null;
+	}
+
 	const toId = (id) => (/^\d+$/.test(String(id)) ? Number(id) : id);
 
 	function isValidFormat(f) {
 		return !!f && typeof f.url === 'string' && !!f.bodyTemplate && !!f.listTemplate;
 	}
 
-	/** Replay the raid with slot IDs in the given order. */
-	async function sendRaid(listId, slotIds) {
+	/** Replay the raid for each { listId, slotIds } with slots in the given order. */
+	async function sendRaid(lists) {
 		if (!apiFormat) return false;
-		const listEntry = { ...apiFormat.listTemplate, id: toId(listId), targets: slotIds.map(toId) };
-		const body = { ...apiFormat.bodyTemplate, lists: [listEntry] };
+		const body = {
+			...apiFormat.bodyTemplate,
+			lists: lists.map(({ listId, slotIds }) => ({
+				...apiFormat.listTemplate,
+				id: toId(listId),
+				targets: slotIds.map(toId),
+			})),
+		};
 		try {
 			const resp = await fetch(apiFormat.url, {
 				method: 'POST',
@@ -85,27 +113,27 @@
 	}
 
 	function onClick(ev) {
-		const btn = isStartButton(ev.target);
+		const btn = isStartButton(ev.target) || isStartAllButton(ev.target);
 		if (!btn) return;
+		const isAll = btn.classList.contains('startAllFarmLists');
+		// Collapsed lists have no rendered rows: leave those to the game.
+		const one = isAll ? null : getListSlotIds(btn);
+		const lists = isAll ? getAllListSlotIds() : one && one.slotIds.length ? [one] : null;
 
 		if (!apiFormat) {
 			// Learning mode: let this click through so the game sends its
 			// native request.  The background script stores the API format
-			// only if that request carries this list's slot IDs.
-			const learn = getListSlotIds(btn);
-			if (learn?.slotIds.length) {
+			// only if that request carries exactly these lists' slot IDs.
+			if (lists) {
 				chrome.runtime.sendMessage({
 					action: 'qol_start_learn',
-					listId: learn.listId,
-					slotIds: learn.slotIds,
+					lists: lists.map(({ listId, slotIds }) => ({ listId, slotIds })),
 				});
 			}
 			return;
 		}
 
-		// Collapsed lists have no rendered rows: leave those to the game.
-		const data = getListSlotIds(btn);
-		if (!data || data.listId == null || !data.slotIds.length) return;
+		if (!lists || lists.some((l) => l.listId == null)) return;
 
 		// Intercept: prevent the game's React handler from firing.
 		ev.stopPropagation();
@@ -113,7 +141,7 @@
 
 		// Visual feedback while the request is in flight.
 		btn.classList.add('disabled');
-		sendRaid(data.listId, data.slotIds).then((ok) => {
+		sendRaid(lists).then((ok) => {
 			if (ok) {
 				// Reload to sync the game UI with the server state.
 				location.assign(location.href);
@@ -128,7 +156,7 @@
 		id: 'farmlist-start-reorder',
 		label: 'Raid order follows sort',
 		description:
-			'When a sort is active the Start button sends raids in the display order instead of the game\'s native order. The first click passes through normally so the extension can learn the API format.',
+			'When a sort is active the Start and Start all buttons send raids in the display order instead of the game\'s native order. The first click passes through normally so the extension can learn the API format.',
 		init() {
 			const url = location.pathname + location.search;
 			const onFarmListUrl =

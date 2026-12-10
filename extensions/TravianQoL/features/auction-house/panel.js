@@ -52,6 +52,17 @@
     return [String(s.n), fmt(s.mean), fmt(s.perUnit), `${fmt(s.p25)}-${fmt(s.p75)}`, pct(s.trend), fmt(s.last)];
   }
 
+  function itemCategory(name) {
+    const item = name.toLowerCase();
+    if (/club|hatchet|axe|sword|mace|lance|spear|staff|bow|crossbow|hammer|dagger/.test(item)) return 'Weapons';
+    if (/helmet|helm/.test(item)) return 'Helmet';
+    if (/boot|shoe/.test(item)) return 'Boots';
+    if (/armor|armour|breastplate|chainmail|cuirass|tunic/.test(item)) return 'Chest';
+    if (/bucket|shield|offhand/.test(item)) return 'Offhand';
+    if (/book|cage|ointment|bandage|scroll|tablet/.test(item)) return 'Consumables';
+    return 'Other';
+  }
+
   function prices({ state, now }) {
     const stats = globalThis.TravianQoLAuctionStats;
     const stacks = stats.stacksSeen(state, now);
@@ -59,8 +70,13 @@
     const rows = stacks.map((st) => {
       const s = st.qty ? stats.stackSummary(state, st.type, st.qty, now, 30) : null;
       const label = st.qty > 1 ? `${st.name} x${st.qty}` : st.name;
-      return [label, ...stackCells(s)];
-    });
+      const category = itemCategory(st.name);
+      return { category, row: [label, ...stackCells(s)], name: st.name, qty: st.qty || 0 };
+    }).sort((a, b) => {
+      const order = ['Weapons', 'Helmet', 'Chest', 'Boots', 'Offhand', 'Consumables', 'Other'];
+      return order.indexOf(a.category) - order.indexOf(b.category) || a.name.localeCompare(b.name) || a.qty - b.qty;
+    })
+      .map(({ row }) => row);
     return table(['Item', 'Sales', 'Avg', 'Per unit', 'Range (p25-p75)', '24h trend', 'Last'], rows);
   }
 

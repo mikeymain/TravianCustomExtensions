@@ -23,6 +23,7 @@
 	let readout = null;
 	let observer = null;
 	let timer = null;
+	let expanded = false;
 	const state = { type: 'unit', tribe: null, unit: 0, building: 0, level: 1, ratio: [0, 0, 0, 0], mix: [], leftover: 'ratio' };
 
 	const toInt = (v) => {
@@ -316,8 +317,28 @@
 
 	// --- panel ---
 
+	// Collapsed by default; the toggle keeps its state while the page stays open.
 	function buildPanel() {
-		const root = el('div', 'display:flex;flex-direction:column;gap:8px;box-sizing:border-box;width:100%;clear:both;float:none;margin:8px 0 0;padding:8px 10px;border:1px solid rgba(128,128,128,.45);border-radius:4px;text-align:left;font-size:12px;');
+		const wrap = el('div', 'box-sizing:border-box;width:100%;clear:both;float:none;margin:8px 0 0;text-align:left;font-size:12px;');
+		const body = buildBody();
+		const toggle = el('button', `${CTRL}${FIELD}padding:0 10px;cursor:pointer;`, { type: 'button' });
+		const apply = () => {
+			body.style.display = expanded ? 'flex' : 'none';
+			toggle.textContent = expanded ? 'NPC split ▾' : 'NPC split ▸';
+			toggle.setAttribute('aria-expanded', String(expanded));
+		};
+		toggle.addEventListener('click', () => {
+			expanded = !expanded;
+			apply();
+			if (expanded) refresh();
+		});
+		apply();
+		wrap.append(toggle, body);
+		return wrap;
+	}
+
+	function buildBody() {
+		const root = el('div', 'display:flex;flex-direction:column;gap:8px;box-sizing:border-box;width:100%;margin:6px 0 0;padding:8px 10px;border:1px solid rgba(128,128,128,.45);border-radius:4px;');
 		// Enter in a panel field must not submit the game's NPC form.
 		root.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
 		const top = el('div', ROW);
