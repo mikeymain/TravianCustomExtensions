@@ -11,8 +11,8 @@ const PAGE = '<html><body><form>' +
   [1, 2, 4, 11].map((t) => `<input name="troop[t${t}]" value="">`).join('') +
   '<input name="troop[t5]" value="" disabled></form></body></html>';
 
-async function runFill(store, search = '?gid=16&tt=2&eventType=4&targetMapId=123') {
-  const { document, window } = parseHTML(PAGE);
+async function runFill(store, search = '?gid=16&tt=2&eventType=4&targetMapId=123', page = PAGE) {
+  const { document, window } = parseHTML(page);
   const removed = [];
   const chrome = { storage: { local: {
     get: async (keys) => Object.fromEntries([].concat(keys).filter((k) => k in store).map((k) => [k, store[k]])),
@@ -24,7 +24,7 @@ async function runFill(store, search = '?gid=16&tt=2&eventType=4&targetMapId=123
   vm.runInContext(src, context);
   await new Promise((r) => setImmediate(r));
   const val = (t) => document.querySelector(`input[name="troop[t${t}]"]`).value;
-  return { val, removed };
+  return { val, removed, document };
 }
 
 test('fills the unit amounts and the hero from the stored payload, then removes it', async () => {
@@ -73,4 +73,15 @@ test('a latest Send for another target does not fill this one', async () => {
   const last = '_tpts6x_last';
   const { val } = await runFill({ [last]: { troops: { 4: 7 }, targetMapId: '555', ts: Date.now() } });
   assert.equal(val(4), '');
+});
+
+test('fills the hero when its field renders after the unit fields', async () => {
+  const page = '<html><body><form><input name="troop[t4]" value=""></form></body></html>';
+  const { val, document } = await runFill({ [KEY]: { troops: { 4: 2 }, hero: true, ts: Date.now() } }, undefined, page);
+  assert.equal(val(4), '2');
+  const hero = document.createElement('input');
+  hero.setAttribute('name', 'troop[t11]');
+  document.querySelector('form').appendChild(hero);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(val(11), '1');
 });

@@ -24,7 +24,7 @@ const HD = '{ id: "u26", name: "Haeduan", cav: true, atk: 140, spd: 13, cost: [5
 
 test('Hero risk changes the score without changing estimated HP loss', () => {
   const run = setup();
-  const [safe, balanced, reckless] = run(`[1, 3, 5].map(riskLevel => calculateMetrics(
+  const [safe, balanced, reckless] = run(`[1, 2, 4].map(riskLevel => calculateMetrics(
     { x: 2, y: 0, animals: [{ id: 31, count: 10 }] },
     { cx: 0, cy: 0, heroOff: 740, dmgRed: 0, speed: 14, tsLvl: 0, riskLevel }))`);
   assert.ok(safe.rawScore < balanced.rawScore && balanced.rawScore < reckless.rawScore);
@@ -33,7 +33,7 @@ test('Hero risk changes the score without changing estimated HP loss', () => {
 
 test('Hero Best score ranks every target up to the band maximum by score', () => {
   const run = setup();
-  const ordered = run(`[1, 3, 4, 5].map(level => [
+  const ordered = run(`[1, 2, 3, 4].map(level => [
       { hp: '2', rawScore: 50 }, { hp: '25', rawScore: 40 }, { hp: '15', rawScore: 45 },
       { hp: '6', rawScore: 5 }, { hp: '40', rawScore: 99 },
     ]
@@ -53,36 +53,20 @@ test('smithy level 20 attack matches the game formula', () => {
   assert.equal(run(`Math.round(troopAttack(${HD}, 20) * 10) / 10`), 180.2);
 });
 
-test('a lone TT beats 3 rats without loss but leaves one rat', () => {
+test('a lone TT beats 3 rats, leaves one rat, and a fractional loss costs the TT', () => {
   const run = setup();
   const r = run(`raidOutcome([{ id: 31, count: 3 }], [{ unit: ${TT}, count: 1, smithyLvl: 0 }], null)`);
   assert.equal(r.won, true);
   assert.equal(r.remaining, 1);
-  assert.deepEqual([...r.losses], [0]);
+  assert.deepEqual([...r.losses], [1]);
 });
 
-test('1 TT + 1 Haeduan clear a bear at smithy 0 without loss', () => {
+test('1 TT + 1 Haeduan clear a bear; any fractional loss costs one of each', () => {
   const run = setup();
   const r = run(`raidOutcome([{ id: 37, count: 1 }],
     [{ unit: ${TT}, count: 1, smithyLvl: 0 }, { unit: ${HD}, count: 1, smithyLvl: 0 }], null)`);
   assert.equal(r.remaining, 0);
-  assert.deepEqual([...r.losses], [0, 0]);
-});
-
-test('a small clear prefers the first loss-free count', () => {
-  const run = setup();
-  // 2 TT (200 vs 70) leave one rat; 3 TT clear all three.
-  assert.equal(run(`calculateOptimalTroopCount({ x: 0, y: 0, animals: [{ id: 31, count: 3 }] }, ${TT}, 0, 0, 0, 0, null, 5).count`), 3);
-});
-
-test('loss tolerance never changes the forecast and higher tolerance can send fewer troops', () => {
-  const run = setup();
-  const results = run(`[1, 2, 3, 4, 5].map(r => calculateOptimalTroopCount(
-    { x: 1, y: 0, animals: [{ id: 40, count: 10 }] }, { ...${TT}, cost: [1, 1, 1, 1] }, 0, 0, 0, 0, null, r))`);
-  assert.ok(results.every(result => result.reserve === results[0].reserve));
-  assert.ok(results[0].count > results[4].count);
-  assert.ok(results[0].lossRate >= 0.02 && results[0].lossRate <= 0.025);
-  assert.ok(results[4].lossRate <= results[4].lossCap && results[4].lossCap >= 0.07);
+  assert.deepEqual([...r.losses], [1, 1]);
 });
 
 test('the forecast respects species timers, one active species, and attack type', () => {
@@ -94,31 +78,17 @@ test('the forecast respects species timers, one active species, and attack type'
   assert.equal(run(`arrivalAnimals({ animals: [{ id: 40, count: 1 }] }, 17, 1).reserve`), 2);
 });
 
-test('the loss-free search stops at 50 and the next integer loss threshold is used', () => {
+test('a target worth less than one lost unit gets no plan', () => {
   const run = setup();
-  const result = run(`calculateOptimalTroopCount({ x: 0, y: 0, animals: [{ id: 40, count: 1 }] },
-    ${TT}, 0, 0, 0, 0, null, 1)`);
-  assert.ok(result.count < 150);
-  assert.equal(result.lostCount, 1);
+  assert.equal(run(`calculateOptimalTroopCount({ x: 0, y: 0, animals: [{ id: 40, count: 1 }] }, ${TT}, 0, 0, 0, 0, null, 1).count`), null);
+  assert.equal(run(`calculateOptimalTroopCount({ x: 0, y: 0, animals: [{ id: 31, count: 3 }] }, ${TT}, 0, 0, 0, 0, null, 4).count`), null);
 });
-
-test('the hero HP cap raises the troop count instead of dropping the target', () => {
-  const run = setup();
-  const hero = '{ off: 500, dmgRed: 0, speed: 19, mounted: true }';
-  const unit = `{ ...${TT}, cost: [1, 1, 1, 1] }`;
-  const oasis = '{ x: 3, y: 0, animals: [{ id: 40, count: 2 }] }';
-  const free = run(`calculateOptimalTroopCount(${oasis}, ${unit}, 0, 0, 0, 0, ${hero}, 5).count`);
-  const capped = run(`calculateOptimalTroopCount(${oasis}, ${unit}, 0, 0, 0, 0, ${hero}, 5, 2)`);
-  assert.ok(capped.count > free, `${capped.count} > ${free}`);
-  const r = run(`calculateTroopMetrics(${oasis}, [{ unit: ${unit}, count: ${capped.count}, smithyLvl: 0 }], 0, 0, 0, ${hero})`);
-  assert.ok(r.heroHpLoss <= 2);
-});
-
-test('team scale reports how many copies of 1 TT + 1 Haeduan clear an oasis', () => {
+test('team scale reports the fewest copies of 1 TT + 1 Haeduan that win with a survivor', () => {
   const run = setup();
   const team = `[{ unit: ${TT}, count: 1, smithyLvl: 0 }, { unit: ${HD}, count: 1, smithyLvl: 0 }]`;
-  assert.equal(run(`minimumScale({ x: 0, y: 0, animals: [{ id: 37, count: 1 }] }, ${team}, null, getRiskThresholds(5), 0, 0).scale`), 1);
-  assert.ok(run(`minimumScale({ x: 2, y: 0, animals: [{ id: 40, count: 3 }] }, ${team}, null, getRiskThresholds(5), 2, 0).scale`) > 1);
+  const small = run(`minimumScale({ x: 0, y: 0, animals: [{ id: 37, count: 1 }] }, ${team}, null, getRiskThresholds(4), 0, 0)`);
+  assert.ok(small.scale >= 1 && small.lostCount < small.scale * 2);
+  assert.ok(run(`minimumScale({ x: 2, y: 0, animals: [{ id: 40, count: 3 }] }, ${team}, null, getRiskThresholds(4), 2, 0).scale`) > 1);
 });
 
 test('empty oases and units without attack return no count', () => {
@@ -128,26 +98,14 @@ test('empty oases and units without attack return no count', () => {
     { id: "u23", name: "Scout", cav: true, atk: 0, spd: 17, cost: [1, 1, 1, 1] }, 0, 0, 0, 0, null, 3).count`), null);
 });
 
-test('profit search respects the troop budget and never recommends a non-clearing budget', () => {
+test('including the hero lowers the troop count', () => {
   const run = setup();
-  const oasis = '{ x: 0, y: 0, animals: [{ id: 31, count: 3 }] }';
-  const count = (cap) => run(`calculateOptimalTroopCount(${oasis}, ${TT}, 0, 0, 0, 0, null, 5, null, ${cap}).count`);
-  assert.equal(count(2), null);
-  assert.equal(count(10), 3);
+  const oasis = '{ x: 4, y: -1, animals: [{ id: 31, count: 29 }, { id: 32, count: 30 }, { id: 34, count: 15 }, { id: 39, count: 9 }] }';
+  const hero = '{ off: 1500, dmgRed: 0, speed: 14, mounted: true }';
+  const without = run(`calculateOptimalTroopCount(${oasis}, ${TT}, 1, 0, 0, 0, null, 2).count`);
+  const withHero = run(`calculateOptimalTroopCount(${oasis}, ${TT}, 1, 0, 0, 0, ${hero}, 2, 91).count`);
+  assert.ok(withHero < without, `${withHero} < ${without}`);
 });
-
-test('profit search improves on the minimum clear without crediting unobserved spawn rewards', () => {
-  const run = setup();
-  const oasis = '{ x: 4, y: 0, animals: [{ id: 40, count: 3 }, { id: 39, count: 4 }] }';
-  const best = run(`calculateOptimalTroopCount(${oasis}, ${TT}, 0, 0, 0, 0, null, 5)`);
-  const min = run(`minimumScale(${oasis}, [{ unit: ${TT}, count: 1, smithyLvl: 0 }], null, getRiskThresholds(5), 4, 0).scale`);
-  const metrics = (count) => run(`calculateTroopMetrics(${oasis}, [{ unit: ${TT}, count: ${count}, smithyLvl: 0 }], 0, 0, 0, null)`);
-  assert.ok(best.count > min);
-  assert.equal(metrics(best.count).oasisRes, 3 * 800 + 4 * 480);
-  assert.equal(metrics(best.count).troopLossCount, best.lostCount);
-  assert.ok(metrics(best.count).netRes / best.count > metrics(min).netRes / min);
-});
-
 test('one-way travel, tournament square, and scan age change the defence forecast', () => {
   const run = setup();
   const plans = run(`(() => {
@@ -208,7 +166,107 @@ test('hero results give the current and worst-case values when animals spawn', (
   assert.ok(m.now.res >= m.res && m.now.xp >= m.xp);
   assert.ok(Number(m.now.hp) < Number(m.hp));
   assert.equal(run('rangeText(5, 5)'), '5');
-  assert.equal(run('rangeText(9, 4)'), '4–9');
+  assert.equal(run('rangeText(9, 4)'), '4 to 9');
   const still = run(`calculateMetrics({ x: 0, y: 0, animals: [{ id: 31, count: 10 }] }, ${s})`);
   assert.equal(still.now.hp, still.hp);
+});
+
+test('troop results give the current and worst-case values when animals spawn', () => {
+  const run = setup();
+  const oasis = '{ x: 20, y: 0, animals: [{ id: 31, count: 20 }] }';
+  const m = run(`calculateTroopMetrics(${oasis}, [{ unit: ${TT}, count: 40, smithyLvl: 0 }], 0, 0, 0, null)`);
+  assert.ok(m.forecast.reserve > 0);
+  assert.ok(m.now.netRes >= m.netRes);
+  assert.ok(m.now.troopLossCount <= m.troopLossCount);
+  assert.match(run(`troopRangeValue(${JSON.stringify({ now: { netRes: 900 }, netRes: 700 })})`), /^\+700 to \+900$/);
+});
+
+test('units lost round normally but never below one when any loss is expected', () => {
+  const run = setup();
+  assert.equal(run('unitsLost(100, 0)'), 0);
+  assert.equal(run('unitsLost(100, 0.002)'), 1);
+  assert.equal(run('unitsLost(100, 0.014)'), 1);
+  assert.equal(run('unitsLost(100, 0.026)'), 3);
+});
+
+test('one lost unit is always accepted, so small raids are not inflated to meet the share', () => {
+  const run = setup();
+  const cheap = `{ ...${TT}, cost: [1, 1, 1, 1] }`;
+  const plan = run(`calculateOptimalTroopCount({ x: 0, y: 0, animals: [{ id: 31, count: 3 }] }, ${cheap}, 0, 0, 0, 0, null, 1)`);
+  assert.equal(plan.lostCount, 1);
+  assert.ok(plan.count < 40, `${plan.count} TT`);
+});
+test('ranges are split with "to"', () => {
+  const run = setup();
+  assert.equal(run(`troopRangeValue({ now: { netRes: -1235 }, netRes: -8095 })`), '-8,095 to -1,235');
+  assert.equal(run(`rangeText(-1, 0)`), '-1 to 0');
+  assert.equal(run(`rangeText(23, 25)`), '23 to 25');
+});
+
+const BIG = '{ x: 0, y: 0, animals: [{ id: 31, count: 29 }, { id: 32, count: 30 }, { id: 34, count: 15 }, { id: 39, count: 9 }] }';
+const netAt = (run, oasis, n, hero = 'null') =>
+  run(`calculateTroopMetrics(${oasis}, [{ unit: ${TT}, count: ${n}, smithyLvl: 0 }], 0, 0, 0, ${hero}).netRes`);
+
+test('Safe with a budget sends the smallest size with the highest net within it', () => {
+  const run = setup();
+  const plan = run(`calculateOptimalTroopCount(${BIG}, ${TT}, 0, 0, 0, 0, null, 1, null, 2000)`);
+  const best = netAt(run, BIG, plan.count);
+  assert.ok(plan.count <= 2000 && best > 0);
+  assert.equal(best, netAt(run, BIG, 2000));
+  for (const n of [plan.count - 1, Math.floor(plan.count / 2), 340]) assert.ok(netAt(run, BIG, n) < best, `${n}`);
+});
+
+// Loot minus lost troop cost times the level's weight, per troop sent.
+const scorePerTroop = (run, oasis, n, level) => run(`(() => {
+  const o = ${oasis}, team = [{ unit: ${TT}, count: ${n}, smithyLvl: 0 }];
+  const out = raidOutcome(teamArrival(o, team, null, 0, 0).animals, team, null, o.animals);
+  return (out.res - getRiskThresholds(${level}).lossWeight * out.lostRes) / ${n};
+})()`);
+
+test('without a budget every level gets a profitable plan with the best weighted net per troop', () => {
+  const run = setup();
+  const plans = run(`[1, 2, 3, 4].map(r => calculateOptimalTroopCount(${BIG}, ${TT}, 0, 0, 0, 0, null, r))`);
+  plans.forEach((p, i) => {
+    assert.ok(netAt(run, BIG, p.count) > 0, `${p.count}`);
+    const best = scorePerTroop(run, BIG, p.count, i + 1);
+    for (const k of [0.8, 1.25]) {
+      const n = Math.round(p.count * k);
+      assert.ok(scorePerTroop(run, BIG, n, i + 1) <= best + 1e-9, `${p.count} vs ${n}`);
+    }
+  });
+  // A heavier loss weight sends more troops to lose fewer.
+  for (let i = 1; i < plans.length; i++) assert.ok(plans[i].count <= plans[i - 1].count, `level ${i + 1}`);
+});
+test('80 TT against boars, wolves and bears never yields a negative plan', () => {
+  const run = setup();
+  const oasis = '{ x: 9, y: 9, animals: [{ id: 35, count: 5 }, { id: 36, count: 3 }, { id: 37, count: 3 }] }';
+  const best = run(`bestEnteredTeam(${oasis}, [{ unit: ${TT}, count: 80, smithyLvl: 1 }], null, getRiskThresholds(4), 12.7, 0)`);
+  assert.ok(best === null || best.net > 0);
+});
+test('the hero HP cap holds at the chosen size', () => {
+  const run = setup();
+  const hero = '{ off: 500, dmgRed: 0, speed: 19, mounted: true }';
+  const unit = `{ ...${TT}, cost: [1, 1, 1, 1] }`;
+  const oasis = '{ x: 3, y: 0, animals: [{ id: 40, count: 2 }] }';
+  const capped = run(`calculateOptimalTroopCount(${oasis}, ${unit}, 0, 0, 0, 0, ${hero}, 4, 2)`);
+  const r = run(`calculateTroopMetrics(${oasis}, [{ unit: ${unit}, count: ${capped.count}, smithyLvl: 0 }], 0, 0, 0, ${hero})`);
+  assert.ok(r.heroHpLoss <= 2);
+});
+
+test('entered counts are a budget: Safe sends the most profitable share', () => {
+  const run = setup();
+  const best = run(`bestEnteredTeam(${BIG}, [{ unit: ${TT}, count: 5000, smithyLvl: 0 }], null, getRiskThresholds(1), 0, 0)`);
+  const sent = best.team[0].count;
+  assert.ok(sent < 5000 && best.net > 0);
+  assert.ok(netAt(run, BIG, sent) >= netAt(run, BIG, 5000));
+  assert.equal(run(`bestEnteredTeam(${BIG}, [{ unit: ${TT}, count: 3, smithyLvl: 0 }], null, getRiskThresholds(1), 0, 0)`), null);
+});
+
+test('with entered troops, lighter loss weights send fewer troops, never above the budget', () => {
+  const run = setup();
+  const sent = run(`[1, 2, 3, 4].map(r => bestEnteredTeam(${BIG}, [{ unit: ${TT}, count: 5000, smithyLvl: 0 }], null, getRiskThresholds(r), 0, 0).team[0].count)`);
+  for (let i = 1; i < sent.length; i++) assert.ok(sent[i] <= sent[i - 1], `${sent}`);
+  assert.ok(sent[3] < sent[0] && sent[0] <= 5000, `${sent}`);
+  const capped = run(`calculateOptimalTroopCount(${BIG}, ${TT}, 0, 0, 0, 0, null, 4, null, 500)`);
+  assert.ok(capped.count == null || capped.count <= 500);
 });

@@ -19,6 +19,8 @@ const SCAN_DATA_KEY = "sc_" + _host;
 const SETTINGS_KEY = "cf_" + _host;
 const TROOPS_KEY = "tp_" + _host;
 const SMITHY_KEY = "sm_" + _host;
+// Own troops per village (home and away), keyed by village id.
+const TOTALS_KEY = "tt_" + _host;
 // Version 2 stores observed coordinates, not inferred viewport blocks.
 const COVERAGE_KEY = "cv2_" + _host;
 const HERO_SYNC_KEY = "hs_" + _host;
@@ -503,19 +505,27 @@ const HERO_HP_BUFFER = 9;
 const ANIMAL_SPAWN_MINUTES = { 31: 5, 32: 6, 33: 7, 34: 8, 35: 9, 36: 10, 37: 11, 38: 12, 39: 13, 40: 14 };
 const MAX_SCAN_FORECAST_MINUTES = 60;
 
+// Risk slider, levels 1-4. Hero: HP loss the score tolerates (`hp`) and the
+// band "Best score" favours. Troops: how much each lost troop's cost counts
+// against net when picking the raid size with the most net per troop sent.
+// Safe with entered troops picks the most total net instead (`maxTotal`).
+const RISK_LEVELS = 4;
+const DEFAULT_RISK_LEVEL = 2;
 function getRiskThresholds(level, forTroops = true) {
-	const labels = ["Safe", "Cautious", "Balanced", "Aggressive", "Reckless"];
-	if (forTroops) {
-		labels[0] = "Safe · ≤2.5%";
-		labels[4] = "Max · 7–20%";
-	}
-	const step = Number.isInteger(level) && level >= 1 && level <= 5 ? level - 1 : 2;
+	const step = Number.isInteger(level) && level >= 1 && level <= RISK_LEVELS ? level - 1 : DEFAULT_RISK_LEVEL - 1;
+	const lossWeight = [3, 2, 1.5, 1][step];
+	const name = ["Safe", "Balanced", "Aggressive", "Reckless"][step];
 	return {
-		label: labels[step],
-		fraction: step / 4,
-		hp: [15, 25, 35, 50, 70][step],
-		hpBand: [[0, 7], [7, 12], [12, 17], [20, 30], [30, Infinity]][step],
+		label: forTroops ? `${name} ×${lossWeight}` : name,
+		lossWeight,
+		maxTotal: step === 0,
+		hp: [15, 30, 50, 70][step],
+		hpBand: [[0, 7], [7, 15], [15, 30], [30, Infinity]][step],
 	};
+}
+
+function currentRiskLevel() {
+	return parseInt(document.getElementById("_vprisk")?.value) || DEFAULT_RISK_LEVEL;
 }
 
 // Global state
@@ -530,3 +540,10 @@ let resolvedOases = new Set();
 // Unit ids the user has toggled off in the Troops tab — excluded from all
 // troop calculations and the preview unit pool. Persisted in settings.
 let disabledUnits = new Set();
+// Village id → { "tribe-slot": count } of all own troops, home and away.
+let villageTroopTotals = {};
+
+// Storage key for a global unit number (u24 → "3-4"), as Fetch Troops saves it.
+function troopStorageKey(uX) {
+	return `${Math.ceil(uX / 10)}-${((uX - 1) % 10) + 1}`;
+}

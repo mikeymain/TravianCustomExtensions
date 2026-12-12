@@ -148,13 +148,13 @@ function prefillTroopsFromStorage(villageName) {
   const tribeId = detectTribe();
   if (!tribeId || !TROOP_DATA[tribeId]) return;
 
-  browser.storage.local.get([TROOPS_KEY, SMITHY_KEY]).then((data) => {
+  browser.storage.local.get([TROOPS_KEY, SMITHY_KEY, TOTALS_KEY]).then((data) => {
+    villageTroopTotals = data[TOTALS_KEY] || {};
     const villTroops = (data[TROOPS_KEY] || {})[villageName];
     if (villTroops) {
       TROOP_DATA[tribeId].units.forEach((unit) => {
         const uX = parseInt(unit.id.substring(1));
-        const storageKey = `${Math.ceil(uX / 10)}-${((uX - 1) % 10) + 1}`;
-        const count = villTroops[storageKey] || 0;
+        const count = villTroops[troopStorageKey(uX)] || 0;
         const input = document.getElementById(`_vptroop-${unit.id}`);
         if (!input) return;
         input.value = count;
@@ -242,6 +242,11 @@ function buildUnitGrid() {
   const grid = document.getElementById("_vpunit-grid");
 
   const fetchBtn = document.getElementById("_vpfetch-troops");
+  const unitsBox = document.getElementById("_vpunits-box");
+  if (unitsBox && !unitsBox.dataset.bound) {
+    unitsBox.dataset.bound = "1";
+    unitsBox.addEventListener("toggle", () => saveSettings());
+  }
   const clearBtn = document.getElementById("_vpclear-troops");
 
   if (!tribeId || !TROOP_DATA[tribeId]) {
@@ -429,7 +434,7 @@ function updateRiskLabel() {
   slider.setAttribute("aria-valuetext", forTroops ? risk.label : `${risk.label} · ${hpRange} HP loss`);
   slider.setAttribute("aria-label", forTroops ? "Troop loss tolerance" : "Hero risk tolerance");
   slider.title = forTroops
-    ? "Maximum estimated share of troops lost. Safe is 2.5%; Max is 7–20% depending on the clear size."
+    ? `Lost troops count ×${risk.lossWeight} against net.${risk.maxTotal ? " With troops entered: most total net." : ""}`
     : `Best score prioritizes targets with ${hpRange} estimated hero HP loss.`;
 }
 
@@ -568,8 +573,8 @@ function createUI() {
                         </select>
                     </div>
                     <div class="_vprisk-slider">
-                        <input type="range" id="_vprisk" min="1" max="5" value="3" step="1" class="_vpslider" aria-label="Hero risk tolerance">
-                        <span id="_vprisk-label" class="_vprisk-label _vprisk-3">Balanced</span>
+                        <input type="range" id="_vprisk" min="1" max="4" value="2" step="1" class="_vpslider" aria-label="Hero risk tolerance">
+                        <span id="_vprisk-label" class="_vprisk-label _vprisk-2">Balanced</span>
                     </div>
                 </div>
             </div>
@@ -656,6 +661,8 @@ function createUI() {
                     <button id="_vpfetch-troops" class="_vpbtn-mini" style="display:none" title="Read troop counts and smithy levels from this village">Fetch Troops</button>
                     <button id="_vpclear-troops" class="_vpbtn-mini _vpbtn-mini-dim" style="display:none">None</button>
                 </div>
+                <details id="_vpunits-box" class="_vpunits-box" open>
+                <summary class="_vpunits-summary">Units</summary>
                 <div class="_vptroop-extra" id="_vppreview-unit-row" style="display:none">
                     <label for="_vppreview-unit">Unit</label>
                     <select id="_vppreview-unit" class="_vpselect-sm">
@@ -667,6 +674,7 @@ function createUI() {
                     <div class="_vpstepper _vpstepper-box"><button type="button" class="_vpstep-btn _vpstep-down" data-target="_vpmax-troops" data-dir="-50">−</button><input type="number" id="_vpmax-troops" value="0" min="0" step="50" class="_vpnum" title="Cap troops sent in preview (0 = no cap)"><button type="button" class="_vpstep-btn _vpstep-up" data-target="_vpmax-troops" data-dir="50">+</button></div>
                 </div>
                 <div id="_vpunit-grid" class="_vpunit-grid"></div>
+                </details>
             </div>
 
             <div class="_vpcov-section">

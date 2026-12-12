@@ -401,9 +401,8 @@
 /* risk level colors (set via class on the label) */
 ._vprisk-1 { color: #6fa8e6; }
 ._vprisk-2 { color: #5bd394; }
-._vprisk-3 { color: #9aa0a8; }
-._vprisk-4 { color: #e3b755; }
-._vprisk-5 { color: #e8786b; }
+._vprisk-3 { color: #e3b755; }
+._vprisk-4 { color: #e8786b; }
 
 /* ============================ Tabs ============================ */
 ._vptabs {
@@ -642,6 +641,18 @@
   color: #7a818b;
 }
 
+._vpunits-summary {
+  cursor: pointer;
+  padding: 2px 13px 8px;
+  font-size: 10px;
+  color: #8b929c;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  user-select: none;
+}
+._vpunits-summary:hover {
+  color: #cfd3d8;
+}
 ._vptroop-extra {
   display: flex;
   align-items: center;

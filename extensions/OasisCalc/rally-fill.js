@@ -38,15 +38,44 @@
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function fill(payload, fields) {
+  // Slot → count still to fill. Counts of zero or less are dropped.
+  function pendingCounts(payload) {
     const counts = { ...(payload.troops || {}) };
     if (payload.hero) counts[HERO_SLOT] = 1;
+    const pending = new Map();
     for (const [slot, raw] of Object.entries(counts)) {
       const count = parseInt(raw, 10);
-      const input = fields.get(Number(slot));
-      if (!(count > 0) || !input || input.disabled) continue;
-      setAmount(input, count);
+      if (count > 0) pending.set(Number(slot), count);
     }
+    return pending;
+  }
+
+  // Fills every pending slot whose field is present and enabled, and returns
+  // the slots still waiting.
+  function fillReady(pending) {
+    const fields = troopFields();
+    const left = new Map();
+    for (const [slot, count] of pending) {
+      const input = fields.get(slot);
+      if (input && !input.disabled) setAmount(input, count);
+      else left.set(slot, count);
+    }
+    return left;
+  }
+
+  // The hero field can render or enable after the unit fields, so slots not
+  // ready on the first pass are filled when they appear, until the timeout.
+  function fill(payload) {
+    let pending = fillReady(pendingCounts(payload));
+    if (!pending.size) return;
+    const obs = new MutationObserver(() => {
+      pending = fillReady(pending);
+      if (pending.size) return;
+      obs.disconnect();
+      clearTimeout(timer);
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+    const timer = setTimeout(() => obs.disconnect(), WAIT_FOR_FIELDS_MS);
   }
 
   // Resolves with the troop fields once the form has rendered, or null.
@@ -84,14 +113,13 @@
   }
 
   async function run() {
-    const fields = await waitForFields();
-    if (!fields) return;
+    if (!(await waitForFields())) return;
     const payload = await readPayload();
     if (!payload) return;
     browser.storage.local
       .remove([...keys, payload.targetMapId ? prefix + payload.targetMapId : null].filter(Boolean))
       .catch(() => {});
-    fill(payload, fields);
+    fill(payload);
   }
 
   run();

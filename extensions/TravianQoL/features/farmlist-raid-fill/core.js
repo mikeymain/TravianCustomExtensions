@@ -11,8 +11,8 @@
 		8: [60, 0, 40, 50, 110, 80, 0, 0, 0, 3000], // Spartans
 	};
 	// Raids kept and averaged per target: every raid seen, up to this many.
-	const MAX_RAIDS = 1000;
-	const AVG_RAIDS = 20; // the fill average uses only the most recent raids
+	const MAX_RAIDS = 250;
+	const AVG_RAIDS = 8; // the fill average uses only the most recent raids
 
 	const num = (text) => parseInt(String(text ?? '').replace(/[^\d]/g, ''), 10);
 

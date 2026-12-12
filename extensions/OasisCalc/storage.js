@@ -188,8 +188,7 @@ async function fetchVillageTroops(did) {
     if (!uX || uX > 80) return;
     const num = parseInt(td.textContent.replace(/\D/g, ""), 10);
     if (!isNaN(num) && num > 0) {
-      const storageKey = `${Math.ceil(uX / 10)}-${((uX - 1) % 10) + 1}`;
-      troops[storageKey] = num;
+      troops[troopStorageKey(uX)] = num;
     }
   });
 
@@ -243,6 +242,33 @@ async function fetchVillageSmithy(did) {
   return Object.keys(levels).length ? levels : null;
 }
 
+// Own troops of every village wherever they are (home, raiding, returning,
+// reinforcing), from the villages overview. Null when the page is unavailable,
+// for example without Travian Plus.
+async function fetchOwnTroopTotals() {
+  const res = await fetch("/village/statistics/troops/own", { credentials: "include" });
+  if (!res.ok) return null;
+  const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+  const table = doc.getElementById("troops");
+  if (!table) return null;
+  const units = [...(table.querySelector("thead tr")?.children || [])].slice(1)
+    .map((cell) => parseInt(cell.querySelector(".unit")?.className.match(/\bu(\d+)\b/)?.[1], 10));
+  const totals = {};
+  table.querySelectorAll("tbody tr").forEach((row) => {
+    const link = row.querySelector("td.villageName a[href]");
+    const did = link?.getAttribute("href").match(/newdid=(\d+)/)?.[1];
+    if (!did) return;
+    const counts = {};
+    [...row.children].slice(1).forEach((cell, i) => {
+      const uX = units[i];
+      const num = parseInt(cell.textContent.replace(/\D/g, ""), 10);
+      if (uX > 0 && uX <= 80 && num > 0) counts[troopStorageKey(uX)] = num;
+    });
+    totals[did] = counts;
+  });
+  return Object.keys(totals).length ? totals : null;
+}
+
 async function fetchAndStoreTroops() {
   const btn = document.getElementById("_vpfetch-troops");
   try {
@@ -257,6 +283,10 @@ async function fetchAndStoreTroops() {
 
     const troops = await fetchVillageTroops(village.did);
     const smithy = await fetchVillageSmithy(village.did);
+    const totals = await fetchOwnTroopTotals().catch((err) => {
+      log(`Troop totals unavailable: ${err?.message || err}`);
+      return null;
+    });
 
     // Merge into existing map so other villages' stored data is preserved
     const data = await browser.storage.local.get([TROOPS_KEY, SMITHY_KEY]);
@@ -270,6 +300,7 @@ async function fetchAndStoreTroops() {
       smithyMap[village.name] = smithy;
       obj[SMITHY_KEY] = smithyMap;
     }
+    if (totals) obj[TOTALS_KEY] = totals;
     browser.storage.local.set(obj);
 
     prefillTroopsFromStorage(village.name);
@@ -319,6 +350,8 @@ function saveSettings() {
 
   const heroCheck = document.getElementById("_vptroop-hero");
   if (heroCheck) settings["_vptroop-hero"] = heroCheck.checked;
+  const unitsBox = document.getElementById("_vpunits-box");
+  if (unitsBox) settings["_vpunits-open"] = unitsBox.open;
   settings["_vpescort-enabled"] = document.getElementById("_vpescort-enabled")?.checked || false;
   settings["_vpescort-unit"] = document.getElementById("_vpescort-unit")?.value || "default";
 
@@ -393,6 +426,8 @@ function loadSettings() {
     const heroCheck = document.getElementById("_vptroop-hero");
     if (heroCheck && settings["_vptroop-hero"] !== undefined)
       heroCheck.checked = settings["_vptroop-hero"];
+    const unitsBox = document.getElementById("_vpunits-box");
+    if (unitsBox && settings["_vpunits-open"] !== undefined) unitsBox.open = !!settings["_vpunits-open"];
     const escortCheck = document.getElementById("_vpescort-enabled");
     if (escortCheck) escortCheck.checked = !!settings["_vpescort-enabled"];
 

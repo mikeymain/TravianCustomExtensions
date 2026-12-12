@@ -33,13 +33,13 @@
     if (!tribe) return null;
     const { cx, cy } = getCoords();
     const tsLvl = parseInt(document.getElementById("_vpts-lvl")?.value) || 0;
-    const riskLevel = parseInt(document.getElementById("_vprisk")?.value) || 3;
+    const riskLevel = currentRiskLevel();
     const hero = getHeroForTroops();
     const maxHp = hero ? (parseInt(document.getElementById("_vpmax-hp")?.value) || 100) - HERO_HP_BUFFER : null;
     const unit = selectedTroopUnit(tribe);
     if (!unit) return null;
     const smithyLvl = parseInt(document.getElementById(`_vpsmithy-${unit.id}`)?.value) || 0;
-    const maxCount = parseInt(document.getElementById("_vpmax-troops")?.value) || 0;
+    const maxCount = troopSendCap(unit);
     const plan = calculateOptimalTroopCount(oasis, unit, smithyLvl, cx, cy, tsLvl, hero, riskLevel, maxHp, maxCount);
     const metrics = plan.count == null ? null : calculateTroopMetrics(
       oasis, [{ unit, count: plan.count, smithyLvl }], cx, cy, tsLvl, hero, plan.arrival,
@@ -58,7 +58,8 @@
       const el = document.getElementById(id);
       return el?.type === "checkbox" ? el.checked : el?.value;
     });
-    const state = JSON.stringify([coords, animals, settings, [...disabledUnits]]);
+    const cap = tribe && unitId ? troopSendCap(selectedTroopUnit(tribe)) : 0;
+    const state = JSON.stringify([coords, animals, settings, [...disabledUnits], cap]);
     const existing = dialog.querySelector("._vpclear");
     if (existing?.dataset.state === state) return;
     existing?.remove();
@@ -97,8 +98,9 @@
     details.className = "_vpclear-details";
     if (plan.metrics) {
       const added = plan.reserve ? ` · +${plan.reserve} ${ANIMAL_STATS[plan.arrival.species].name.toLowerCase()}` : "";
-      details.textContent = `${plan.metrics.time} min · ${Math.round(plan.metrics.defense)} def${added} · ${plan.metrics.netRes.toLocaleString()} net res`;
-      lost.title = `Troop loss limit ${(plan.lossCap * 100).toFixed(1)}%`;
+      const net = plan.metrics.netRes > 0 ? `+${plan.metrics.netRes.toLocaleString()} net res` : "Not profitable";
+      details.textContent = `${plan.metrics.time} min · ${Math.round(plan.metrics.defense)} def${added} · ${net}`;
+      lost.title = `Losses ×${plan.lossWeight}`;
     } else {
       details.textContent = "No clear within these limits.";
     }
