@@ -1,11 +1,12 @@
-// Oasis history tab: every oasis raid report the farmlist-oasis-kills feature
-// has read, with animals killed per species, in total and per oasis. Bag fill
+// Oasis history tab: the last RAIDS_KEPT oasis raid reports the
+// farmlist-oasis-kills feature has read per oasis, with animals killed per
+// species, in total and per oasis. Bag fill
 // comes from the farm list record of the same report (farmlist-raid-fill).
 (function () {
 	const TARGETS_KEY = 'travianQoL.farmTargets';
 	const FILL_KEY = 'travianQoL.raidFill';
 	const KILLS_KEY = 'travianQoL.oasisKills';
-	const RAIDS_SHOWN = 200;
+	const RAIDS_KEPT = 10;
 
 	const sumKills = (raids) =>
 		raids.reduce((sum, r) => sum.map((v, i) => v + (r.n[i] || 0)), Array(10).fill(0));
@@ -19,10 +20,9 @@
 
 	/**
 	 * History for one server: totals over all oases and one entry per oasis
-	 * with its raids newest first, most recently raided oasis first.
+	 * with its last RAIDS_KEPT raids newest first, most recently raided oasis first.
 	 */
 	function buildHistory(kills, fills, targets, host) {
-		const fillCore = window.TravianQoLRaidFill;
 		const oases = Object.entries(kills || {})
 			.filter(([id, e]) => id.startsWith(`${host}|`) && e?.kills?.length)
 			.map(([id, e]) => {
@@ -30,8 +30,10 @@
 				const fillByKey = new Map((fills?.[id] || []).map((r) => [r.key, r.fill]));
 				const raids = e.kills
 					.map((k) => ({ id: k.id || null, t: k.t, n: k.n, total: total(k.n), fill: fillByKey.get(k.id) ?? null }))
-					.sort((a, b) => b.t - a.t);
+					.sort((a, b) => b.t - a.t)
+					.slice(0, RAIDS_KEPT);
 				const n = sumKills(raids);
+				const known = raids.map((r) => r.fill).filter((f) => f != null);
 				return {
 					id,
 					name: t.name || 'Oasis',
@@ -41,7 +43,7 @@
 					raids,
 					n,
 					total: total(n),
-					fill: fillCore.averageFill(fills?.[id] || []),
+					fill: known.length ? known.reduce((s, f) => s + f, 0) / known.length : null,
 					lastAt: raids[0].t,
 				};
 			})
@@ -80,7 +82,7 @@
 	}
 
 	function raidRows(o) {
-		return o.raids.slice(0, RAIDS_SHOWN).map((r) => {
+		return o.raids.map((r) => {
 			const tr = document.createElement('tr');
 			tr.className = 'oh__raid';
 			tr.append(td(when(r.t)), td(''), td(''), td(r.total.toLocaleString(), 'ft__num'), td(breakdown(r.n)), td(pct(r.fill), 'ft__num'), td(''));
@@ -178,6 +180,6 @@
 		draw();
 	}
 
-	window.TravianQoLOasisHistory = { buildHistory, breakdown };
+	window.TravianQoLOasisHistory = { RAIDS_KEPT, buildHistory, breakdown };
 	if (document.getElementById('oh-root')) init();
 })();
