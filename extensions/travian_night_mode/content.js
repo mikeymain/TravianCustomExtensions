@@ -1021,6 +1021,24 @@ button.textButtonV1.green:disabled:hover {
   box-shadow: inset 2px 0 1px -1px #ffffffad, inset -2px 0 1px -1px #40d7bb, inset 0 3px 1px -1px #ffffff, inset 0 -3px 1px -1px rgb(95 225 195 / 47%) !important;
   filter: saturate(0.2) brightness(0.72) !important;
 }
+/* Alliance bonuses: Contribute buttons always look active, even when disabled */
+#content.allianceBonuses button.textButtonV1.green.disabled,
+#content.allianceBonuses button.textButtonV1.green:disabled,
+#content.allianceBonuses button.textButtonV1.green.disabled:hover,
+#content.allianceBonuses button.textButtonV1.green:disabled:hover {
+  filter: brightness(1.2) !important;
+}
+#content.allianceBonuses button.textButtonV1.gold.disabled,
+#content.allianceBonuses button.textButtonV1.gold:disabled,
+#content.allianceBonuses button.textButtonV1.gold.disabled:hover,
+#content.allianceBonuses button.textButtonV1.gold:disabled:hover {
+  color: #333333 !important;
+  background-color: #f8eeb0 !important;
+  background-image: linear-gradient(#fdf5cb, #f8eeb0 40%, #f0dc7c 45%, #e6ce64 85%, #caac50) !important;
+  border: 1px solid #82631d !important;
+  box-shadow: inset 0 0 1px 1px rgba(82, 67, 32, 0.5), inset 0 2px 2px 1px #faf8ec, inset 0 -2px 2px 0 #a08939 !important;
+  filter: none !important;
+}
 /*green menu buttons(ads)*/
 button.textButtonV1.purple {
   color: #f2f2f2;  
