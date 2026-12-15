@@ -239,7 +239,8 @@ tr.hover:hover td{
   background-color: var(--nm-elevated) !important;
 }
 
-#heroes > tbody > tr.hl > td {
+#heroes > tbody > tr.hl > td,
+#content.statistics table.row_table_data > tbody > tr.hl > td {
   background-color: var(--nm-elevated) !important;
 }
 

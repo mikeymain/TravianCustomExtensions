@@ -12,7 +12,7 @@
 	};
 	// Raids kept and averaged per target: every raid seen, up to this many.
 	const MAX_RAIDS = 250;
-	const AVG_RAIDS = 8; // the fill average uses only the most recent raids
+	const AVG_RAIDS = 25; // the fill average uses only the most recent raids
 
 	const num = (text) => parseInt(String(text ?? '').replace(/[^\d]/g, ''), 10);
 
