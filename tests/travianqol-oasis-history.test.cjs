@@ -43,7 +43,7 @@ test('history totals all oasis raids and lists each oasis, newest raid first', (
     assert.deepEqual([...h.n.slice(0, 7)], [4, 2, 4, 0, 0, 0, 1]);
     assert.deepEqual([...h.oases.map(o => o.id.split('|')[1])], ['2', '3'], 'oasis without kills left out, newest first');
     const o = h.oases[0];
-    assert.deepEqual([o.name, o.list, o.total, o.fill], ['Unoccupied oasis', 'B', 10, 0.75]);
+    assert.deepEqual([o.name, o.total, o.fill], ['Unoccupied oasis', 10, 0.75]);
     assert.deepEqual(JSON.parse(JSON.stringify(o.raids.map(r => [r.id, r.fill]))), [['b', 1], ['a', 0.5]]);
     assert.equal(p.w.TravianQoLOasisHistory.breakdown(o.n), 'Rat 4 · Spider 2 · Snake 4');
   } finally { p.close(); }

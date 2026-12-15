@@ -39,7 +39,6 @@
 					name: t.name || 'Oasis',
 					x: t.x ?? e.x ?? null,
 					y: t.y ?? e.y ?? null,
-					list: t.list || null,
 					raids,
 					n,
 					total: total(n),
@@ -85,7 +84,7 @@
 		return o.raids.map((r) => {
 			const tr = document.createElement('tr');
 			tr.className = 'oh__raid';
-			tr.append(td(when(r.t)), td(''), td(''), td(r.total.toLocaleString(), 'ft__num'), td(breakdown(r.n)), td(pct(r.fill), 'ft__num'), td(''));
+			tr.append(td(when(r.t)), td(''), td(r.total.toLocaleString(), 'ft__num'), td(breakdown(r.n)), td(pct(r.fill), 'ft__num'), td(''));
 			return tr;
 		});
 	}
@@ -102,7 +101,7 @@
 		const table = document.createElement('table');
 		table.className = 'ft__table oh__table';
 		const headRow = table.createTHead().insertRow();
-		for (const [label, num] of [['Oasis'], ['List'], ['Raids', 1], ['Animals', 1], ['Species'], ['Bag fill', 1], ['Last raid']]) {
+		for (const [label, num] of [['Oasis'], ['Raids', 1], ['Animals', 1], ['Species'], ['Bag fill', 1], ['Last raid']]) {
 			const th = document.createElement('th');
 			th.textContent = label;
 			if (num) th.className = 'ft__num';
@@ -124,7 +123,6 @@
 			});
 			tr.append(
 				cell,
-				td(o.list || '–'),
 				td(o.raids.length.toLocaleString(), 'ft__num'),
 				td(o.total.toLocaleString(), 'ft__num'),
 				td(breakdown(o.n)),
