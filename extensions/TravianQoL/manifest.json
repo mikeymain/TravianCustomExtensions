@@ -6,7 +6,7 @@
 	},
 	"manifest_version": 3,
 	"name": "Travian QoL",
-	"version": "1.9.1",
+	"version": "1.9.2",
 	"description": "Collection of small quality-of-life tweaks for Travian. Each feature is independently toggleable.",
 	"permissions": ["storage", "contextMenus", "webRequest"],
 	"host_permissions": [
@@ -73,6 +73,8 @@
 				"features/farmlist-oasis-kills/core.js",
 				"features/farmlist-oasis-kills/index.js",
 				"features/farmlist-edit-chooser/index.js",
+				"features/farmlist-troops-needed/core.js",
+				"features/farmlist-troops-needed/index.js",
 				"features/adventure-sort/index.js",
 				"features/village-resource-total/index.js",
 				"features/report-opener/index.js",
