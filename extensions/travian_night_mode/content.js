@@ -1029,14 +1029,21 @@ button.textButtonV1.green:disabled:hover {
   filter: brightness(1.2) !important;
 }
 #content.allianceBonuses button.textButtonV1.gold.disabled,
-#content.allianceBonuses button.textButtonV1.gold:disabled,
-#content.allianceBonuses button.textButtonV1.gold.disabled:hover,
-#content.allianceBonuses button.textButtonV1.gold:disabled:hover {
+#content.allianceBonuses button.textButtonV1.gold:disabled {
   color: #333333 !important;
   background-color: #f8eeb0 !important;
   background-image: linear-gradient(#fdf5cb, #f8eeb0 40%, #f0dc7c 45%, #e6ce64 85%, #caac50) !important;
   border: 1px solid #82631d !important;
   box-shadow: inset 0 0 1px 1px rgba(82, 67, 32, 0.5), inset 0 2px 2px 1px #faf8ec, inset 0 -2px 2px 0 #a08939 !important;
+  filter: none !important;
+}
+#content.allianceBonuses button.textButtonV1.gold.disabled:hover,
+#content.allianceBonuses button.textButtonV1.gold:disabled:hover {
+  color: #333333 !important;
+  background-color: #f8eeb0 !important;
+  background-image: none !important;
+  border: 1px solid #665722 !important;
+  box-shadow: inset 0 20px 10px -10px rgba(255, 255, 255, 0.7) !important;
   filter: none !important;
 }
 /*green menu buttons(ads)*/
