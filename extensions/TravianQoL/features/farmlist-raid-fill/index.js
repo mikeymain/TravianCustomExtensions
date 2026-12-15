@@ -80,6 +80,55 @@
 	const TARGET_REFRESH_MS = 60 * 60 * 1000;
 	const sameMeta = (a, b) => !!a && Object.keys(b).every((key) => a[key] === b[key]);
 
+	// List headers on the page, collapsed lists included: listId -> { name, index }.
+	function readListHeaders() {
+		const lists = new Map();
+		[...document.querySelectorAll('.farmListWrapper')].forEach((wrapper, index) => {
+			const id = wrapper.querySelector('.dragAndDrop[data-list]')?.dataset.list;
+			if (!/^\d+$/.test(id || '')) return;
+			const name = wrapper.querySelector('.farmListName .name')?.textContent.replace(/[‪-‮‎‏]/g, '').trim();
+			lists.set(id, { name: name || null, index });
+		});
+		return lists;
+	}
+
+	let lastListKey = null;
+
+	/**
+	 * Drops this server's targets whose farm list is no longer on the page
+	 * (deleted lists, entries saved without a list) and applies list renames
+	 * and reorders. Runs only once two scans in a row see the same lists, so a
+	 * half-rendered page never prunes.
+	 */
+	function syncLists(all, host) {
+		const lists = readListHeaders();
+		const key = [...lists].map(([id, l]) => `${id}:${l.index}:${l.name}`).join('|');
+		const stable = lists.size > 0 && key === lastListKey;
+		lastListKey = key;
+		if (!stable) {
+			if (lists.size) scheduleScan();
+			return all;
+		}
+		let changed = false;
+		const next = {};
+		for (const [id, t] of Object.entries(all)) {
+			if (!id.startsWith(`${host}|`)) {
+				next[id] = t;
+				continue;
+			}
+			const list = t.listId && lists.get(t.listId);
+			if (!list) {
+				changed = true;
+				continue;
+			}
+			if ((list.name && t.list !== list.name) || t.listIndex !== list.index) {
+				next[id] = { ...t, list: list.name || t.list, listIndex: list.index };
+				changed = true;
+			} else next[id] = t;
+		}
+		return changed ? next : all;
+	}
+
 	function scan() {
 		if (!loaded || !core()) return;
 		const host = location.hostname;
@@ -117,6 +166,7 @@
 		if (removed.length) {
 			nextTargets = Object.fromEntries(Object.entries(nextTargets).filter(([id]) => !removed.some(([r]) => r === id)));
 		}
+		nextTargets = syncLists(nextTargets, host);
 		if (nextTargets !== targets) {
 			targets = Object.fromEntries(Object.entries(nextTargets).filter(([, t]) => now - t.seenAt < STALE_MS));
 			chrome.storage.local.set({ [TARGETS_KEY]: targets });
@@ -163,6 +213,7 @@
 			added.forEach((el) => el.remove());
 			added.clear();
 			loaded = false;
+			lastListKey = null;
 		},
 	});
 })();

@@ -127,6 +127,32 @@ test('a slot removed from an expanded list is dropped from Farm targets', async 
   } finally { h.close(); }
 });
 
+test('targets of lists no longer on the page are dropped; renames apply to collapsed lists', async () => {
+  const id = n => `ts1.x1.europe.travian.com|${n}`;
+  const other = 'ts2.x1.europe.travian.com|7';
+  const ago = Date.now() - 1000;
+  const old = {
+    [id(1)]: { name: 'A', listId: '1', list: 'Old name', listIndex: 3, seenAt: ago },
+    [id(5)]: { name: 'Collapsed', listId: '2', list: 'Two', listIndex: 1, seenAt: ago },
+    [id(6)]: { name: 'Deleted list', listId: '99', list: 'Gone', seenAt: ago },
+    [id(8)]: { name: 'No list', listId: null, list: null, seenAt: ago },
+    [other]: { name: 'Other server', listId: '99', seenAt: ago },
+  };
+  const header = (lid, name) => `<div class="farmListHeader"><div class="dragAndDrop" data-list="${lid}"></div><div class="farmListName"><div class="name">${name}</div></div></div>`;
+  const page = `<div class="farmListWrapper">${header(1, 'Raids')}${list(row({ slot: 1 }))}</div>`
+    + `<div class="farmListWrapper collapsed">${header(2, 'Two renamed')}</div>`;
+  const h = harness(page, { 'travianQoL.farmTargets': old });
+  try {
+    await wait(800);
+    const t = h.local['travianQoL.farmTargets'];
+    assert.deepEqual([t[id(1)].list, t[id(1)].listIndex], ['Raids', 0]);
+    assert.deepEqual([t[id(5)].list, t[id(5)].listIndex], ['Two renamed', 1], 'collapsed list kept and renamed');
+    assert.equal(t[id(6)], undefined, 'deleted list dropped');
+    assert.equal(t[id(8)], undefined, 'entry without a list dropped');
+    assert.ok(t[other], 'other server untouched');
+  } finally { h.close(); }
+});
+
 test('the fill average uses only the last 25 raids', () => {
   const h = harness('');
   try {
