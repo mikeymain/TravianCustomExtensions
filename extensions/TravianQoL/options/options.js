@@ -87,7 +87,7 @@
 		{ id: 'reports', name: 'Reports', col: 0, ids: ['report-opener', 'loot-calc'] },
 		{ id: 'hero', name: 'Hero', col: 0, ids: ['adventure-sort', 'auction-house'] },
 		{ id: 'resources', name: 'Resources', col: 1, ids: ['village-resource-total', 'resource-full-time', 'trade-route-production', 'upgrade-values', 'build-order', 'npc-split'] },
-		{ id: 'tools', name: 'Tools', col: 1, ids: ['todolist', 'smithy-efficiency', 'village-name-preview'] },
+		{ id: 'tools', name: 'Tools', col: 1, ids: ['todolist', 'smithy-efficiency', 'village-name-preview', 'map-zoom'] },
 	];
 
 	const featuresRoot = document.getElementById('features');
