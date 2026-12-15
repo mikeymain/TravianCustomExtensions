@@ -2050,6 +2050,7 @@ div.village3 table#troops td {
 }
 
 #build > div > table > thead > tr > td,
+#build > div > table > thead > tr > th,
 #build > div > table.troop_details.outRaid > tbody > tr > th,
 #build > div > table.troop_details.outRaid > tbody > tr > th,
 #build > div > table > tbody > tr > td,
