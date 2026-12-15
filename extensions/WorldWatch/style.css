@@ -54,6 +54,14 @@ h1 {
 	font-size: 16px;
 	margin: 0 12px 8px 0;
 }
+#map-scan {
+	border-top: 1px solid var(--line);
+	margin-top: 12px;
+	padding-top: 10px;
+}
+#scan-title { font-size: 14px; margin: 0; }
+#scan-centre { width: 80px; }
+#scan-help, #scan-status { min-height: 0; margin: 4px 0 0; }
 .row {
 	display: flex;
 	flex-wrap: wrap;
@@ -122,6 +130,7 @@ button.icon:hover {
 }
 .tabs {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 4px;
 	border-bottom: 1px solid var(--line);
 	margin: 8px 0;
@@ -304,6 +313,12 @@ button.tv-btn {
 .swatch.ring.blue {
 	border-color: #1e88e5;
 }
+.swatch.ring.robbers {
+	border-color: #ff8f00;
+}
+.swatch.ring.pve {
+	border-color: #8e24aa;
+}
 .swatch.cropper {
 	width: 11px;
 	height: 11px;
@@ -311,4 +326,39 @@ button.tv-btn {
 	border: 1px solid #fff9ea;
 	border-radius: 0;
 	transform: rotate(45deg);
+}
+.swatch.heat-swatch {
+	width: 48px;
+	height: 10px;
+	border-radius: 3px;
+	border: none;
+}
+.top10-layout {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+	align-items: flex-start;
+	margin-block: 12px;
+}
+.top10-chart {
+	flex: 1 1 520px;
+	max-width: 900px;
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}
+.top10-chart .chart-axis {
+	stroke: var(--muted);
+}
+.top10-chart .chart-label,
+.top10-chart .chart-empty {
+	fill: var(--muted);
+	font-size: 11px;
+}
+.top10-map {
+	width: min(100%, 520px);
+	aspect-ratio: 1;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	image-rendering: pixelated;
 }

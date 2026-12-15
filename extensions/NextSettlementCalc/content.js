@@ -7,6 +7,36 @@
 	let observedAt = Math.min(Date.now(), performance.timeOrigin || Date.now());
 	let measurementSignature = null;
 
+	function getProtectionObservation() {
+		const countdown = document.querySelector(
+			'li.infoType_23 .timer[counting="down"]'
+		)?.textContent.trim();
+
+		if (!countdown) return null;
+
+		return {
+			origin,
+			now: Date.now(),
+			countdown,
+		};
+	}
+
+	async function reportProtectionObservation() {
+		const observed = getProtectionObservation();
+
+		console.log("NSC protection timer:", observed);
+
+		if (!observed) return;
+
+		const response = await api.runtime.sendMessage({
+			action: "SAVE_PROTECTION",
+			url: origin,
+			observed,
+		});
+
+		console.log("NSC protection response:", response);
+	}
+
 	// CP data only lives in the #culture_points table and in inline scripts that
 	// embed culturalPointsOverview / culturePointsRank. Hand parsePage just those
 	// instead of serializing the whole document on every page load.
@@ -54,6 +84,13 @@
 		};
 	}
 	api.runtime.onMessage.addListener((request, _sender, respond) => {
+		if (request?.action === "GET_PROTECTION") {
+			respond({
+				observed: getProtectionObservation(),
+			});
+			return;
+		}
+
 		if (request?.action === "RESCAN") {
 			scanPage().then(respond, () =>
 				respond({ success: false, origin, freshCp: false }),
@@ -63,6 +100,7 @@
 	});
 	async function initialize() {
 		try {
+			await reportProtectionObservation();
 			await scanPage();
 		} catch (error) {
 			warnUnexpected(error);

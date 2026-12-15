@@ -332,8 +332,12 @@
   margin-right: 1px;
 }
 #_vpradius,
-#_vpdb-radius {
+#_vpdb-radius,
+#_vpdb-min {
   width: 30px;
+}
+._vpdb-range-sep {
+  margin: 0 2px;
 }
 
 /* ============================ Sort + risk row ============================ */
@@ -344,6 +348,7 @@
 }
 ._vpsort-wrap {
   flex: 1;
+  min-width: 136px;
 }
 ._vprisk-slider {
   display: flex;
@@ -355,6 +360,7 @@
   -webkit-appearance: none;
   appearance: none;
   flex: 1;
+  min-width: 48px;
   height: 4px;
   border-radius: 3px;
   background: linear-gradient(90deg, #6fa8e6, #5bd394 40%, #e3b755 75%, #e8786b);
@@ -362,6 +368,10 @@
   cursor: pointer;
   pointer-events: auto;
   touch-action: pan-x;
+}
+._vpslider:focus-visible {
+  outline: 2px solid #6fa8e6;
+  outline-offset: 5px;
 }
 ._vpslider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -384,15 +394,15 @@
 ._vprisk-label {
   font-size: 10.5px;
   font-weight: 500;
-  min-width: 62px;
+  min-width: 88px;
+  white-space: nowrap;
   color: #9aa0a8;
 }
 /* risk level colors (set via class on the label) */
 ._vprisk-1 { color: #6fa8e6; }
 ._vprisk-2 { color: #5bd394; }
-._vprisk-3 { color: #9aa0a8; }
-._vprisk-4 { color: #e3b755; }
-._vprisk-5 { color: #e8786b; }
+._vprisk-3 { color: #e3b755; }
+._vprisk-4 { color: #e8786b; }
 
 /* ============================ Tabs ============================ */
 ._vptabs {
@@ -554,7 +564,8 @@
   color: #cfd3d8;
   cursor: pointer;
 }
-#_vptroop-hero {
+#_vptroop-hero,
+#_vpescort-enabled {
   display: none;
 }
 ._vpswitch {
@@ -577,11 +588,28 @@
   background: #fff;
   transition: left 0.15s;
 }
-#_vptroop-hero:checked + ._vpswitch {
+#_vptroop-hero:checked + ._vpswitch,
+#_vpescort-enabled:checked + ._vpswitch {
   background: #5bd394;
 }
-#_vptroop-hero:checked + ._vpswitch ._vpswitch-knob {
+#_vptroop-hero:checked + ._vpswitch ._vpswitch-knob,
+#_vpescort-enabled:checked + ._vpswitch ._vpswitch-knob {
   left: 15px;
+}
+
+._vpescort-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px 10px;
+}
+._vpescort-row ._vphero-switch {
+  margin-left: 0;
+  white-space: nowrap;
+}
+._vpescort-row ._vpselect-sm {
+  flex: 1;
+  min-width: 0;
 }
 
 ._vptroop-actions {
@@ -613,6 +641,18 @@
   color: #7a818b;
 }
 
+._vpunits-summary {
+  cursor: pointer;
+  padding: 2px 13px 8px;
+  font-size: 10px;
+  color: #8b929c;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  user-select: none;
+}
+._vpunits-summary:hover {
+  color: #cfd3d8;
+}
 ._vptroop-extra {
   display: flex;
   align-items: center;
@@ -1407,3 +1447,12 @@
     animation: none !important;
   }
 }
+
+/* ============================ Map oasis dialog: clear calculator ============================ */
+._vpclear { margin-top: -8px; }
+._vpclear h4 { color: inherit; }
+._vpclear-table th { font-weight: bold; text-align: left; padding-right: 10px; }
+._vpclear-table td { padding: 1px 10px 1px 0; white-space: nowrap; }
+._vpclear-count { font-weight: bold; }
+._vpclear-lost { color: #c0392b; }
+._vpclear-details { margin: 4px 0 0; font-size: 0.9em; }

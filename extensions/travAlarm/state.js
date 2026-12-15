@@ -7,6 +7,22 @@
 // Universal API shim (browser for Firefox, chrome for Chrome/MV3)
 const api = typeof browser !== "undefined" ? browser : chrome;
 
+// After the extension reloads or updates, this tab's old content script loses
+// its connection. Every extension call then rejects with "Extension context
+// invalidated". Stop work and drop those rejections instead of logging them.
+function isContextAlive() {
+  try {
+    return !!api.runtime?.id;
+  } catch {
+    return false;
+  }
+}
+
+window.addEventListener("unhandledrejection", (e) => {
+  const msg = String(e.reason?.message || e.reason || "");
+  if (msg.includes("Extension context invalidated")) e.preventDefault();
+});
+
 // ==========================================
 // CONFIGURATION & STATE
 // ==========================================
@@ -52,6 +68,8 @@ async function loadProdCache() {
   }
 }
 function writeProdCache(key, total, prodMap) {
+  const prev = _prodCache.get(key);
+  if (prev && prev.total === total && JSON.stringify(prev.map) === JSON.stringify(prodMap)) return;
   _prodCache.set(key, { total, map: prodMap });
   const obj = Object.fromEntries(_prodCache);
   api.storage.local.set({ _prodCache: obj });

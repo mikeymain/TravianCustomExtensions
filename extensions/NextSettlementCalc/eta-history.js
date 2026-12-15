@@ -100,6 +100,19 @@ Object.assign(
 		 * Each target has its own window: from the sample that reached the
 		 * previous threshold (`floor`) to the sample that reached this one.
 		 */
+		/**
+		 * The first target's chart starts at the latest sample with CP at or
+		 * below this level: earlier ETAs are inflated by a new account's
+		 * tiny output.
+		 */
+		const CHART_START_CP = 500;
+		/** Time of the latest sample whose CP was at or below `level`. */
+		function lastAtOrBelow(log, level) {
+			const hit = validSamples(log).findLast(
+				(entry) => Number.isFinite(entry.cp) && entry.cp <= level,
+			);
+			return hit ? hit.t : null;
+		}
 		function historyPoints(log, options = {}) {
 			const {
 				target,
@@ -110,11 +123,16 @@ Object.assign(
 				view = null,
 			} = options;
 			const reached = reachedAt(log, target);
-			const started = floor > 0 ? reachedAt(log, floor) : null;
+			const started =
+				floor > 0
+					? (reachedAt(log, floor)?.t ?? null)
+					: CHART_START_CP < target
+						? lastAtOrBelow(log, CHART_START_CP)
+						: null;
 			const from = Math.max(
 				Number.isFinite(range) ? now - range : -Infinity,
 				view ? view[0] : -Infinity,
-				started?.t ?? -Infinity,
+				started ?? -Infinity,
 			);
 			const to = Math.min(view ? view[1] : Infinity, reached?.t ?? Infinity);
 			const inWindow = (entry) =>
@@ -178,29 +196,13 @@ Object.assign(
 			return { slope, at: (t) => meanV + slope * (t - meanT) };
 		}
 
-		/** Tukey fence width, in interquartile ranges, before values clip. */
-		const FENCE_IQR = 1.5,
-			FENCE_MIN_POINTS = 5;
-		const quantile = (sorted, q) => {
-			const pos = (sorted.length - 1) * q,
-				low = Math.floor(pos);
-			return sorted[low] + (sorted[Math.min(low + 1, sorted.length - 1)] - sorted[low]) * (pos - low);
-		};
 		/**
-		 * Y bounds that ignore outliers, such as the huge ETAs logged while a
-		 * new account's production is still tiny. Outliers clip to the edge.
+		 * Y bounds that fit every plotted value, so no part of the curve is
+		 * cut off. A flat series is widened to `minSpan`.
 		 */
-		function robustBounds(values, minSpan) {
+		function fitBounds(values, minSpan) {
 			let min = Math.min(...values),
 				max = Math.max(...values);
-			if (values.length >= FENCE_MIN_POINTS) {
-				const sorted = [...values].sort((a, b) => a - b);
-				const q1 = quantile(sorted, 0.25),
-					q3 = quantile(sorted, 0.75);
-				const iqr = Math.max(q3 - q1, minSpan);
-				min = Math.max(min, q1 - FENCE_IQR * iqr);
-				max = Math.min(max, q3 + FENCE_IQR * iqr);
-			}
 			if (max - min < minSpan) {
 				min -= minSpan / 2;
 				max += minSpan / 2;
@@ -244,7 +246,7 @@ Object.assign(
 		}
 
 		const shortDate = (ms) =>
-			new Date(ms).toLocaleString([], {
+			new Date(ms).toLocaleString("en-GB", {
 				month: "short",
 				day: "numeric",
 				hour: "2-digit",
@@ -354,6 +356,7 @@ Object.assign(
 		 * Draw the points into an <svg>. X is when the forecast was made, Y is
 		 * the plotted value (later ETA = higher). Returns null under two points.
 		 */
+		let clipCounter = 0;
 		function renderEtaChart(target, points, options = {}) {
 			const overlays = options.overlays || [];
 			target.replaceChildren();
@@ -370,7 +373,7 @@ Object.assign(
 			const plotted = [...smooth.value];
 			for (const key of overlays)
 				for (const v of smooth[key]) if (v !== null) plotted.push(v);
-			let [minV, maxV] = robustBounds(
+			let [minV, maxV] = fitBounds(
 				plotted,
 				options.mode === "cpd" ? 1 : 60000,
 			);
@@ -388,6 +391,35 @@ Object.assign(
 				PAD_Y -
 				((Math.min(maxV, Math.max(minV, v)) - minV) / (maxV - minV)) *
 					(HEIGHT - 2 * PAD_Y);
+			// Curves are not pinned to the edge: an outlier leaves the plot
+			// through the clip instead of drawing a fake flat run. Capped so
+			// huge early ETAs still give a sane path.
+			const yCurve = (v) =>
+				Math.min(
+					3 * HEIGHT,
+					Math.max(
+						-2 * HEIGHT,
+						HEIGHT -
+							PAD_Y -
+							((v - minV) / (maxV - minV)) * (HEIGHT - 2 * PAD_Y),
+					),
+				);
+			const clipId = `eta-clip-${++clipCounter}`;
+			const defs = svg("defs", {});
+			const clip = svg("clipPath", { id: clipId });
+			// Clip to the plot band (plus a stroke width), so an outlier never
+			// lingers as a flat run in the padding above or below it.
+			clip.append(
+				svg("rect", {
+					x: 0,
+					y: PAD_Y - 1,
+					width: WIDTH,
+					height: HEIGHT - 2 * PAD_Y + 2,
+				}),
+			);
+			defs.append(clip);
+			target.append(defs);
+			const curveLayer = svg("g", { "clip-path": `url(#${clipId})` });
 			for (const level of [minV, maxV])
 				target.append(
 					svg("line", {
@@ -415,10 +447,10 @@ Object.assign(
 				const coords = points
 					.map((p, i) => [x(p.t), smooth[key][i]])
 					.filter(([, v]) => v !== null)
-					.map(([px, v]) => [px, y(v)]);
+					.map(([px, v]) => [px, yCurve(v)]);
 				if (coords.length > 1) {
 					curves[key] = curvePath(`eta-overlay-line ${key}`, coords);
-					target.append(curves[key]);
+					curveLayer.append(curves[key]);
 				}
 			}
 			// The crossing sample's ETA is the real arrival: a level to judge
@@ -446,9 +478,10 @@ Object.assign(
 				);
 			const line = curvePath(
 				"eta-line",
-				points.map((p, i) => [x(p.t), y(smooth.value[i])]),
+				points.map((p, i) => [x(p.t), yCurve(smooth.value[i])]),
 			);
-			target.append(line);
+			curveLayer.append(line);
+			target.append(curveLayer);
 			curves.value = line;
 			const dots = points.map((p, index) => {
 				const last = index === points.length - 1;
@@ -514,9 +547,13 @@ Object.assign(
 			}
 			return path.getPointAtLength(hi).y;
 		}
+		/** Pointer distance, in px, that snaps to the first or last sample. */
+		const EDGE_SNAP_PX = 14;
 		/** The plot's x maps 0–1 onto [PAD_X, width - PAD_X]. */
 		function fractionToTime(chart, fraction) {
 			const px = fraction * chart.width;
+			if (px <= PAD_X + EDGE_SNAP_PX) return chart.minT;
+			if (px >= chart.width - PAD_X - EDGE_SNAP_PX) return chart.maxT;
 			const share = (px - PAD_X) / (chart.width - 2 * PAD_X);
 			return chart.minT + Math.min(1, Math.max(0, share)) * (chart.maxT - chart.minT);
 		}
@@ -694,7 +731,7 @@ Object.assign(
 				// Read each drawn series straight off its curve.
 				for (const [key, path] of Object.entries(chart.curves)) {
 					const y = curveY(path, x);
-					if (y === null) continue;
+					if (y === null || y < PAD_Y - 1 || y > chart.height - PAD_Y + 1) continue;
 					chart.layer.append(
 						svg("circle", {
 							class: `eta-hover-dot ${key}`,
@@ -880,7 +917,7 @@ Object.assign(
 			historyPoints,
 			etaSeries,
 			trendFit,
-			robustBounds,
+			fitBounds,
 			nearestIndex,
 			renderEtaChart,
 			createEtaHistory,

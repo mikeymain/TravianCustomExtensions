@@ -148,13 +148,13 @@ function prefillTroopsFromStorage(villageName) {
   const tribeId = detectTribe();
   if (!tribeId || !TROOP_DATA[tribeId]) return;
 
-  browser.storage.local.get([TROOPS_KEY, SMITHY_KEY]).then((data) => {
+  browser.storage.local.get([TROOPS_KEY, SMITHY_KEY, TOTALS_KEY]).then((data) => {
+    villageTroopTotals = data[TOTALS_KEY] || {};
     const villTroops = (data[TROOPS_KEY] || {})[villageName];
     if (villTroops) {
       TROOP_DATA[tribeId].units.forEach((unit) => {
         const uX = parseInt(unit.id.substring(1));
-        const storageKey = `${Math.ceil(uX / 10)}-${((uX - 1) % 10) + 1}`;
-        const count = villTroops[storageKey] || 0;
+        const count = villTroops[troopStorageKey(uX)] || 0;
         const input = document.getElementById(`_vptroop-${unit.id}`);
         if (!input) return;
         input.value = count;
@@ -206,8 +206,7 @@ function showUnitTooltip(tile, unit) {
   const smithyLvl = smithyEl ? parseInt(smithyEl.value) || 0 : 0;
   let atkHTML = String(unit.atk);
   if (smithyLvl > 0) {
-    const effectiveAtk =
-      Math.round(unit.atk * (1 + 0.015 * smithyLvl) * 10) / 10;
+    const effectiveAtk = Math.round(troopAttack(unit, smithyLvl) * 10) / 10;
     atkHTML += ` <span class="_vputt-bonus">→ ${effectiveAtk}</span>`;
   }
   const totalCost = unit.cost.reduce((s, v) => s + v, 0);
@@ -243,6 +242,11 @@ function buildUnitGrid() {
   const grid = document.getElementById("_vpunit-grid");
 
   const fetchBtn = document.getElementById("_vpfetch-troops");
+  const unitsBox = document.getElementById("_vpunits-box");
+  if (unitsBox && !unitsBox.dataset.bound) {
+    unitsBox.dataset.bound = "1";
+    unitsBox.addEventListener("toggle", () => saveSettings());
+  }
   const clearBtn = document.getElementById("_vpclear-troops");
 
   if (!tribeId || !TROOP_DATA[tribeId]) {
@@ -251,11 +255,21 @@ function buildUnitGrid() {
     if (fetchBtn) fetchBtn.style.display = "none";
     if (clearBtn) clearBtn.style.display = "none";
     grid.innerHTML = "";
+    document.getElementById("_vpescort-unit").innerHTML = '<option value="">Tribe not detected</option>';
+    document.getElementById("_vpescort-unit").disabled = true;
     return;
   }
 
   warn.style.display = "none";
   const tribe = TROOP_DATA[tribeId];
+  const escortSelect = document.getElementById("_vpescort-unit");
+  const selectedEscort = escortSelect.value;
+  const defaultEscort = ({ 1: "u5", 2: "u11", 3: "u24", 6: "u55", 7: "u64", 8: "u75" })[tribeId];
+  const defaultUnit = tribe.units.find((u) => u.id === defaultEscort) || tribe.units[0];
+  escortSelect.disabled = false;
+  escortSelect.innerHTML = `<option value="default">Tribe default · ${escapeHTML(defaultUnit.name)}</option>` +
+    tribe.units.map((u) => `<option value="${escapeHTML(u.id)}">${escapeHTML(u.name)}</option>`).join("");
+  if (selectedEscort && [...escortSelect.options].some((o) => o.value === selectedEscort)) escortSelect.value = selectedEscort;
   badge.textContent = tribe.name;
   badge.style.display = "";
   updateServerTypeBadge();
@@ -403,6 +417,25 @@ function setPanelTab(tab) {
   if (!panel) return;
   panel.classList.toggle("tab-troops", tab === "troops");
   panel.classList.toggle("tab-hero", tab !== "troops");
+  updateRiskLabel();
+}
+
+function updateRiskLabel() {
+  const slider = document.getElementById("_vprisk");
+  const label = document.getElementById("_vprisk-label");
+  if (!slider || !label) return;
+  const forTroops = document.getElementById("_vppanel").classList.contains("tab-troops");
+  const level = parseInt(slider.value);
+  const risk = getRiskThresholds(level, forTroops);
+  const maxHp = risk.hpBand[1];
+  const hpRange = maxHp === Infinity ? "any" : `up to ${maxHp}%`;
+  label.textContent = risk.label;
+  label.className = "_vprisk-label _vprisk-" + level;
+  slider.setAttribute("aria-valuetext", forTroops ? risk.label : `${risk.label} · ${hpRange} HP loss`);
+  slider.setAttribute("aria-label", forTroops ? "Troop loss tolerance" : "Hero risk tolerance");
+  slider.title = forTroops
+    ? `Lost troops count ×${risk.lossWeight} against net.${risk.maxTotal ? " With troops entered: most total net." : ""}`
+    : `Best score prioritizes targets with ${hpRange} estimated hero HP loss.`;
 }
 
 // Reflect the hidden #_vpmode select's value in the segmented buttons
@@ -475,7 +508,7 @@ function makePanelDraggable(panel, handle) {
 
 // Refresh the hero summary line from the (possibly synced) input values
 function updateHeroSummary() {
-  const off = parseInt(document.getElementById("_vphero-off")?.value) || 0;
+  const off = (parseInt(document.getElementById("_vphero-off")?.value) || 0) + escortAttack();
   const hp = document.getElementById("_vpmax-hp")?.value ?? "100";
   const ts = document.getElementById("_vpts-lvl")?.value ?? "0";
   const tier = document.getElementById("_vphero-map")?.value ?? "0";
@@ -540,8 +573,8 @@ function createUI() {
                         </select>
                     </div>
                     <div class="_vprisk-slider">
-                        <input type="range" id="_vprisk" min="1" max="5" value="3" step="1" class="_vpslider" aria-label="Risk tolerance">
-                        <span id="_vprisk-label" class="_vprisk-label _vprisk-3">Balanced</span>
+                        <input type="range" id="_vprisk" min="1" max="4" value="2" step="1" class="_vpslider" aria-label="Hero risk tolerance">
+                        <span id="_vprisk-label" class="_vprisk-label _vprisk-2">Balanced</span>
                     </div>
                 </div>
             </div>
@@ -574,6 +607,14 @@ function createUI() {
                     </div>
                     <button type="button" id="_vphero-adjust" class="_vpbtn-adjust">Adjust</button>
                     <button id="_vpsync-hero" class="_vpbtn-fetch">Fetch</button>
+                </div>
+                <div class="_vpescort-row">
+                    <label class="_vphero-switch">
+                        <input type="checkbox" id="_vpescort-enabled">
+                        <span class="_vpswitch"><span class="_vpswitch-knob"></span></span>
+                        add 1 unit
+                    </label>
+                    <select id="_vpescort-unit" class="_vpselect-sm" aria-label="Unit to send with hero"></select>
                 </div>
                 <div class="_vphero-cards" id="_vphero-cards" style="display:none">
                     <div class="_vphero-card">
@@ -620,8 +661,10 @@ function createUI() {
                     <button id="_vpfetch-troops" class="_vpbtn-mini" style="display:none" title="Read troop counts and smithy levels from this village">Fetch Troops</button>
                     <button id="_vpclear-troops" class="_vpbtn-mini _vpbtn-mini-dim" style="display:none">None</button>
                 </div>
+                <details id="_vpunits-box" class="_vpunits-box" open>
+                <summary class="_vpunits-summary">Units</summary>
                 <div class="_vptroop-extra" id="_vppreview-unit-row" style="display:none">
-                    <label>Preview</label>
+                    <label for="_vppreview-unit">Unit</label>
                     <select id="_vppreview-unit" class="_vpselect-sm">
                         <option value="fastest">Fastest unit</option>
                     </select>
@@ -631,6 +674,7 @@ function createUI() {
                     <div class="_vpstepper _vpstepper-box"><button type="button" class="_vpstep-btn _vpstep-down" data-target="_vpmax-troops" data-dir="-50">−</button><input type="number" id="_vpmax-troops" value="0" min="0" step="50" class="_vpnum" title="Cap troops sent in preview (0 = no cap)"><button type="button" class="_vpstep-btn _vpstep-up" data-target="_vpmax-troops" data-dir="50">+</button></div>
                 </div>
                 <div id="_vpunit-grid" class="_vpunit-grid"></div>
+                </details>
             </div>
 
             <div class="_vpcov-section">
@@ -682,9 +726,13 @@ function createUI() {
                         <select id="_vpdb-from" class="_vpselect-sm _vpdb-from"></select>
                         <input type="text" id="_vpdb-xy" class="_vpdb-input _vpdb-xy" placeholder="x|y" hidden aria-label="Origin coordinate" autocomplete="off" spellcheck="false">
                         <div class="_vpradius-group">
-                            <span class="_vpstepper-label" id="_vpdb-radius-lbl">RADIUS</span>
-                            <button type="button" class="_vpstep-btn _vpstep-down" data-target="_vpdb-radius" data-dir="-1" aria-label="Decrease radius">−</button>
-                            <input type="number" id="_vpdb-radius" class="_vpnum" min="0" max="200" step="1" placeholder="All" aria-labelledby="_vpdb-radius-lbl">
+                            <span class="_vpstepper-label" id="_vpdb-radius-lbl">RANGE</span>
+                            <button type="button" class="_vpstep-btn _vpstep-down" data-target="_vpdb-min" data-dir="-1" aria-label="Decrease minimum distance">−</button>
+                            <input type="number" id="_vpdb-min" class="_vpnum" min="0" max="200" step="1" placeholder="0" aria-label="Minimum distance">
+                            <button type="button" class="_vpstep-btn _vpstep-up" data-target="_vpdb-min" data-dir="1" aria-label="Increase minimum distance">+</button>
+                            <span class="_vpstepper-label _vpdb-range-sep" aria-hidden="true">–</span>
+                            <button type="button" class="_vpstep-btn _vpstep-down" data-target="_vpdb-radius" data-dir="-1" aria-label="Decrease maximum distance">−</button>
+                            <input type="number" id="_vpdb-radius" class="_vpnum" min="0" max="200" step="1" placeholder="All" aria-label="Maximum distance">
                             <button type="button" class="_vpstep-btn _vpstep-up" data-target="_vpdb-radius" data-dir="1" aria-label="Increase radius">+</button>
                         </div>
                     </div>
@@ -751,6 +799,12 @@ function createUI() {
     btn.textContent = open ? "Adjust" : "Done";
   });
 
+  document.getElementById("_vpescort-unit").addEventListener("change", () => {
+    saveSettings();
+    updateHeroSummary();
+    renderResults();
+  });
+
   // Stepper buttons for panel inputs (Radius, Health, TS Level, Map Tier)
   div.addEventListener("click", (e) => {
     const btn = e.target.closest("._vpstep-btn");
@@ -814,15 +868,9 @@ function createUI() {
 
   // Risk slider label update
   const riskSlider = document.getElementById("_vprisk");
-  const riskLabel = document.getElementById("_vprisk-label");
-  if (riskSlider && riskLabel) {
-    const updateRiskLabel = () => {
-      const lvl = parseInt(riskSlider.value);
-      riskLabel.textContent = getRiskThresholds(lvl).label;
-      riskSlider.setAttribute("aria-valuetext", riskLabel.textContent);
-      riskLabel.className = "_vprisk-label _vprisk-" + lvl;
-    };
+  if (riskSlider) {
     riskSlider.addEventListener("input", updateRiskLabel);
+    riskSlider.addEventListener("change", updateRiskLabel);
     updateRiskLabel();
     // Travian's map handlers swallow mousemove/up on document, killing the
     // drag mid-stroke. setPointerCapture re-routes all pointer events for the
@@ -865,6 +913,11 @@ function createUI() {
 
   document.getElementById("_vptroop-hero").addEventListener("change", () => {
     saveSettings();
+    renderResults();
+  });
+  document.getElementById("_vpescort-enabled").addEventListener("change", () => {
+    saveSettings();
+    updateHeroSummary();
     renderResults();
   });
 

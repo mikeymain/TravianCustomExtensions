@@ -15,9 +15,6 @@ function getVillageNameFromRow(row) {
   return cleanText((a ?? vilCell).innerText);
 }
 
-const NPC_MSG_STYLE =
-  "display: inline-block; font-family: Arial, Helvetica, Verdana, sans-serif; font-size: 12px; color: #777777; font-weight: bold; margin-left: 10px; white-space: nowrap;";
-
 // Building pages: build.php was renamed to /building (resource fields: /slot).
 function isBuildingPage() {
   return /^\/(build\.php|building|slot)$/.test(window.location.pathname);
@@ -61,8 +58,6 @@ function scan() {
     let matchedBuildingIds = null;
 
     scanProduction(activeVillage);
-    tryScan(scanDeliveries);
-    scanNPCBuild(activeVillage);
 
     const scanResult = tryScan(scanBuildings, activeVillage);
     if (scanResult) {
@@ -90,8 +85,10 @@ function scan() {
     // Settler/Chieftain training on-page trigger (Residence/Palace only —
     // expansion units never appear on the troops training statistics page)
     if (isBuildingPage()) {
+      tryScan(scanTrainingBuilding, activeVillage);
       tryScan(scanSettlerTraining, activeVillage);
       tryScan(scanResearch, activeVillage);
+      tryScan(scanTownHall, activeVillage);
     }
 
     // Celebrations on-page trigger
@@ -144,220 +141,6 @@ function scanProduction(activeVillage) {
   if (activeVillage) {
     writeProdCache(`${serverTag}_${activeVillage}`, total, prodMap);
   }
-}
-
-function scanNPCBuild(activeVillage) {
-  const url = window.location.href.toLowerCase();
-  if (url.includes("report") || url.includes("berichte.php")) return;
-  const costWrappers = Array.from(document.querySelectorAll(
-    ".resourceWrapper, .contractCosts, .showCosts",
-  )).filter(el => !el.closest('.dialog'));
-  if (costWrappers.length === 0) return;
-
-  const l1 = parseInt(
-    document.getElementById("l1")?.innerText.replace(/\D/g, "") || "0",
-  );
-  const l2 = parseInt(
-    document.getElementById("l2")?.innerText.replace(/\D/g, "") || "0",
-  );
-  const l3 = parseInt(
-    document.getElementById("l3")?.innerText.replace(/\D/g, "") || "0",
-  );
-  const l4 = parseInt(
-    document.getElementById("l4")?.innerText.replace(/\D/g, "") || "0",
-  );
-  const currentTotal = l1 + l2 + l3 + l4;
-  const stock = [l1, l2, l3, l4];
-  // The page's own rates (net crop, hero and oasis bonuses included) are
-  // exact and current; the cached statistics figures are only a fallback.
-  const page = readPageResources();
-  const caps = page?.caps ?? readStorageCaps();
-
-  const prodTotalRaw = page
-    ? page.prod.reduce((a, b) => a + b, 0)
-    : readProdTotal(`${serverTag}_${activeVillage}`);
-  const prodTotal = prodTotalRaw ?? 0;
-
-  if (prodTotalRaw === null) {
-    fetchProductionData();
-  }
-
-  costWrappers.forEach((wrapper) => {
-    const c1 = getResourceValue(wrapper, "r1");
-    const c2 = getResourceValue(wrapper, "r2");
-    const c3 = getResourceValue(wrapper, "r3");
-    const c4 = getResourceValue(wrapper, "r4");
-    const costTotal = c1 + c2 + c3 + c4;
-
-    if (costTotal === 0) return;
-    if (currentTotal >= costTotal) {
-      removeNpcLabel(wrapper);
-      return;
-    }
-
-    let msg = "";
-    let doneAt = 0;
-    if (prodTotalRaw === null) {
-      msg = "NPC: Fetching Prod...";
-    } else if (!page && prodTotal === 0) {
-      msg = "NPC: Visit 'Resources' tab";
-    } else if ([c1, c2, c3, c4].some((c, i) => c > caps[i])) {
-      msg = "NPC: Storage too small";
-    } else {
-      const cached = readProdMap(`${serverTag}_${activeVillage}`);
-      const map = page
-        ? { w: page.prod[0], c: page.prod[1], i: page.prod[2], cr: page.prod[3] }
-        : cached;
-      const prod = map
-        ? [map.w, map.c, map.i, map.cr].map((p) => p || 0)
-        : [prodTotal, 0, 0, 0];
-      const noCaps = stock.map(() => Infinity);
-      const hours = npcEtaWithEvents(stock, prod, map ? caps : noCaps, costTotal, upcomingDeliveries());
-      if (!isFinite(hours)) {
-        msg = "NPC: Negative Prod";
-      } else {
-        // Round up to the minute: HH:MM must not show a time before it's affordable.
-        doneAt = Math.ceil((Date.now() + hours * 3600000) / 60000) * 60000;
-        msg = `FNPC: ${npcClockText(doneAt)}`;
-      }
-    }
-    setNpcLabel(wrapper, msg, doneAt);
-  });
-}
-
-// Each cost box keeps one label. Text changes go through the label's text
-// node (characterData), which the page MutationObserver does not watch, so
-// updating a label never re-triggers scan().
-const npcLabels = new WeakMap();
-const liveNpcLabels = new Set();
-
-/** "14:32" or "14:32 (+1d)" in local time. */
-function npcClockText(doneAt) {
-  const done = new Date(doneAt);
-  const timeStr = done.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-  const days = Math.round(
-    (new Date(doneAt).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000,
-  );
-  return `${timeStr}${days > 0 ? ` (+${days}d)` : ""}`;
-}
-
-function npcLabelText(label) {
-  return label.doneAt
-    ? `${label.base} · ${formatNpcCountdown(label.doneAt - Date.now())}`
-    : label.base;
-}
-
-function removeNpcLabel(wrapper) {
-  const label = npcLabels.get(wrapper);
-  if (!label) return;
-  label.el.remove();
-  liveNpcLabels.delete(label);
-  npcLabels.delete(wrapper);
-}
-
-function setNpcLabel(wrapper, base, doneAt) {
-  let label = npcLabels.get(wrapper);
-  if (label && !label.el.isConnected) {
-    removeNpcLabel(wrapper);
-    label = null;
-  }
-  if (!label) {
-    const el = insertNpcLabel(wrapper);
-    if (!el) return;
-    label = { el, text: el.appendChild(document.createTextNode("")), base, doneAt };
-    npcLabels.set(wrapper, label);
-    liveNpcLabels.add(label);
-  }
-  label.base = base;
-  label.doneAt = doneAt;
-  const text = npcLabelText(label);
-  if (label.text.data !== text) label.text.data = text;
-}
-
-/** Updates the countdowns from their stored done-at times; reads no page data. */
-function refreshNpcCountdowns() {
-  for (const label of liveNpcLabels) {
-    if (!label.el.isConnected) {
-      liveNpcLabels.delete(label);
-      continue;
-    }
-    if (!label.doneAt) continue;
-    const text = npcLabelText(label);
-    if (label.text.data !== text) label.text.data = text;
-  }
-}
-
-function nextSkippingFillers(node) {
-  while (node && (node.tagName === "INPUT" || node.classList.contains("clear"))) {
-    node = node.nextElementSibling;
-  }
-  return node;
-}
-
-/** Creates an empty label element next to a cost box; returns it or null. */
-function insertNpcLabel(wrapper) {
-  let sibling = nextSkippingFillers(wrapper.nextElementSibling);
-  let durationNode = null;
-  let infoNode = null;
-  if (
-    sibling &&
-    (sibling.classList.contains("duration") ||
-      sibling.querySelector(".clock") ||
-      sibling.querySelector('img[class*="clock"]'))
-  ) {
-    durationNode = sibling;
-    sibling = nextSkippingFillers(sibling.nextElementSibling);
-  }
-  if (sibling) {
-    if (
-      sibling.classList.contains("errorMessage") ||
-      sibling.classList.contains("infoMessage")
-    ) {
-      infoNode = sibling;
-    } else if (sibling.querySelector) {
-      infoNode = sibling.querySelector(".errorMessage, .infoMessage");
-    }
-  }
-
-  // Drop orphaned labels here; labels owned by other cost boxes stay.
-  const target = durationNode || wrapper;
-  const owned = new Set([...liveNpcLabels].map((label) => label.el));
-  (infoNode || target?.parentNode)
-    ?.querySelectorAll("._w-nm")
-    .forEach((el) => owned.has(el) || el.remove());
-
-  if (infoNode) {
-    const span = document.createElement("span");
-    span.className = "_w-nm";
-    span.style.cssText = NPC_MSG_STYLE;
-    const enough = [...infoNode.childNodes].find(
-      (node) => node.nodeType === 3 && node.textContent.includes("Enough resources"),
-    );
-    if (enough) infoNode.insertBefore(span, enough.nextSibling);
-    else {
-      const br = infoNode.querySelector("br");
-      if (br) infoNode.insertBefore(span, br);
-      else infoNode.appendChild(span);
-    }
-    return span;
-  }
-  if (!target?.parentNode) return null;
-  const errorMsg = target.parentNode.querySelector(".errorMessage, .infoMessage");
-  if (errorMsg) {
-    const span = document.createElement("span");
-    span.className = "_w-nm";
-    span.style.cssText = NPC_MSG_STYLE;
-    errorMsg.appendChild(span);
-    return span;
-  }
-  const div = document.createElement("div");
-  div.className = "_w-nm";
-  target.parentNode.insertBefore(div, target.nextSibling);
-  return div;
 }
 
 function scanResources() {
@@ -640,23 +423,82 @@ const NON_BUILDING_EMOJIS = [
   "🎓",
 ];
 
-// Settler/Chieftain ("expansion units") training only appears on the
-// Residence/Palace build page, inside `.trainExpansionUnits` — never on the
-// troops training statistics page that fetchTrainingData() reads. Scan the
-// on-page queue directly and emit a 🎓 alarm so it groups with the other
-// training alarms in the popup. Uses customType "settler" (not "training") so
-// the stats page's CLEAR_STALE_TRAINING can't wipe it.
+function trainingTimerMs(timer) {
+  if (!timer) return 0;
+  const text = cleanText(timer.textContent);
+  if (text.includes(":")) return parseSmartDuration(text) ?? 0;
+  return (Number(timer.getAttribute("value")) || 0) * 1000;
+}
+
+function readTrainingQueue(table) {
+  const rows = [...table.querySelectorAll("tbody .dur .timer")]
+    .map((timer) => {
+      const desc = timer.closest("tr").querySelector(".desc");
+      const text = cleanText((desc?.textContent || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ""));
+      const digits = text.match(/^\d+(?:[,.\s’']\d{3})*/)?.[0];
+      return { count: Number(digits?.replace(/\D/g, "")), end: trainingTimerMs(timer) };
+    })
+    .filter(({ end }) => end > 0)
+    .sort((a, b) => a.end - b.end);
+  const delay = rows.at(-1)?.end ?? 0;
+  if (!delay || rows.some(({ count }) => !Number.isSafeInteger(count) || count < 1)) {
+    return { delay };
+  }
+
+  const next = trainingTimerMs(table.querySelector("tr.next .timer"));
+  const unitBatches = rows.map(({ count, end }, i) => {
+    // The first unit may already be partly trained. Later batches start
+    // when the preceding batch ends.
+    const interval = i === 0 && count > 1 && next > 0 && next < end
+      ? (end - next) / (count - 1)
+      : (end - (rows[i - 1]?.end ?? 0)) / count;
+    return { count, endOffset: delay - end, interval: Math.max(1, interval) };
+  });
+  return { delay, unitBatches };
+}
+
+function refreshTrainingQueue(name, customType, queue) {
+  const existing = currentAlarms.find((a) => a.name === name && a.customType === customType);
+  if (existing && Math.abs(existing.scheduledTime - Date.now() - queue.delay) < 1500 &&
+      JSON.stringify(existing.unitBatches) === JSON.stringify(queue.unitBatches)) return;
+  api.runtime.sendMessage({
+    type: "REFRESH_ALARMS",
+    buildings: [{ name, customType, ...queue }],
+  });
+}
+
+function scanTrainingBuilding(activeVillage) {
+  const build = document.querySelector("#build");
+  const gid = build?.className.match(/\bgid(\d+)\b/)?.[1];
+  const building = TRAINING_BUILDING_NAMES[gid];
+  if (!building || gid === "22") return;
+  const table = build.querySelector("table.under_progress");
+  if (!table) return;
+  const queue = readTrainingQueue(table);
+  if (queue.unitBatches) {
+    refreshTrainingQueue(`🎓 ${building} (${activeVillage}) ${serverTag}`, "training", queue);
+  }
+}
+
+// Expansion-unit queues are absent from the training overview, so they keep
+// their own alarm type and stale-alarm cleanup.
 function scanSettlerTraining(activeVillage) {
   const wrapper = document.querySelector(".trainExpansionUnits");
   if (!wrapper) return;
 
   const alarmName = `🎓 Settlers (${activeVillage}) ${serverTag}`;
+  const table = wrapper.querySelector("table.under_progress");
+  const queue = table && readTrainingQueue(table);
+  if (queue?.unitBatches) {
+    refreshTrainingQueue(alarmName, "settler", queue);
+    return;
+  }
 
   // Each queued batch row carries a cumulative .timer (seconds until that batch
   // finishes); the largest one is the whole queue's completion time.
   let maxSeconds = 0;
   wrapper.querySelectorAll("table.under_progress .timer").forEach((t) => {
-    const s = parseInt(t.getAttribute("value"), 10) || 0;
+    const s = trainingTimerMs(t) / 1000;
     if (s > maxSeconds) maxSeconds = s;
   });
 
@@ -754,6 +596,45 @@ function scanResearch(activeVillage) {
         { name: alarmName, delay: maxSeconds * 1000, customType: "research" },
       ],
     });
+  }
+}
+
+// The Town Hall lists the running party and any queued one, each with a
+// cumulative timer. The culture points statistics page only shows the total,
+// so this is the one place that tells the parties apart. partyEnds lets the
+// popup show how many parties remain and when the first one ends.
+function scanTownHall(activeVillage) {
+  const build = document.querySelector("#build.gid24");
+  if (!build) return;
+
+  const now = Date.now();
+  const partyEnds = [...build.querySelectorAll(".under_progress .timer")]
+    .map((t) => parseInt(t.getAttribute("value"), 10) || 0)
+    .filter((s) => s > 0)
+    .sort((a, b) => a - b)
+    .map((s) => now + s * 1000);
+
+  const alarmName = `🎉 Celebrations Ends In | ${activeVillage} ${serverTag}`;
+  if (partyEnds.length > 0) {
+    api.runtime.sendMessage({
+      type: "REFRESH_ALARMS",
+      buildings: [
+        {
+          name: alarmName,
+          delay: partyEnds.at(-1) - now,
+          customType: "culture",
+          partyEnds,
+        },
+      ],
+    });
+    return;
+  }
+
+  // No party running here (finished with gold or cancelled): drop this
+  // village's future alarm. A fired alarm stays for the user to dismiss.
+  const existing = currentAlarms.find((a) => a.name === alarmName);
+  if (existing && existing.scheduledTime - now > 10000) {
+    api.runtime.sendMessage({ type: "DELETE_ALARM", id: existing.id, name: existing.name });
   }
 }
 

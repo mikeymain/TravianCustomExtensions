@@ -528,7 +528,7 @@ function renderWeekly(data, deltaCells) {
 	if (!body) return;
 	const items = data.top10 || [];
 	const meta = data.weeklyTimestamp ? `` : "";
-	const title = data.weeklyTimestamp ? `Weekly data observed: ${new Date(data.weeklyTimestamp).toLocaleString()}` : "";
+	const title = data.weeklyTimestamp ? `Weekly data observed: ${new Date(data.weeklyTimestamp).toLocaleString("en-GB")}` : "";
 	const rows = [groupRow("Weekly", meta, title)];
 
 	if (items.length === 0) rows.push(stateRow("empty", "No weekly data yet."));
@@ -590,7 +590,7 @@ function renderGeneral(data, deltaCells, history) {
 
 	add("Population", "rankPop", "valPop");
 	add("Prod / Hour", "rankProd", "valProd", grossProdOf, incomeParts(raidRate, raidingRate));
-	add("Total Prod", "rankProdSoFar", "valProdSoFar");
+	add("Prod so Far", "rankProdSoFar", "valProdSoFar");
 	add("CP / Day", "rankCp", "cpProd");
 	add("Total CP", "rankCpSoFar", "valCpSoFar");
 	add("Offensive Strength", "rankOff", "pointsOff");

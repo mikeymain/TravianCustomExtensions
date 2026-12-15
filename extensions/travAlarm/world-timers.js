@@ -117,7 +117,7 @@ function renderWorldTimers(now) {
   }
   if (footer.hidden) {
     footer.hidden = false;
-    const endText = new Date(worldProtectionEnd).toLocaleString([], {
+    const endText = new Date(worldProtectionEnd).toLocaleString("en-GB", {
       weekday: "short",
       day: "numeric",
       month: "short",

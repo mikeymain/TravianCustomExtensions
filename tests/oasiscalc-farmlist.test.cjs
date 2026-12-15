@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
 
-const script = fs.readFileSync(path.join(__dirname, '../extensions/OasisCalc/farmlist.js'), 'utf8');
+const script = fs.readFileSync(path.join(__dirname, '../extensions/OasisCalc/constants.js'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '../extensions/OasisCalc/farmlist.js'), 'utf8');
 const host = 'ts6.x1.europe.travian.com';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const row = (label, x, y, pop, distance = 0) => `<tr class="slot"><td class="target"><a href="/karte.php?x=${x}&amp;y=${y}">${label}
@@ -38,16 +38,16 @@ test('farm list rows show stored oasis bonuses, "?" for unseen oases, nothing fo
   try {
     await wait(20);
     assert.deepEqual(h.badges(), [
-      ['25%', 'Oasis bonus: +25% Lumber'],
-      ['25%25%', 'Oasis bonus: +25% Lumber, +25% Crop'],
-      ['?', 'Oasis bonus not known yet — view this oasis on the map with Oasis Finder running.'],
+      ['25%', ''],
+      ['25%25%', ''],
+      ['?', ''],
       null,
     ]);
     assert.equal(h.w.document.querySelectorAll('._vpfl-bonus i.r4').length, 1);
     h.update(`ob_${host}`, { '91|-66': '1:25', '93|-72': '1:25,4:25', '94|-61': '4:50' });
     await wait(20);
-    assert.equal(h.badges()[2][1], 'Oasis bonus: +50% Crop');
-    assert.equal(h.w.document.querySelector('[data-state="94|-61=4:50"]')?.dataset.tier, 'plain');
+    assert.equal(h.badges()[2][0], '50%');
+    assert.equal(h.w.document.querySelector('[data-state="94|-61=4:50"]')?.dataset.tier, 'crop');
   } finally { h.close(); }
 });
 
@@ -66,12 +66,22 @@ test('badges come back after React replaces the rows and are never duplicated', 
   } finally { h.close(); }
 });
 
-test('clay or iron oases are tiered best, with crop mixed, everything else plain', async () => {
+test('oasis rows hide the population cell and widen the target cell; villages keep it', async () => {
+  const h = harness('/build.php?gid=16&tt=99', { [`ob_${host}`]: { '91|-66': '1:25' } });
+  try {
+    await wait(20);
+    const cells = [...h.w.document.querySelectorAll('tr.slot')].map(r =>
+      [r.querySelector('td.target').colSpan, r.querySelector('td.population').hidden]);
+    assert.deepEqual(cells, [[2, true], [2, true], [2, true], [1, false]]);
+  } finally { h.close(); }
+});
+
+test('clay or iron oases (also with crop) are best, lumber wood, crop only crop', async () => {
   const h = harness('/build.php?gid=16&tt=99', { [`ob_${host}`]: { '91|-66': '2:25', '93|-72': '3:25,4:25', '94|-61': '1:50' } });
   try {
     await wait(20);
     const tiers = [...h.w.document.querySelectorAll('tr.slot')].map(r => r.querySelector('._vpfl-bonus')?.dataset.tier ?? null);
-    assert.deepEqual(tiers, ['best', 'mixed', 'plain', null]);
+    assert.deepEqual(tiers, ['best', 'best', 'wood', null]);
   } finally { h.close(); }
 });
 
@@ -128,5 +138,80 @@ test('name sort orders oases by distance within each bonus type', async () => {
     const order = [...h.w.document.querySelectorAll('tr.slot td.target a')]
       .map(a => new URL(a.href).searchParams.get('x'));
     assert.deepEqual(order, ['4', '3', '2', '1']);
+  } finally { h.close(); }
+});
+
+test('animal counts follow saved scans, including incomplete and removed observations', async () => {
+  const key = 'sc_' + host;
+  const scan = { x: 91, y: -66, scannedAt: Date.now(), animals: [{ id: 31, count: 8 }, { id: 36, count: 3 }] };
+  const h = harness('/build.php?gid=16&tt=99', { [key]: [['91|-66', scan]] });
+  const labels = () => [...h.w.document.querySelectorAll('._vpfl-animals')].map(el => el.textContent);
+  try {
+    await wait(20);
+    assert.deepEqual(labels(), ['×8×3', 'None', 'None']);
+    h.update(key, [['91|-66', { ...scan, observationIncomplete: true }]]);
+    await wait(20);
+    assert.equal(labels()[0], '×8×3 · last known');
+    h.update(key, []);
+    await wait(20);
+    assert.equal(labels()[0], 'None');
+  } finally { h.close(); }
+});
+
+test('hovering an oasis shows one tooltip listing its animals and whole-oasis defence', async () => {
+  const scan = { x: 91, y: -66, scannedAt: Date.now(), animals: [{ id: 31, count: 8 }, { id: 36, count: 3 }] };
+  const h = harness('/build.php?gid=16&tt=99', { ['sc_' + host]: [['91|-66', scan]] });
+  try {
+    await wait(20);
+    const doc = h.w.document;
+    const rows = [...doc.querySelectorAll('._vpfl-row')];
+    assert.deepEqual(rows.map(r => r.title), ['Inf def 450||Rat ×8<br>Wolf ×3', 'Inf def 10', 'Inf def 10']);
+    assert.equal(doc.querySelectorAll('._vpfl-row [title]').length, 0);
+    rows[0].title = '';
+    h.update('sc_' + host, [['91|-66', scan]]);
+    await wait(20);
+    assert.equal(doc.querySelector('._vpfl-row').title, '', 'stripped title is not re-added');
+  } finally { h.close(); }
+});
+
+const defenceTable = (troops = '') => '<table class="slots"><thead><tr><th class="target sortable">Target</th></tr></thead><tbody>' +
+  [1, 2, 3].map(x => row('Oasis', x, 0, 0).replace('</tr>', `<td class="troops">${troops}</td></tr>`)).join('') + '</tbody></table>';
+const defenceScan = (x, id) => [x + '|0', {x, y: 0, animals: [{id, count: 1}]}];
+
+test('one Def control sorts by infantry defence for infantry lists, base defence 10, in either direction', async () => {
+  const troops = '<span><i class="unit_small tribe1 t1"></i><span class="value">20</span></span>';
+  const h = harness('/build.php?tt=99', {['sc_' + host]: [defenceScan(1, 34), defenceScan(2, 35)]}, defenceTable(troops));
+  try {
+    await wait(20);
+    const doc = h.w.document;
+    assert.equal(doc.querySelectorAll('[data-vpfl-def]').length, 1);
+    const btn = () => doc.querySelector('[data-vpfl-def]');
+    assert.equal(btn().textContent, 'Def');
+    assert.equal(btn().title, 'Sort by defence against infantry');
+    const order = () => [...doc.querySelectorAll('.coordinateX')].map(el => el.textContent);
+    btn().click();
+    assert.deepEqual(order(), ['(3', '(1', '(2']);
+    assert.match(doc.querySelector('._vpfl-animals').textContent, /None · Def 10/);
+    btn().click();
+    assert.deepEqual(order(), ['(2', '(1', '(3']);
+    doc.querySelector('th.target').click();
+    await wait(220);
+    assert.equal(doc.querySelector('[aria-pressed=true]'), null);
+  } finally { h.close(); }
+});
+
+test('the Def control uses cavalry defence when most of the list troops are cavalry', async () => {
+  const troops = '<span><i class="unit_small tribe3 t4"></i><span class="value">10</span></span>' +
+    '<span><i class="unit_small tribe3 t1"></i><span class="value">2</span></span>';
+  const h = harness('/build.php?tt=99', {['sc_' + host]: [defenceScan(1, 34), defenceScan(2, 35)]}, defenceTable(troops));
+  try {
+    await wait(20);
+    const doc = h.w.document;
+    const btn = doc.querySelector('[data-vpfl-def]');
+    assert.equal(btn.title, 'Sort by defence against cavalry');
+    btn.click();
+    const order = [...doc.querySelectorAll('.coordinateX')].map(el => el.textContent);
+    assert.deepEqual(order, ['(3', '(2', '(1']);
+    assert.ok([...doc.querySelectorAll('._vpfl-animals')].some(el => /Def 43/.test(el.textContent)));
   } finally { h.close(); }
 });

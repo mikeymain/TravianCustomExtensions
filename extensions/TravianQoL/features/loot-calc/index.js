@@ -403,9 +403,7 @@
 	}
 
 	// ===== COMBAT SIMULATOR =====
-	// The simulator's statistics table has the same "Resources lost" row as a
-	// report. Add the total resources gained (bounty plus the animal rewards
-	// shown under the table) and the net row, like on oasis reports.
+	// Total the bounty and animal rewards shown in the simulation results.
 	function createSimTotalRow(total) {
 		const row = document.createElement('tr');
 		row.className = 'tlw-sim-total-row';
@@ -422,15 +420,12 @@
 		if (!statsTable) return;
 		let gained = 0;
 		results.querySelectorAll('.resourceWrapper').forEach((w) => (gained += sumResourceWrapper(w)));
-		const { attackerLost, defenderLost } = extractLostResources(statsTable);
-		// Each simulation re-renders the numbers, possibly into the same table:
-		// rebuild the rows whenever the inputs change.
-		const signature = `${gained}|${attackerLost}|${defenderLost}`;
+		const signature = String(gained);
 		if (statsTable.dataset.tlwSimSig === signature) return;
 		statsTable.querySelectorAll('.tlw-sim-total-row, .tlw-net-row').forEach((r) => r.remove());
 		statsTable.dataset.tlwSimSig = signature;
 		if (gained <= 0) return;
-		statsTable.append(createSimTotalRow(gained), createNetResourcesRow(gained - attackerLost, defenderLost));
+		statsTable.append(createSimTotalRow(gained));
 	}
 
 	// ===== REPORT BADGE INJECTION =====
@@ -646,8 +641,8 @@
 		posRow.innerHTML = `
 			<label>Pos Offset (X/Y):</label>
 			<div class="tlw-pos-inputs">
-				<input type="number" id="tlw-off-x" value="${offsetX}" placeholder="X">
-				<input type="number" id="tlw-off-y" value="${offsetY}" placeholder="Y">
+				<input type="number" id="tlw-off-x" value="${offsetX - DEFAULT_OFFSET_X}" placeholder="X">
+				<input type="number" id="tlw-off-y" value="${offsetY - DEFAULT_OFFSET_Y}" placeholder="Y">
 			</div>
 		`;
 		const defUnitRow = document.createElement('div');
@@ -786,8 +781,8 @@
 			const enabled = autoChk.checked;
 			const debugOn = debugChk.checked;
 			const unitName = autoUnitSelect.value;
-			const newOffsetX = parseInt(offXInput.value, 10) || 0;
-			const newOffsetY = parseInt(offYInput.value, 10) || 0;
+			const newOffsetX = DEFAULT_OFFSET_X + (parseInt(offXInput.value, 10) || 0);
+			const newOffsetY = DEFAULT_OFFSET_Y + (parseInt(offYInput.value, 10) || 0);
 			const saveObj = buildSettingsObject(enabled, debugOn, unitName, newOffsetX, newOffsetY);
 			if (shouldDebounce) debouncedSave(() => chrome.storage.local.set(saveObj));
 			else {

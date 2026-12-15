@@ -131,8 +131,10 @@ function applyServerTroopData() {
     domType === "3-tribe" ? TROOP_DATA_ORIGINAL : TROOP_DATA_REBALANCED;
   updateServerTypeBadge();
 
-  // Async refinement from /statistics/general tribe distribution table
-  detectServerTypeFromStats().then((statsType) => {
+  // Async refinement from /statistics/general tribe distribution table. The
+  // fetch waits a jittered moment so it does not fire the instant the map loads;
+  // the panel itself is drawn without waiting.
+  sleep(800).then(detectServerTypeFromStats).then((statsType) => {
     if (!statsType || statsType === detectedServerType) return;
     detectedServerType = statsType;
     TROOP_DATA =
@@ -164,9 +166,23 @@ function getActiveVillage() {
   return getVillages().find((v) => v.x === cx && v.y === cy) || null;
 }
 
-// Per-session sessionStorage key for rally-point troop prefill
-function rallyKey() {
-  return "_tp" + location.hostname.replace(/\./g, "").slice(0, 4);
+// Storage key for the troop counts a Send link hands to the rally point. Keyed
+// by target so a second Send in another tab does not overwrite the first; the
+// rally page (rally-fill.js) builds the same key and removes it once read.
+function rallyKey(targetMapId) {
+  return "_tp" + location.hostname.replace(/\./g, "").slice(0, 4) + "_" + targetMapId;
+}
+
+// Saves { troops: { slot: count }, hero, ts } for the rally page the link opens.
+// Extension storage, because a page's sessionStorage is not shared with the new tab.
+function stashRallyPayload(href, payload) {
+  const targetMapId = new URL(href, location.origin).searchParams.get("targetMapId");
+  if (!targetMapId) return;
+  // Travian redirects the Send URL (/build.php?gid=16…) to /building?id=16 and
+  // may drop targetMapId, so the latest payload is also kept under "last".
+  browser.storage.local
+    .set({ [rallyKey(targetMapId)]: payload, [rallyKey("last")]: { ...payload, targetMapId } })
+    .catch(() => {});
 }
 
 // CSS class for a hero HP-loss percentage

@@ -25,24 +25,61 @@ function _readDidFromSidebar(root = document) {
 }
 
 
+// Last fetch time per `${host}|${key}`, kept in extension storage so a page
+// reload or a second tab does not start a fetcher's cooldown over.
+const FETCH_COOLDOWNS_KEY = "_w4fcd";
+let _fetchCooldowns = {};
+const _cooldownId = (key) => `${window.location.hostname}|${key}`;
+try {
+	api.storage.local.get(FETCH_COOLDOWNS_KEY).then((r) => {
+		const stored = r?.[FETCH_COOLDOWNS_KEY] || {};
+		const merged = { ..._fetchCooldowns };
+		for (const [k, t] of Object.entries(stored)) {
+			if (Number.isFinite(t) && !(merged[k] > t)) merged[k] = t;
+		}
+		_fetchCooldowns = merged;
+	}).catch(() => {});
+	api.storage.onChanged.addListener((changes, area) => {
+		if (area === "local" && changes[FETCH_COOLDOWNS_KEY]) {
+			_fetchCooldowns = { ...(changes[FETCH_COOLDOWNS_KEY].newValue || {}) };
+		}
+	});
+} catch {
+	/* storage unavailable: cooldowns are per page */
+}
+
+function _saveFetchCooldowns() {
+	try {
+		api.storage.local.set({ [FETCH_COOLDOWNS_KEY]: _fetchCooldowns }).catch(() => {});
+	} catch {
+		/* storage unavailable */
+	}
+}
+
 /**
  * Returns true if the named fetcher is allowed to run (not already running and past cooldown).
- * Sets isFetching=true and records lastTime when it returns true.
- * @param {string} key - key in fetchState ("prod"|"training"|"warehouse"|"celebrations")
+ * Sets isFetching=true and records the time when it returns true.
+ * @param {string} key - key in fetchState; unknown keys are added
  * @param {number} cooldownMs
  */
 function canFetch(key, cooldownMs) {
 	if (!isPlayerActive()) return false;
-	const f = fetchState[key];
+	const f = (fetchState[key] ??= { isFetching: false, lastTime: 0 });
 	const now = Date.now();
-	if (f.isFetching || now - f.lastTime < cooldownMs) return false;
+	const last = Math.max(f.lastTime, _fetchCooldowns[_cooldownId(key)] || 0);
+	if (f.isFetching || now - last < cooldownMs) return false;
 	f.isFetching = true;
 	f.lastTime = now;
+	_fetchCooldowns = { ..._fetchCooldowns, [_cooldownId(key)]: now };
+	_saveFetchCooldowns();
 	return true;
 }
 
 function resetFetchCooldown(key) {
-	fetchState[key].lastTime = 0;
+	if (fetchState[key]) fetchState[key].lastTime = 0;
+	const { [_cooldownId(key)]: _dropped, ...rest } = _fetchCooldowns;
+	_fetchCooldowns = rest;
+	_saveFetchCooldowns();
 }
 
 /**
@@ -68,67 +105,22 @@ function parseCellDelay(cell) {
 }
 
 // ==========================================
-// BACKGROUND PRODUCTION FETCHER
-// ==========================================
-async function fetchProductionData() {
-	if (!canFetch("prod", 10000)) return;
-
-	try {
-		const res = await fetch("/village/statistics/resources/production");
-		if (!res.ok) return;
-		const text = await res.text();
-		const parser = new DOMParser();
-		const doc = parser.parseFromString(text, "text/html");
-
-		const rows = doc.querySelectorAll("tbody tr");
-		rows.forEach((row) => {
-			if (row.classList.contains("sum") || row.querySelector(".empty")) return;
-			const vilNode = row.querySelector(".vil a");
-			if (!vilNode) return;
-
-			const vName = cleanText(vilNode.innerText);
-
-			const getVal = (selector) => {
-				const el = row.querySelector(selector);
-				if (!el) return 0;
-				return parseInt(el.innerText.replace(/[^\d-]/g, ""), 10) || 0;
-			};
-
-			const pW = getVal(".lum");
-			const pC = getVal(".clay");
-			const pI = getVal(".iron");
-			const pCr = getVal(".crop");
-			const total = pW + pC + pI + pCr;
-
-			const prodMap = { w: pW, c: pC, i: pI, cr: pCr };
-			writeProdCache(`${serverTag}_${vName}`, total, prodMap);
-		});
-
-		scan(); // Re-trigger scan to update NPC text
-	} catch {
-		// Fetch errors are non-critical, silently ignore
-	} finally {
-		fetchState.prod.isFetching = false;
-	}
-}
-
-// ==========================================
 // TRAINING QUEUE FETCHER
 // ==========================================
+const TRAINING_BUILDING_NAMES = {
+	19: "Barracks",
+	20: "Stable",
+	21: "Workshop",
+	22: "Academy",
+	29: "Great Barracks",
+	30: "Great Stable",
+	36: "Trapper",
+	45: "Hospital",
+	46: "Hospital",
+};
+
 async function fetchTrainingData() {
 	if (!canFetch("training", 30000)) return;
-
-	const GID_NAMES = {
-		19: "Barracks",
-		20: "Stable",
-		21: "Workshop",
-		22: "Academy",
-		29: "Great Barracks",
-		30: "Great Stable",
-		36: "Trapper",
-		45: "Hospital",
-		46: "Hospital",
-	};
 
 	try {
 		const res = await fetch(
@@ -170,7 +162,7 @@ async function fetchTrainingData() {
 					(parseSmartDuration(durationSpan.textContent.trim()) ?? 0) / 1000;
 				if (seconds <= 0) return;
 
-				const buildingName = GID_NAMES[gid] || `Building ${gid}`;
+				const buildingName = TRAINING_BUILDING_NAMES[gid] || `Building ${gid}`;
 				const key = `${buildingName}__${vName}`;
 				if (!queueMap[key] || seconds > queueMap[key].seconds) {
 					queueMap[key] = { buildingName, vName, seconds };

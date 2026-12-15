@@ -7,7 +7,7 @@
 // our injected button. No timers, no automated openers, no fetches.
 (function () {
 	let observer = null;
-	let debounceTimer = null;
+	let frameId = null;
 
 	function openAllUnread() {
 		const links = [];
@@ -17,12 +17,16 @@
 			if (!row.querySelector('.messageStatusUnread')) return;
 
 			// 2. Find the report link in this row.
-			//    Each unread row contains an 'id=' link to the report itself
-			//    AND a separate 'build.php' link to the attacker's/defender's village.
-			//    We want only the report link.
-			const reportLink = Array.from(row.querySelectorAll('a')).find(
-				(a) => a.href.includes('id=') && !a.href.includes('build.php'),
-			);
+			//    A row also holds links to villages, the rally point, etc.
+			//    Accept only a link whose path is /report and has an id param.
+			const reportLink = Array.from(row.querySelectorAll('a')).find((a) => {
+				try {
+					const url = new URL(a.href, location.href);
+					return /\/report\/?$/.test(url.pathname) && url.searchParams.has('id');
+				} catch {
+					return false;
+				}
+			});
 
 			if (reportLink) links.push(reportLink.href);
 		});
@@ -62,11 +66,14 @@
 
 	function start() {
 		// Travian re-renders the report list when the player changes pages or
-		// filters, which drops our injected button. A debounced MutationObserver
-		// re-injects it after each render burst settles.
+		// filters, which drops our injected button. A MutationObserver re-injects
+		// it on the next frame (no trailing delay) so it appears with the list.
 		observer = new MutationObserver(() => {
-			clearTimeout(debounceTimer);
-			debounceTimer = setTimeout(injectButton, 100);
+			if (frameId) return;
+			frameId = requestAnimationFrame(() => {
+				frameId = null;
+				injectButton();
+			});
 		});
 		observer.observe(document.body, { childList: true, subtree: true });
 		injectButton();
@@ -91,8 +98,8 @@
 				observer.disconnect();
 				observer = null;
 			}
-			clearTimeout(debounceTimer);
-			debounceTimer = null;
+			if (frameId) cancelAnimationFrame(frameId);
+			frameId = null;
 			const btn = document.getElementById('_ro-btn');
 			if (btn) btn.remove();
 		},

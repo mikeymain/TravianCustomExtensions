@@ -99,17 +99,30 @@ test("trendFit needs three points over six hours and returns the slope", () => {
 	assert.equal(tsp.nearestIndex(line, 99 * HOUR), 3);
 });
 
-test("robustBounds clips early server-start spikes but keeps normal spread", () => {
+test("fitBounds keeps every value in range and widens a flat series", () => {
 	const HOUR = 3600000;
 	const values = [500, 300, 120, 100, 98, 97, 95, 94].map((h) => h * HOUR);
-	const [min, max] = tsp.robustBounds(values, 60000);
-	assert.equal(min, 94 * HOUR);
-	assert.ok(max < 300 * HOUR && max >= 120 * HOUR);
-	assert.deepEqual([...tsp.robustBounds([1, 2, 3, 100], 1)], [1, 100]);
-	const linear = Array.from({ length: 20 }, (_, i) => i * HOUR);
-	assert.deepEqual([...tsp.robustBounds(linear, 60000)], [0, 19 * HOUR]);
-	const flat = tsp.robustBounds([5, 5, 5, 5, 5, 5], 1);
-	assert.deepEqual([...flat], [4.5, 5.5]);
+	assert.deepEqual([...tsp.fitBounds(values, 60000)], [94 * HOUR, 500 * HOUR]);
+	assert.deepEqual([...tsp.fitBounds([1, 2, 3, 100], 1)], [1, 100]);
+	assert.deepEqual([...tsp.fitBounds([5, 5, 5, 5, 5, 5], 1)], [4.5, 5.5]);
+});
+
+test("historyPoints starts the first target at the latest sample with CP at or below 500", () => {
+	vm.runInContext(fs.readFileSync(path.join(root, "eta-history.js"), "utf8"), context);
+	const HOUR = 3600000,
+		now = 1800000000000;
+	// CP sits at 500 for hours 2-5, then rises.
+	const cps = [300, 450, 500, 500, 500, 500, 620, 700, 800, 900];
+	const log = cps.map((cp, i) => ({
+		t: now - (9 - i) * HOUR,
+		target: 2000,
+		cp,
+		daily: 100,
+		eta: { parties: now + 50 * HOUR },
+	}));
+	const points = tsp.historyPoints(log, { target: 2000, now });
+	assert.equal(points[0].t, log[5].t);
+	assert.equal(points.length, 5);
 });
 
 test("historyPoints stops ETA history at the sample that reached the target", () => {

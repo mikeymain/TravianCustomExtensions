@@ -6,11 +6,11 @@
 	},
 	"manifest_version": 3,
 	"name": "Travian Next Settlement Calc",
-	"version": "2.6.25",
+	"version": "2.6.32",
 	"description": "Forecasts settlement culture-point targets from observed production and planned celebrations.",
 	"author": "Miguel Rocha",
 	"minimum_chrome_version": "116",
-	"permissions": ["storage", "notifications", "alarms", "offscreen"],
+	"permissions": ["storage", "scripting", "notifications", "alarms", "offscreen"],
 	"host_permissions": [
 		"*://*.travian.com/*",
 		"*://*.travian.de/*",

@@ -17,7 +17,25 @@
 	const TOP100 = "#ffffff";
 	const OWN = "#1e88e5";
 	const CROPPER = "#124c44";
-	const OUTSIDE = "#3f4a33";
+	// Weekly Top 10 layers: ring colour, label tag and extra ring radius so both fit around one village.
+	const WEEKLY = { robbers: { color: "#ff8f00", tag: "Robbers", gap: 3 }, pve: { color: "#8e24aa", tag: "PvE", gap: 6 } };
+	const OASIS_COLORS = {
+		crop: { free: "#e8b400", occupied: "#8a6e10" },
+		lumber: { free: "#2d8c2d", occupied: "#1a5a1a" },
+		clay: { free: "#c46030", occupied: "#7a3a1c" },
+		iron: { free: "#7088a0", occupied: "#445868" },
+		mixed: { free: "#9070c0", occupied: "#5a4080" },
+	};
+
+	function oasisKind(bonuses) {
+		if (!bonuses || !Object.keys(bonuses).length) return "crop";
+		const keys = Object.keys(bonuses).map(Number);
+		if (keys.length > 1) return "mixed";
+		if (keys[0] === 1) return "lumber";
+		if (keys[0] === 2) return "clay";
+		if (keys[0] === 3) return "iron";
+		return "crop";
+	}
 
 	// Zoom levels for a view; the last one fits the whole world.
 	function zoomLevels(vw, vh) {
@@ -126,51 +144,26 @@
 				if (resize()) draw();
 			}).observe(container);
 		}
-		const st = { snap: null, layers: null, croppers: new Map(), show: { spawns: true, alliances: true, top10: false, top100: false, croppers: true }, cx: 0, cy: 0, zoom: 0, byField: new Map(), onChange: null };
+		const st = { snap: null, layers: null, croppers: new Map(), oases: new Map(), heatCanvas: null, show: { spawns: true, alliances: true, top10: false, top100: false, robbers: false, pve: false, croppers: true, oases: false, oasisHeat: false }, cx: 0, cy: 0, zoom: 0, byField: new Map(), onChange: null };
 
 		const levels = () => zoomLevels(vw, vh);
-		const zoomValue = () => levels()[Math.min(st.zoom, levels().length - 1)];
+		const zoomValue = () => levels()[st.zoom];
 		const scale = () => FIELD_PX * zoomValue();
-		// An axis "fits" when the whole world is narrower than the view on it.
-		const fitsX = () => scale() * SPAN <= vw;
-		const fitsY = () => scale() * SPAN <= vh;
-		const toScreen = (x, y) => {
-			const s = scale();
-			// An axis where the whole world fits on screen does not wrap.
-			const dx = fitsX() ? x - st.cx : signedWrap(x - st.cx);
-			const dy = fitsY() ? y - st.cy : signedWrap(y - st.cy);
-			return [RULER_Y_W + vw / 2 + dx * s, vh / 2 - dy * s];
-		};
+		const toScreen = (x, y, s) => [RULER_Y_W + vw / 2 + (x - st.cx) * s, vh / 2 - (y - st.cy) * s];
 		const toField = (px, py) => {
 			const s = scale();
 			const fx = st.cx + (px - RULER_Y_W - vw / 2) / s;
 			const fy = st.cy - (py - vh / 2) / s;
-			return [fitsX() ? Math.round(fx) : wrapCoord(fx), fitsY() ? Math.round(fy) : wrapCoord(fy)];
+			return [wrapCoord(fx), wrapCoord(fy)];
 		};
 
-		// On an axis that fits, keep the centre inside the world instead of wrapping.
-		function clampCentre() {
-			if (fitsX()) st.cx = Math.max(-200, Math.min(200, st.cx));
-			if (fitsY()) st.cy = Math.max(-200, Math.min(200, st.cy));
-		}
-
-		function worldRect(s) {
-			const x0 = fitsX() ? toScreen(-200, 0)[0] - s / 2 : RULER_Y_W;
-			const x1 = fitsX() ? toScreen(200, 0)[0] + s / 2 : RULER_Y_W + vw;
-			const y0 = fitsY() ? toScreen(0, 200)[1] - s / 2 : 0;
-			const y1 = fitsY() ? toScreen(0, -200)[1] + s / 2 : vh;
-			return [x0, y0, x1 - x0, y1 - y0];
-		}
-
 		function drawGround(s, fx0, fx1, fy0, fy1) {
-			g.fillStyle = OUTSIDE;
-			g.fillRect(RULER_Y_W, 0, vw, vh);
 			g.fillStyle = GRASS[0];
-			g.fillRect(...worldRect(s));
+			g.fillRect(RULER_Y_W, 0, vw, vh);
 			if (s < 30) return;
 			for (let fx = fx0; fx <= fx1; fx++) {
 				for (let fy = fy0; fy <= fy1; fy++) {
-					const [sx, sy] = toScreen(fx, fy);
+					const [sx, sy] = toScreen(fx, fy, s);
 					const wx = wrapCoord(fx);
 					const wy = wrapCoord(fy);
 					g.fillStyle = GRASS[Math.floor(noise(wx, wy) * GRASS.length)];
@@ -188,12 +181,12 @@
 				g.lineWidth = 1;
 				g.beginPath();
 				for (let fx = fx0; fx <= fx1 + 1; fx++) {
-					const x = Math.round(toScreen(fx, 0)[0] - s / 2) + 0.5;
+					const x = Math.round(toScreen(fx, 0, s)[0] - s / 2) + 0.5;
 					g.moveTo(x, 0);
 					g.lineTo(x, vh);
 				}
 				for (let fy = fy0; fy <= fy1 + 1; fy++) {
-					const y = Math.round(toScreen(0, fy)[1] - s / 2) + 0.5;
+					const y = Math.round(toScreen(0, fy, s)[1] - s / 2) + 0.5;
 					g.moveTo(RULER_Y_W, y);
 					g.lineTo(RULER_Y_W + vw, y);
 				}
@@ -201,10 +194,10 @@
 			}
 		}
 
-		function drawRing(s) {
+		function drawRing(s, project) {
 			const ring = st.layers && st.layers.ring;
 			if (!st.show.spawns || !ring) return;
-			const [ox, oy] = toScreen(0, 0);
+			const [ox, oy] = project(0, 0);
 			g.fillStyle = "rgba(255, 216, 74, 0.22)";
 			g.beginPath();
 			g.arc(ox, oy, ring.max * s, 0, Math.PI * 2);
@@ -233,6 +226,27 @@
 			return st.show.top100 ? rank : 0;
 		}
 
+		// Shown weekly Top 10 entries ({ kind, rank, name, value }) of the account.
+		function weeklyOf(uid) {
+			const weekly = st.layers && st.layers.weekly;
+			if (!weekly) return [];
+			return Object.keys(WEEKLY).filter((k) => st.show[k] && weekly[k] && weekly[k].byUid.has(uid))
+				.map((k) => ({ kind: k, ...weekly[k].byUid.get(uid) }));
+		}
+
+		function drawWeeklyMarker(sx, sy, s, kind) {
+			const r = Math.max(5, s * 0.4) + WEEKLY[kind].gap + 2;
+			g.lineWidth = Math.max(2, s * 0.05);
+			g.strokeStyle = "rgba(0, 0, 0, 0.5)";
+			g.beginPath();
+			g.arc(sx, sy, r + 1, 0, Math.PI * 2);
+			g.stroke();
+			g.strokeStyle = WEEKLY[kind].color;
+			g.beginPath();
+			g.arc(sx, sy, r, 0, Math.PI * 2);
+			g.stroke();
+		}
+
 		function drawTopMarker(sx, sy, s, rank) {
 			const r = Math.max(rank <= 10 ? 5 : 4, s * 0.4);
 			g.lineWidth = rank <= 10 ? Math.max(2.5, s * 0.07) : Math.max(1.5, s * 0.04);
@@ -246,15 +260,17 @@
 			g.stroke();
 		}
 
-		function drawVillages(s) {
+		function drawVillages(s, project) {
 			const snap = st.snap;
-			const pad = s;
+			const pad = Math.max(s, 8);
 			const spawnIdx = [];
 			const topIdx = [];
+			const weeklyIdx = [];
 			for (let i = 0; i < snap.uid.length; i++) {
-				const [sx, sy] = toScreen(snap.x[i], snap.y[i]);
+				const [sx, sy] = project(snap.x[i], snap.y[i]);
 				if (sx < RULER_Y_W - pad || sx > RULER_Y_W + vw + pad || sy < -pad || sy > vh + pad) continue;
 				if (shownRank(snap.uid[i])) topIdx.push(i);
+				for (const w of weeklyOf(snap.uid[i])) weeklyIdx.push([i, w.kind]);
 				if (st.show.spawns && st.layers.spawnVids.has(snap.vid[i])) {
 					spawnIdx.push(i);
 					continue;
@@ -262,7 +278,7 @@
 				drawVillage(g, sx, sy, s, snap.pop[i], allianceColor(snap.aid[i]));
 			}
 			for (const i of spawnIdx) {
-				const [sx, sy] = toScreen(snap.x[i], snap.y[i]);
+				const [sx, sy] = project(snap.x[i], snap.y[i]);
 				g.fillStyle = "rgba(255, 216, 74, 0.55)";
 				g.beginPath();
 				g.arc(sx, sy, Math.max(4, s * 0.42), 0, Math.PI * 2);
@@ -271,11 +287,15 @@
 			}
 			topIdx.sort((a, b) => shownRank(snap.uid[b]) - shownRank(snap.uid[a]));
 			for (const i of topIdx) {
-				const [sx, sy] = toScreen(snap.x[i], snap.y[i]);
+				const [sx, sy] = project(snap.x[i], snap.y[i]);
 				drawTopMarker(sx, sy, s, shownRank(snap.uid[i]));
 			}
+			for (const [i, kind] of weeklyIdx) {
+				const [sx, sy] = project(snap.x[i], snap.y[i]);
+				drawWeeklyMarker(sx, sy, s, kind);
+			}
 			for (const v of st.layers.own || []) {
-				const [sx, sy] = toScreen(v.x, v.y);
+				const [sx, sy] = project(v.x, v.y);
 				const r = Math.max(6, s * 0.46);
 				g.lineWidth = Math.max(3, s * 0.08);
 				g.strokeStyle = "rgba(0, 0, 0, 0.6)";
@@ -310,43 +330,49 @@
 			g.fillText(text, sx + 1, sy);
 		}
 
-		function drawLabels() {
-			const placed = [];
+		function drawLabels(project, placed) {
 			for (const v of st.layers.own || []) {
-				const [sx, sy] = toScreen(v.x, v.y);
+				const [sx, sy] = project(v.x, v.y);
 				if (sx < RULER_Y_W || sx > RULER_Y_W + vw || sy < 0 || sy > vh) continue;
 				label(v.name || `${v.x}|${v.y}`, sx, sy + 24, OWN, placed);
 			}
 			if (st.show.top10 || st.show.top100) {
 				for (const a of st.layers.top.slice(0, 10)) {
-					const [sx, sy] = toScreen(a.x, a.y);
+					const [sx, sy] = project(a.x, a.y);
 					if (sx < RULER_Y_W || sx > RULER_Y_W + vw || sy < 0 || sy > vh) continue;
 					label(`#${a.rank} ${a.player || a.uid}`, sx, sy - 22, TOP10, placed);
+				}
+			}
+			for (const kind of Object.keys(WEEKLY)) {
+				const layer = st.layers.weekly && st.layers.weekly[kind];
+				if (!st.show[kind] || !layer) continue;
+				for (const r of layer.rows) {
+					const [sx, sy] = project(r.x, r.y);
+					if (sx < RULER_Y_W || sx > RULER_Y_W + vw || sy < 0 || sy > vh) continue;
+					label(`${WEEKLY[kind].tag} #${r.rank} ${r.name || r.uid}`, sx, sy - 22, WEEKLY[kind].color, placed);
 				}
 			}
 			if (!st.show.alliances) return;
 			for (const a of st.layers.alliances) {
 				const [x, y] = a.centre.split("|").map(Number);
-				const [sx, sy] = toScreen(x, y);
+				const [sx, sy] = project(x, y);
 				if (sx < RULER_Y_W || sx > RULER_Y_W + vw || sy < 0 || sy > vh) continue;
 				label(a.tag || `#${a.aid}`, sx, sy, a.color, placed);
 			}
 		}
 
-		// Lines on the world edge: x = ±200 and y = ±200 (the wrap seam).
-		function drawEdges(s) {
+		// Each seam sits halfway between field 200 and the next copy's -200.
+		function drawEdges(s, fx0, fx1, fy0, fy1) {
 			g.strokeStyle = EDGE;
 			g.lineWidth = 2;
 			g.beginPath();
-			for (let x of new Set([toScreen(200, 0)[0] + s / 2, toScreen(-200, 0)[0] - s / 2])) {
-				if (x < RULER_Y_W - 1 || x > RULER_Y_W + vw + 1) continue;
-				x = Math.min(RULER_Y_W + vw - 1, Math.max(RULER_Y_W + 1, x));
+			for (let fx = Math.ceil((fx0 + SPAN / 2) / SPAN) * SPAN - SPAN / 2; fx <= fx1; fx += SPAN) {
+				const [x] = toScreen(fx, 0, s);
 				g.moveTo(x, 0);
 				g.lineTo(x, vh);
 			}
-			for (let y of new Set([toScreen(0, 200)[1] - s / 2, toScreen(0, -200)[1] + s / 2])) {
-				if (y < -1 || y > vh + 1) continue;
-				y = Math.min(vh - 1, Math.max(1, y));
+			for (let fy = Math.ceil((fy0 + SPAN / 2) / SPAN) * SPAN - SPAN / 2; fy <= fy1; fy += SPAN) {
+				const [, y] = toScreen(0, fy, s);
 				g.moveTo(RULER_Y_W, y);
 				g.lineTo(RULER_Y_W + vw, y);
 			}
@@ -367,27 +393,75 @@
 			const step = niceStep(28 / s);
 			for (let fx = fx0; fx <= fx1; fx++) {
 				const v = wrapCoord(fx);
-				if (v % step || (v === 200 && !fitsX())) continue;
-				const [sx] = toScreen(fx, 0);
+				if (v % step || v === 200) continue;
+				const [sx] = toScreen(fx, 0, s);
 				if (sx < RULER_Y_W + 8 || sx > W - 8) continue;
 				g.fillText(String(v), sx, vh + RULER_X_H / 2 + 1);
 			}
 			const stepY = niceStep(16 / s);
 			for (let fy = fy0; fy <= fy1; fy++) {
 				const v = wrapCoord(fy);
-				if (v % stepY || (v === 200 && !fitsY())) continue;
-				const [, sy] = toScreen(0, fy);
+				if (v % stepY || v === 200) continue;
+				const [, sy] = toScreen(0, fy, s);
 				if (sy < 6 || sy > vh - 6) continue;
 				g.fillText(String(v), RULER_Y_W / 2, sy);
 			}
 		}
 
-		function drawCroppers(s) {
+		function drawHeatOverlay(s) {
+			if (!st.show.oasisHeat || !st.heatCanvas) return;
+			const hc = st.heatCanvas;
+			// Draw the 401x401 heatmap canvas stretched over the world, once per copy.
+			g.save();
+			g.globalAlpha = 0.65;
+			g.imageSmoothingEnabled = true;
+			g.imageSmoothingQuality = "high";
+			// World pixel dimensions
+			const worldPx = SPAN * s;
+			// Top-left of world copy 0: field (-200, 200) top-left corner.
+			const [x0, y0] = toScreen(-200, 200, s);
+			const drawX = x0 - s / 2;
+			const drawY = y0 - s / 2;
+			// Handle wrapping: draw copies.
+			const copies = Math.ceil(vw / worldPx) + 2;
+			const copiesY = Math.ceil(vh / worldPx) + 2;
+			for (let cx = -1; cx < copies; cx++) {
+				for (let cy = -1; cy < copiesY; cy++) {
+					const ox = drawX + cx * worldPx;
+					const oy = drawY + cy * worldPx;
+					if (ox + worldPx < RULER_Y_W || ox > RULER_Y_W + vw || oy + worldPx < 0 || oy > vh) continue;
+					g.drawImage(hc, ox, oy, worldPx, worldPx);
+				}
+			}
+			g.restore();
+		}
+
+		function drawOases(s, project) {
+			if (!st.show.oases) return;
+			const r = s >= 30 ? 8 : s >= 12 ? 5 : 3;
+			for (const oasis of st.oases.values()) {
+				const [x, y] = project(oasis.x, oasis.y);
+				if (x < RULER_Y_W - r || x > RULER_Y_W + vw + r || y < -r || y > vh + r) continue;
+				const kind = oasisKind(oasis.bonuses);
+				const palette = OASIS_COLORS[kind] || OASIS_COLORS.crop;
+				g.fillStyle = oasis.occupied ? palette.occupied : palette.free;
+				g.beginPath();
+				g.arc(x, y, r, 0, Math.PI * 2);
+				g.fill();
+				if (s >= 20) {
+					g.strokeStyle = "rgba(255,255,255,0.6)";
+					g.lineWidth = 1;
+					g.stroke();
+				}
+			}
+		}
+
+		function drawCroppers(s, project) {
 			if (!st.show.croppers) return;
 			const label = s >= 45;
 			const r = label ? 18 : s >= 12 ? 7 : 4;
 			for (const tile of st.croppers.values()) {
-				const [x, y] = toScreen(tile.x, tile.y);
+				const [x, y] = project(tile.x, tile.y);
 				if (x < RULER_Y_W - r || x > RULER_Y_W + vw + r || y < -r || y > vh + r) continue;
 				g.fillStyle = CROPPER;
 				g.strokeStyle = "#fff9ea";
@@ -415,28 +489,38 @@
 			g.clearRect(0, 0, W, H);
 			st.zoom = Math.min(st.zoom, levels().length - 1);
 			const s = scale();
-			clampCentre();
 			const halfX = Math.ceil(vw / 2 / s) + 1;
 			const halfY = Math.ceil(vh / 2 / s) + 1;
-			const fx0 = fitsX() ? -200 : Math.floor(st.cx) - halfX;
-			const fx1 = fitsX() ? 200 : Math.ceil(st.cx) + halfX;
-			const fy0 = fitsY() ? -200 : Math.floor(st.cy) - halfY;
-			const fy1 = fitsY() ? 200 : Math.ceil(st.cy) + halfY;
+			const fx0 = Math.floor(st.cx) - halfX;
+			const fx1 = Math.ceil(st.cx) + halfX;
+			const fy0 = Math.floor(st.cy) - halfY;
+			const fy1 = Math.ceil(st.cy) + halfY;
 			g.save();
 			g.beginPath();
 			g.rect(RULER_Y_W, 0, vw, vh);
 			g.clip();
 			drawGround(s, fx0, fx1, fy0, fy1);
-			if (st.snap) {
-				drawRing(s);
-				drawVillages(s);
-				drawLabels();
+			const placed = [];
+			const pad = 8 / s;
+			const worldIndex = (v) => Math.floor((v + SPAN / 2) / SPAN);
+			const copies = [];
+			for (let x = worldIndex(fx0 - pad); x <= worldIndex(fx1 + pad); x++) {
+				for (let y = worldIndex(fy0 - pad); y <= worldIndex(fy1 + pad); y++) {
+					copies.push((fx, fy) => toScreen(fx + x * SPAN, fy + y * SPAN, s));
+				}
 			}
-			drawEdges(s);
-			drawCroppers(s);
+			drawHeatOverlay(s);
+			if (st.snap) {
+				for (const project of copies) drawRing(s, project);
+				for (const project of copies) drawVillages(s, project);
+				for (const project of copies) drawLabels(project, placed);
+			}
+			drawEdges(s, fx0, fx1, fy0, fy1);
+			for (const project of copies) drawOases(s, project);
+			for (const project of copies) drawCroppers(s, project);
 			g.restore();
 			drawRulers(s, fx0, fx1, fy0, fy1);
-			if (st.onChange) st.onChange({ cx: Math.round(st.cx), cy: Math.round(st.cy), zoom: zoomValue() });
+			if (st.onChange) st.onChange({ cx: wrapCoord(st.cx), cy: wrapCoord(st.cy), zoom: zoomValue() });
 		}
 
 		function indexFields() {
@@ -451,28 +535,37 @@
 			const px = evt.clientX - rect.left;
 			const py = evt.clientY - rect.top;
 			let [fx, fy] = toField(px, py);
-			if (px < RULER_Y_W || py > vh || Math.abs(fx) > 200 || Math.abs(fy) > 200) {
+			if (px < RULER_Y_W || px > W || py < 0 || py > vh) {
 				tooltip.hidden = true;
 				return;
 			}
 			let cropper = st.show.croppers ? st.croppers.get(`${fx}|${fy}`) : null;
 			if (!cropper && st.show.croppers && scale() < 12) {
+				const s = scale();
 				let nearest = 5;
 				for (const tile of st.croppers.values()) {
-					const [sx, sy] = toScreen(tile.x, tile.y);
-					const distance = Math.hypot(px - sx, py - sy);
+					const [sx, sy] = toScreen(tile.x, tile.y, s);
+					const distance = Math.hypot(signedWrap((px - sx) / s), signedWrap((py - sy) / s)) * s;
 					if (distance < nearest) { cropper = tile; nearest = distance; }
 				}
 				if (cropper) ({ x: fx, y: fy } = cropper);
 			}
-			if (!st.snap && !cropper) { tooltip.hidden = true; return; }
+			const oasis = st.show.oases ? st.oases.get(`${fx}|${fy}`) : null;
+			if (!st.snap && !cropper && !oasis) { tooltip.hidden = true; return; }
 			const i = st.byField.get(fx * 1000 + fy);
 			const lines = [`(${fx}|${fy})`];
 			if (cropper) {
 				lines[0] = `15c (${fx}|${fy})`;
 				lines.push(cropper.seen ? `Crop potential +${cropper.potential}% · Free when seen +${cropper.free}%` : "Oasis bonuses unknown");
-				lines.push(`${cropper.seen}/${cropper.total} adjacent tiles checked`);
+				lines.push(`${cropper.seen}/${cropper.total} nearby tiles checked`);
 				for (const oasis of cropper.best) lines.push(`${oasis.x}|${oasis.y}  +${oasis.crop}% crop${oasis.occupied ? " · occupied" : ""}`);
+			}
+			if (oasis && !cropper) {
+				const kind = oasisKind(oasis.bonuses);
+				const bonusParts = oasis.bonuses ? Object.entries(oasis.bonuses).map(([r, p]) => `+${p}% ${({ 1: "lumber", 2: "clay", 3: "iron", 4: "crop" })[r] || `r${r}`}`).join(", ") : `+${oasis.crop || 0}% crop`;
+				lines[0] = `Oasis (${fx}|${fy})`;
+				lines.push(bonusParts);
+				lines.push(oasis.occupied ? "Occupied" : "Free");
 			}
 			if (i != null) {
 				const snap = st.snap;
@@ -483,6 +576,7 @@
 				lines.push(`Population: ${snap.pop[i]}`);
 				const rank = st.layers.topRank && st.layers.topRank.get(snap.uid[i]);
 				if (rank) lines.push(`Rank: ${rank}`);
+				for (const w of weeklyOf(snap.uid[i])) lines.push(`${w.kind === "pve" ? "PvE" : "Robbers"} #${w.rank} · ${w.value.toLocaleString()}`);
 				if (st.layers.spawnVids.has(snap.vid[i])) lines.push(`New account · uid ${snap.uid[i]}`);
 			}
 			tooltip.replaceChildren(
@@ -498,9 +592,33 @@
 			tooltip.style.top = `${py + 14}px`;
 		}
 
+		function cropperAt(evt) {
+			if (!st.show.croppers || !st.croppers.size) return null;
+			const rect = canvas.getBoundingClientRect();
+			const px = evt.clientX - rect.left;
+			const py = evt.clientY - rect.top;
+			if (px < RULER_Y_W || px > W || py < 0 || py > vh) return null;
+			const s = scale();
+			let nearest = Infinity;
+			let hit = null;
+			for (const tile of st.croppers.values()) {
+				const dx = signedWrap(tile.x - st.cx) * s;
+				const dy = -signedWrap(tile.y - st.cy) * s;
+				const distance = Math.hypot(px - (RULER_Y_W + vw / 2 + dx), py - (vh / 2 + dy));
+				const radius = Math.max(8, s >= 45 ? 18 : s >= 12 ? 7 : 4);
+				if (distance <= radius + 3 && distance < nearest) {
+					nearest = distance;
+					hit = tile;
+				}
+			}
+			return hit;
+		}
+
 		let drag = null;
 		canvas.addEventListener("pointerdown", (e) => {
-			drag = { x: e.clientX, y: e.clientY, cx: st.cx, cy: st.cy };
+			drag = { x: e.clientX, y: e.clientY, cx: st.cx, cy: st.cy, button: e.button, ctrlKey: e.ctrlKey };
+			if (e.button === 1) e.preventDefault();
+			canvas.style.cursor = "";
 			canvas.setPointerCapture(e.pointerId);
 			canvas.classList.add("dragging");
 		});
@@ -513,18 +631,25 @@
 				tooltip.hidden = true;
 			} else showTip(e);
 		});
-		const endDrag = () => {
+		const endDrag = (e) => {
 			if (!drag) return;
+			const start = drag;
 			drag = null;
-			if (!fitsX()) st.cx = wrapCoord(st.cx);
-			if (!fitsY()) st.cy = wrapCoord(st.cy);
+			st.cx = signedWrap(st.cx);
+			st.cy = signedWrap(st.cy);
 			canvas.classList.remove("dragging");
 			draw();
+			if (e.type === "pointerup" && (start.button === 0 || start.button === 1) && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) {
+				const tile = cropperAt(e);
+				canvas.style.cursor = tile ? "pointer" : "grab";
+				if (tile && st.onTileClick) st.onTileClick(tile, start.button === 1 || start.ctrlKey || e.ctrlKey);
+			} else canvas.style.cursor = "grab";
 		};
 		canvas.addEventListener("pointerup", endDrag);
 		canvas.addEventListener("pointercancel", endDrag);
 		canvas.addEventListener("pointerleave", () => {
 			tooltip.hidden = true;
+			canvas.style.cursor = "";
 		});
 		canvas.addEventListener(
 			"wheel",
@@ -545,6 +670,14 @@
 				indexFields();
 				draw();
 			},
+			setOases(oases) {
+				st.oases = new Map(oases.map((o) => [`${o.x}|${o.y}`, o]));
+				draw();
+			},
+			setHeat(canvas) {
+				st.heatCanvas = canvas || null;
+				draw();
+			},
 			setShow(show) {
 				st.show = { ...st.show, ...show };
 				tooltip.hidden = true;
@@ -562,8 +695,14 @@
 			get zoom() {
 				return st.zoom;
 			},
+			get oases() {
+				return st.oases;
+			},
 			onChange(fn) {
 				st.onChange = fn;
+			},
+			onTileClick(fn) {
+				st.onTileClick = fn;
 			},
 			draw,
 		};
@@ -571,5 +710,5 @@
 		return api;
 	}
 
-	root.WWMap = { createMap, zoomLevels, niceStep, signedWrap, wrapCoord, sizeClass, FIELD_PX, ZOOMS, VIEW_W, VIEW_H, CROPPER };
+	root.WWMap = { createMap, zoomLevels, niceStep, signedWrap, wrapCoord, sizeClass, FIELD_PX, ZOOMS, VIEW_W, VIEW_H, CROPPER, WEEKLY };
 })(globalThis);

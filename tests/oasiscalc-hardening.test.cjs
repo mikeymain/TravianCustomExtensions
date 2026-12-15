@@ -65,3 +65,34 @@ test('Fetch Troops reads the rally point on the new /building route', async () =
     url: 'https://ts6.x1.europe.travian.com/building?tt=1&filter=3&id=16', text: async () => body });
   assert.deepEqual(JSON.parse(JSON.stringify(await s.run('fetchVillageTroops("1")'))), { '3-1': 12 });
 });
+
+const TOTALS_PAGE = `<html><body><table id="troops">
+  <thead><tr><th class="villageName">Village</th><td class="unit"><i class="unit u21"></i></td>
+    <td class="unit"><i class="unit u24"></i></td><td class="unit"><i class="unit uhero"></i></td></tr></thead>
+  <tbody class="hl"><tr><td class="villageName"><a href="/building?newdid=11&id=16">A</a></td><td>269</td><td>191</td><td>1</td></tr></tbody>
+  <tbody><tr><td class="villageName"><a href="/building?newdid=22&id=16">B</a></td><td>40</td><td class="none">0</td><td class="none">0</td></tr></tbody>
+  <tbody class="sum"><tr><td class="vil">Sum</td><td>309</td><td>191</td><td>1</td></tr></tbody>
+</table></body></html>`;
+
+test('Fetch Troops reads every village total from the troops overview, without the hero or sum row', async () => {
+  const s = setup();
+  s.context.fetch = async () => ({ ok: true, status: 200, text: async () => TOTALS_PAGE });
+  assert.deepEqual(JSON.parse(JSON.stringify(await s.run('fetchOwnTroopTotals()'))),
+    { 11: { '3-1': 269, '3-4': 191 }, 22: { '3-1': 40 } });
+  s.context.fetch = async () => ({ ok: true, status: 200, text: async () => '<html><body></body></html>' });
+  assert.equal(await s.run('fetchOwnTroopTotals()'), null);
+  s.context.fetch = async () => ({ ok: false, status: 500, text: async () => '' });
+  assert.equal(await s.run('fetchOwnTroopTotals()'), null);
+});
+
+test('the send cap is the village total of the unit, lowered by Max troops', () => {
+  const s = setup();
+  s.run(`getActiveVillage = () => ({ did: "11" }); villageTroopTotals = { 11: { "3-4": 191 } };
+    document.body.insertAdjacentHTML("beforeend", '<input id="_vpmax-troops" value="0">');`);
+  const tt = '{ id: "u24" }';
+  assert.equal(s.run(`troopSendCap(${tt})`), 191);
+  s.run('document.getElementById("_vpmax-troops").value = "100"');
+  assert.equal(s.run(`troopSendCap(${tt})`), 100);
+  s.run('document.getElementById("_vpmax-troops").value = "0"');
+  assert.equal(s.run('troopSendCap({ id: "u21" })'), 0);
+});

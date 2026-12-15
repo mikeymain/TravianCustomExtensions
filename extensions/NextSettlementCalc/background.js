@@ -10,6 +10,7 @@ const {
 	targetCpKey,
 	logKey,
 	CP_REQUIREMENTS,
+	inferProtectionStart,
 	normalizeSpeed,
 	predictSettlement,
 	defaultTarget,
@@ -90,6 +91,118 @@ async function gameTabs(origin) {
 	return (await api.tabs.query({})).filter(
 		(tab) => tab.id != null && serverOrigin(tab.url) === origin,
 	);
+}
+
+async function refreshProtectionStart(origin) {
+    for (const tab of await gameTabs(origin)) {
+        try {
+            // Read the timer directly from the Travian page,
+            // using the same method as Rank Tracker.
+            const [injection] = await api.scripting.executeScript({
+                target: { tabId: tab.id },
+                func: () => ({
+                    origin: location.origin,
+                    now: Date.now(),
+                    countdown: document.querySelector(
+                        'li.infoType_23 .timer[counting="down"]'
+                    )?.textContent.trim(),
+                }),
+            });
+
+            const observed = injection?.result;
+
+			console.log("NSC PROTECTION RAW:", {
+				tab: tab.url,
+				observed,
+				inferenceAvailable: typeof inferProtectionStart,
+			});
+
+            if (!observed?.countdown) {
+                console.log("NSC: No protection timer found on tab", tab.id);
+                continue;
+            }
+
+            const updated = await serialize(async () => {
+                const key = storageKey(origin);
+                const stored = await api.storage.local.get(key);
+                const data = stored[key] || {};
+
+                const protectionStart = inferProtectionStart(
+                    origin,
+                    observed,
+                    data.accountStart,
+                    data.worldStart,
+                );
+
+                console.log("NSC protection detection:", {
+                    observed,
+                    previousStart: data.accountStart
+                        ? new Date(data.accountStart).toLocaleString("en-GB")
+                        : null,
+                    inferredStart: protectionStart
+                        ? new Date(protectionStart).toLocaleString("en-GB")
+                        : null,
+                });
+
+                if (protectionStart == null) {
+					console.warn("NSC PROTECTION REJECTED:", {
+						countdown: observed.countdown,
+						cachedStart: data.accountStart,
+						serverStart: data.worldStart,
+					});
+					return false;
+				} 				
+
+                await api.storage.local.set({
+                    [key]: {
+                        ...data,
+                        accountStart: protectionStart,
+                    },
+                });
+
+                return true;
+            });
+
+            if (updated) return true;
+
+        } catch (error) {
+            console.warn("NSC protection detection failed:", error);
+        }
+    }
+
+    return false;
+}
+async function saveProtectionStart(origin, observed) {
+    return serialize(async () => {
+        const key = storageKey(origin);
+        const stored = await api.storage.local.get(key);
+        const data = stored[key] || {};
+
+        const protectionStart = inferProtectionStart(
+            origin,
+            observed,
+            data.accountStart,
+            data.worldStart,
+        );
+
+        console.log("NSC inferred respawn:", protectionStart);
+
+        if (protectionStart == null) {
+            return { updated: false };
+        }
+
+        await api.storage.local.set({
+            [key]: {
+                ...data,
+                accountStart: protectionStart,
+            },
+        });
+
+        return {
+            updated: true,
+            accountStart: protectionStart,
+        };
+    });
 }
 // The alarm sound plays in an offscreen document: game tabs are subject to the
 // autoplay policy and stay silent until clicked, and may not be open at all.
@@ -287,10 +400,16 @@ function fetchServerData(origin) {
 					},
 				});
 			});
-			if (success)
-				await fetchAccountStart(origin).catch((error) =>
-					console.warn("Next Settlement Calc: account start:", error.message),
-				);
+			if (success) {
+				// Detect a respawn before attempting the inbox fallback.
+				const detected = await refreshProtectionStart(origin);
+
+				if (!detected) {
+					await fetchAccountStart(origin).catch((error) =>
+						console.warn("NSC account start:", error.message),
+					);
+				}
+			}
 			return success;
 		} finally {
 			pendingFetches.delete(origin);
@@ -314,13 +433,14 @@ async function scanServerPreferTabs(origin) {
 }
 
 const actions = new Set([
-	"SAVE_SCAN",
-	"FORCE_FETCH",
-	"SCAN_SERVER",
-	"UPDATE_VILLAGE",
-	"SELECT_SERVER",
-	"SET_TARGET",
-	"SET_MUTED",
+    "SAVE_PROTECTION",
+    "SAVE_SCAN",
+    "FORCE_FETCH",
+    "SCAN_SERVER",
+    "UPDATE_VILLAGE",
+    "SELECT_SERVER",
+    "SET_TARGET",
+    "SET_MUTED",
 ]);
 api.runtime.onMessage.addListener((request, sender, sendResponse) => {
 	if (!request || !actions.has(request.action)) return;
@@ -335,6 +455,11 @@ api.runtime.onMessage.addListener((request, sender, sendResponse) => {
 		)
 			throw new Error("Server mismatch.");
 		switch (request.action) {
+			case "SAVE_PROTECTION":
+				return {
+					success: true,
+					...(await saveProtectionStart(origin, request.observed)),
+				};
 			case "SAVE_SCAN":
 				return { success: await saveScan(origin, request.scan) };
 			case "FORCE_FETCH":

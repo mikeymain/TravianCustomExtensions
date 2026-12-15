@@ -1,0 +1,192 @@
+/* Build order tab. Split from options.css. */
+.bo {
+	display: grid;
+	grid-template-columns: 290px minmax(0, 1fr);
+	gap: 12px;
+	align-items: stretch;
+}
+.bo > .bo__empty { grid-column: 1 / -1; }
+.bo__bonus { overflow: visible; display: flex; flex-direction: column; }
+.bo__bonus .bo__totals { margin-top: auto; }
+.bo__age { margin-left: auto; font-family: var(--font-mono); font-size: 10px; color: var(--text-tertiary); }
+.bo__empty { padding: 16px 14px; font-size: 12.5px; color: var(--text-secondary); }
+
+#tab-build-order .panel__head { flex-wrap: wrap; }
+#tab-build-order .panel__meta { margin-left: 8px; }
+#tab-build-order .server-pick { margin-left: 0; }
+#tab-build-order #bo-village { width: 220px; }
+
+/* Game resource icon (options/res/*_small.png, about 26x19). */
+.res-ico {
+	display: inline-block;
+	flex: 0 0 18px;
+	width: 18px;
+	height: 14px;
+	background: center / contain no-repeat;
+	vertical-align: middle;
+}
+
+.bo__block { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--border-subtle); }
+.lc-card__head + .bo__block { border-top: none; }
+.bo__block-head { display: flex; align-items: center; gap: 8px; }
+.bo__block-title {
+	font-family: var(--font-mono);
+	font-size: 9.5px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--text-tertiary);
+}
+.bo__hint { margin-left: auto; font-size: 10.5px; color: var(--amber); }
+.bo-link {
+	all: unset;
+	margin-left: auto;
+	font-size: 10.5px;
+	color: var(--amber);
+	cursor: pointer;
+}
+.bo-link:hover { text-decoration: underline; }
+.bo-link:disabled { color: var(--text-tertiary); cursor: default; text-decoration: none; }
+.bo-link:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+/* Nearby oases: free oases in annex range, best first. */
+.bo-near { display: grid; gap: 4px; margin-top: 4px; }
+.bo-near__row { display: grid; grid-template-columns: minmax(0, 1fr) auto 60px; gap: 6px; align-items: center; font-size: 11px; }
+.bo-near__xy { font-family: var(--font-mono); font-variant-ligatures: none; color: var(--text-secondary); }
+.bo-near__gain { font-family: var(--font-mono); text-align: right; color: var(--emerald); }
+.bo-near__status:empty { position: absolute; }
+.bo-near > .bo-link { justify-self: end; }
+
+/* Oasis row: icon picker + owned/planned toggle. */
+.bo-oasis { display: grid; grid-template-columns: minmax(0, 1fr) 70px; gap: 6px; }
+.bo-state {
+	all: unset;
+	display: grid;
+	place-items: center;
+	height: 30px;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--text-secondary);
+	background: var(--bg-input);
+	border: 1px dashed var(--border-strong);
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+}
+.bo-state.is-owned { color: var(--emerald); border: 1px solid rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.08); }
+.bo-state:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+.bo-pick { position: relative; min-width: 0; }
+.bo-pick__btn { display: flex; align-items: center; width: 100%; max-width: none; text-align: left; }
+.bo-pick__face { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.bo-pick__part { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11.5px; color: var(--text-primary); }
+.bo-pick__none { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-tertiary); }
+.bo-pick__list {
+	position: absolute;
+	z-index: 20;
+	top: calc(100% + 4px);
+	left: 0;
+	right: 0;
+	margin: 0;
+	padding: 4px;
+	list-style: none;
+	background: var(--bg-raised);
+	border: 1px solid var(--border-visible);
+	border-radius: var(--radius-sm);
+	box-shadow: var(--shadow-card-hi);
+}
+.bo-pick__list[hidden] { display: none; }
+.bo-pick__opt { display: flex; align-items: center; height: 28px; padding: 0 8px; border-radius: 4px; cursor: pointer; }
+.bo-pick__opt:hover, .bo-pick__opt:focus { background: var(--amber-dim); outline: none; }
+.bo-pick__opt[aria-selected="true"] { box-shadow: inset 2px 0 0 var(--amber); }
+
+/* Building levels: two columns of name + level select. */
+.bo__bonus .bo__block + .bo__block { flex: 1 1 auto; }
+.bo-blds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; flex: 1; align-content: space-evenly; }
+.bo-bld { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.bo-bld__name { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bo-bld .select { width: 52px; flex: 0 0 52px; padding-left: 8px; }
+
+.bo-gold { min-height: 40px; padding: 6px 14px; }
+
+.bo__totals {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	border-top: 1px solid var(--border-subtle);
+	background: rgba(0, 0, 0, 0.14);
+	border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.bo__totals span { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 9px 0; }
+.bo__totals b { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; color: var(--text-tertiary); }
+.bo__totals .is-set b { color: var(--amber-hi); }
+
+/* Steps table. */
+.bo__table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.bo__table th {
+	padding: 8px 12px 6px;
+	text-align: left;
+	font-family: var(--font-mono);
+	font-size: 9.5px;
+	font-weight: 500;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--text-tertiary);
+}
+.bo__table td { padding: 6px 12px; border-top: 1px solid var(--border-subtle); color: var(--text-secondary); }
+.bo__table .bo__n { width: 24px; font-family: var(--font-mono); color: var(--text-tertiary); }
+.bo__field { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.bo__field .bo-pick__part { font-size: 10.5px; color: inherit; }
+.bo__table .bo__lvl, .bo__table .bo__num { font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; }
+.bo__table .bo__num { text-align: right; }
+.bo__table th:nth-child(n + 4) { text-align: right; }
+.bo__table tr.is-building td:nth-child(2) { color: var(--blue); }
+.bo__table tr.is-oasis td:nth-child(2) { color: var(--emerald); }
+.bo__table tr.is-next td { color: var(--amber-hi); background: var(--amber-dim); }
+.bo__table tr.is-next td:first-child { box-shadow: inset 2px 0 0 var(--amber); }
+
+/* Boost buildings timing */
+.bo-boosts { gap: 4px; }
+.bo-boost { display: grid; grid-template-columns: minmax(0, 1fr) 52px 140px; align-items: center; gap: 8px; font-size: 12px; }
+.bo-boost__name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bo-boost__lvl, .bo-boost__when { font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; }
+.bo-boost__lvl { color: var(--text-tertiary); text-align: right; }
+.bo-boost__when { text-align: right; color: var(--text-secondary); }
+.bo-boost__when.is-soon { color: var(--amber-hi); }
+.bo-boost__when.is-blocked { color: var(--text-tertiary); }
+
+/* Fields with an upgrade queued in game */
+.bo__table tr.is-queued td { color: var(--emerald); background: rgba(52, 211, 153, 0.08); }
+.bo__table tr.is-queued td:first-child { box-shadow: inset 2px 0 0 var(--emerald); }
+
+/* Starting guide */
+.bo__guide { grid-column: 1 / -1; }
+.bo__guide > summary { display: flex; gap: 8px; cursor: pointer; list-style: none; }
+.bo__guide > summary::-webkit-details-marker { display: none; }
+.bo__guide > summary::before {
+	content: '';
+	width: 6px;
+	height: 6px;
+	border-right: 1px solid currentColor;
+	border-bottom: 1px solid currentColor;
+	transform: rotate(-45deg);
+	flex: none;
+}
+.bo__guide[open] > summary::before { transform: rotate(45deg); }
+.bo__guide > summary:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
+.bo__guide .bo__age { color: var(--text-secondary); }
+.bo__guide-scroll { max-height: 420px; overflow-y: auto; }
+.bo__guide-actions { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 14px; }
+.bo__guide-actions .bo-link { padding: 6px 0; font-size: 11px; }
+.bo__guide-hint { color: var(--amber); font-size: 11px; }
+.bo__guide .bo__guide-step { width: 100%; padding: 0; }
+.bo__guide-name { min-width: 0; overflow-wrap: anywhere; }
+.bo__guide-label { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 12px; }
+.bo__guide-label:has(input:enabled) { cursor: pointer; }
+.bo__guide-label:has(input:enabled):hover { background: var(--amber-dim); }
+.bo__guide-label:has(input:focus-visible) { outline: 2px solid var(--amber); outline-offset: -2px; }
+.bo__guide-label input { flex: none; margin: 0; accent-color: var(--amber); width: 16px; height: 16px; }
+.bo__guide th:nth-child(n + 2) { text-align: right; white-space: nowrap; }
+.bo__guide th:first-child { width: 100%; }
+.bo__guide tr.is-done td { color: var(--text-tertiary); }
+.bo__guide tr.is-done .bo__guide-name { text-decoration: line-through; }
+.bo-tag { padding: 1px 6px; border-radius: 4px; font-family: var(--font-mono); font-size: 9.5px; color: var(--text-tertiary); border: 1px solid var(--border-subtle); }

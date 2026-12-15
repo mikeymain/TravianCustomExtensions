@@ -239,7 +239,8 @@ tr.hover:hover td{
   background-color: var(--nm-elevated) !important;
 }
 
-#heroes > tbody > tr.hl > td {
+#heroes > tbody > tr.hl > td,
+#content.statistics table.row_table_data > tbody > tr.hl > td {
   background-color: var(--nm-elevated) !important;
 }
 
@@ -1442,6 +1443,11 @@ img.hero_on_adventure {
     color: var(--nm-white) !important;
 }
 
+/* Auction fee confirm dialog: "Don't show this message again" label */
+.confirmAuctionFeeDialog #confirmFeeForm label.checkbox > .label {
+  color: var(--nm-white) !important;
+}
+
 .description * {
   color: var(--nm-white) !important;
 }
@@ -2045,6 +2051,7 @@ div.village3 table#troops td {
 }
 
 #build > div > table > thead > tr > td,
+#build > div > table > thead > tr > th,
 #build > div > table.troop_details.outRaid > tbody > tr > th,
 #build > div > table.troop_details.outRaid > tbody > tr > th,
 #build > div > table > tbody > tr > td,
@@ -2460,11 +2467,88 @@ function updateRuntimeVars() {
 	varsStyle.textContent = runtimeVarsCss();
 }
 
+// Injected at document_start, the styles land before <head> exists, so the
+// game's stylesheets come later in the cascade and win every tie on rules
+// without !important. Once <head> is parsed (when <body> appears, before it
+// paints, and again at DOMContentLoaded), move them to its end.
+function moveStylesToHeadEnd() {
+	const head = document.head;
+	if (!head) return;
+	for (const style of [themeStyle, buttonStyle, varsStyle]) {
+		if (style && style.parentNode && (style.parentNode !== head || style.nextElementSibling)) {
+			head.appendChild(style);
+		}
+	}
+}
+
 function removeCSS() {
-	for (const style of [themeStyle, buttonStyle, varsStyle]) style?.remove();
+	for (const style of [themeStyle, buttonStyle, varsStyle, loadGuardStyle]) style?.remove();
 	themeStyle = null;
 	buttonStyle = null;
 	varsStyle = null;
+	loadGuardStyle = null;
+}
+
+// chrome.storage is async, so the picked round-button color would land after
+// first paint and the native green would flash. A copy kept in the site's
+// localStorage is read synchronously at document_start instead.
+const BUTTON_CACHE_KEY = "nmBtnColor";
+
+function readCachedButtonColor() {
+	try {
+		const c = localStorage.getItem(BUTTON_CACHE_KEY);
+		return isHexColor(c) ? c : defaultButtonColor;
+	} catch {
+		return defaultButtonColor;
+	}
+}
+
+function cacheButtonColor(color) {
+	try {
+		if (isHexColor(color)) localStorage.setItem(BUTTON_CACHE_KEY, color);
+		else localStorage.removeItem(BUTTON_CACHE_KEY);
+	} catch {
+		// Storage blocked: the color still applies once chrome.storage answers.
+	}
+}
+
+// While the page loads, the game's stylesheets and scripts keep restyling
+// elements the theme already colors, and every transition animates that change
+// as a visible flicker. Transitions stay off until the page has loaded and
+// painted once. The canvas is also dark until then, so the browser's white
+// default never shows; it is dropped after load so the game's own body
+// background keeps filling the window.
+let loadGuardStyle = null;
+
+const LOAD_GUARD_CSS = `
+*, *::before, *::after { transition: none !important; }
+html { background-color: #1e2028; }`;
+
+function guardLoadTransitions() {
+	if (loadGuardStyle || document.readyState === "complete") return;
+	loadGuardStyle = addStyle(LOAD_GUARD_CSS);
+	const release = () =>
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				loadGuardStyle?.remove();
+				loadGuardStyle = null;
+			}),
+		);
+	window.addEventListener("load", release, { once: true });
+}
+
+// The gpack <link>/<script> tags are parsed after document_start. Watch the
+// parser only until one appears, so the icon-button image is set before those
+// buttons render instead of at DOMContentLoaded.
+function watchForGpack() {
+	if (document.readyState !== "loading" || gpackBase()) return;
+	const observer = new MutationObserver(() => {
+		if (!gpackBase()) return;
+		observer.disconnect();
+		updateRuntimeVars();
+	});
+	observer.observe(document.documentElement, { childList: true, subtree: true });
+	document.addEventListener("DOMContentLoaded", () => observer.disconnect(), { once: true });
 }
 
 function applyGameTheme(body) {
@@ -2488,6 +2572,7 @@ function startThemeObserver() {
 		if (!body) return;
 		if (watched !== body) {
 			watched = body;
+			moveStylesToHeadEnd();
 			if (originalTheme === undefined) originalTheme = body.getAttribute(themeAttribute);
 			bodyObserver?.disconnect();
 			bodyObserver = new MutationObserver(enforce);
@@ -2509,6 +2594,7 @@ function stopThemeObserver() {
 
 function setNightMode(isEnabled) {
 	if (isEnabled) {
+		if (!themeStyle) guardLoadTransitions();
 		themeStyle ??= addStyle(Object.values(THEME).join("\n\n"));
 		applyButtonColor();
 		if (!themeObserver) startThemeObserver();
@@ -2572,6 +2658,12 @@ function applyButtonColor() {
 // INITIALIZATION
 // ════════════════════════════════════════════════════════════════
 
+// Storage reads are async, so waiting for them lets the first paint happen
+// unthemed. Apply the default synchronously at document_start; the stored
+// value corrects it afterwards if it differs.
+currentButtonColor = readCachedButtonColor();
+if (NIGHT_MODE_CONFIG.defaultEnabled) setNightMode(true);
+
 chrome.storage.local
 	.get({
 		[NIGHT_MODE_CONFIG.storageKey]: NIGHT_MODE_CONFIG.defaultEnabled,
@@ -2584,6 +2676,8 @@ chrome.storage.local
 			nightAssetsEnabled ??= result[NIGHT_MODE_CONFIG.nightAssetsKey] !== false;
 			currentButtonColor = validButtonColor(result[NIGHT_MODE_CONFIG.buttonColorKey]);
 			setNightMode(typeof enabled === "boolean" ? enabled : NIGHT_MODE_CONFIG.defaultEnabled);
+			if (themeObserver) applyGameTheme(document.body);
+			cacheButtonColor(currentButtonColor);
 		},
 		// Only a failed read falls back to the default; an error thrown while
 		// applying the theme is no longer masked by a second attempt.
@@ -2595,7 +2689,15 @@ chrome.storage.local
 
 // The gpack <link>/<script> tags are usually parsed after document_start.
 if (document.readyState === "loading") {
-	document.addEventListener("DOMContentLoaded", updateRuntimeVars, { once: true });
+	watchForGpack();
+	document.addEventListener(
+		"DOMContentLoaded",
+		() => {
+			updateRuntimeVars();
+			moveStylesToHeadEnd();
+		},
+		{ once: true },
+	);
 }
 
 // Messages from the popup (toggle and/or live color preview).
@@ -2620,6 +2722,7 @@ chrome.storage.onChanged?.addListener((changes, area) => {
 	if (color) {
 		currentButtonColor = validButtonColor(color.newValue);
 		applyButtonColor();
+		cacheButtonColor(currentButtonColor);
 	}
 	const enabled = changes[NIGHT_MODE_CONFIG.storageKey]?.newValue;
 	if (typeof enabled === "boolean") setNightMode(enabled);

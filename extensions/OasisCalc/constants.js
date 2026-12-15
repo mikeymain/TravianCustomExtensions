@@ -19,6 +19,8 @@ const SCAN_DATA_KEY = "sc_" + _host;
 const SETTINGS_KEY = "cf_" + _host;
 const TROOPS_KEY = "tp_" + _host;
 const SMITHY_KEY = "sm_" + _host;
+// Own troops per village (home and away), keyed by village id.
+const TOTALS_KEY = "tt_" + _host;
 // Version 2 stores observed coordinates, not inferred viewport blocks.
 const COVERAGE_KEY = "cv2_" + _host;
 const HERO_SYNC_KEY = "hs_" + _host;
@@ -38,6 +40,18 @@ const ANIMAL_STATS = {
 	39: { name: "Tiger", defI: 170, defC: 250, xp: 3, res: 480 },
 	40: { name: "Elephant", defI: 440, defC: 520, xp: 5, res: 800 },
 };
+
+// Effective oasis defense for an attacker whose offense is `cavShare` cavalry
+// (0 = pure infantry, 1 = pure cavalry) — the game weighs each defender's two
+// defense values by the attacker's offense split.
+function oasisDefense(animals, cavShare) {
+  let def = 0;
+  animals.forEach((u) => {
+    const s = ANIMAL_STATS[u.id];
+    def += (s.defI * (1 - cavShare) + s.defC * cavShare) * u.count;
+  });
+  return def + OASIS_BASE_DEF;
+}
 
 // Original stats for 3-tribe servers (Romans, Teutons, Gauls only)
 const TROOP_DATA_ORIGINAL = {
@@ -158,7 +172,7 @@ const TROOP_DATA_ORIGINAL = {
 				id: "u24",
 				name: "TT",
 				cav: true,
-				atk: 90,
+				atk: 100,
 				spd: 19,
 				carry: 75,
 				cost: [350, 450, 230, 60],
@@ -485,17 +499,33 @@ let detectedServerType = null; // "3-tribe" | "5-tribe" | "6-tribe"
 const RISK_STEEPNESS = 2.5;
 
 // Safety margin (HP %) kept in reserve so estimation error can't kill the hero
-const HERO_HP_BUFFER = 7;
+const HERO_HP_BUFFER = 9;
 
-function getRiskThresholds(level) {
-	const levels = {
-		1: { hp: 15, loss: 0.095, label: "Safe" },
-		2: { hp: 25, loss: 0.18, label: "Cautious" },
-		3: { hp: 35, loss: 0.25, label: "Balanced" },
-		4: { hp: 50, loss: 0.35, label: "Aggressive" },
-		5: { hp: 70, loss: 0.6, label: "Reckless" },
+// x1 guide cadence. Arabics 3 readings support the rat, spider and boar timings.
+const ANIMAL_SPAWN_MINUTES = { 31: 5, 32: 6, 33: 7, 34: 8, 35: 9, 36: 10, 37: 11, 38: 12, 39: 13, 40: 14 };
+const MAX_SCAN_FORECAST_MINUTES = 60;
+
+// Risk slider, levels 1-4. Hero: HP loss the score tolerates (`hp`) and the
+// band "Best score" favours. Troops: how much each lost troop's cost counts
+// against net when picking the raid size with the most net per troop sent.
+// Safe with entered troops picks the most total net instead (`maxTotal`).
+const RISK_LEVELS = 4;
+const DEFAULT_RISK_LEVEL = 2;
+function getRiskThresholds(level, forTroops = true) {
+	const step = Number.isInteger(level) && level >= 1 && level <= RISK_LEVELS ? level - 1 : DEFAULT_RISK_LEVEL - 1;
+	const lossWeight = [3, 2, 1.5, 1][step];
+	const name = ["Safe", "Balanced", "Aggressive", "Reckless"][step];
+	return {
+		label: forTroops ? `${name} ×${lossWeight}` : name,
+		lossWeight,
+		maxTotal: step === 0,
+		hp: [15, 30, 50, 70][step],
+		hpBand: [[0, 7], [7, 15], [15, 30], [30, Infinity]][step],
 	};
-	return levels[level] || levels[3];
+}
+
+function currentRiskLevel() {
+	return parseInt(document.getElementById("_vprisk")?.value) || DEFAULT_RISK_LEVEL;
 }
 
 // Global state
@@ -510,3 +540,10 @@ let resolvedOases = new Set();
 // Unit ids the user has toggled off in the Troops tab — excluded from all
 // troop calculations and the preview unit pool. Persisted in settings.
 let disabledUnits = new Set();
+// Village id → { "tribe-slot": count } of all own troops, home and away.
+let villageTroopTotals = {};
+
+// Storage key for a global unit number (u24 → "3-4"), as Fetch Troops saves it.
+function troopStorageKey(uX) {
+	return `${Math.ceil(uX / 10)}-${((uX - 1) % 10) + 1}`;
+}

@@ -6,7 +6,7 @@
 	},
 	"manifest_version": 3,
 	"name": "Travian NPC Calculator",
-	"version": "3.2.25",
+	"version": "3.3.1",
 	"description": "See how many troops you can train with the Travian NPC Merchant. Calculate resource splits and plan hero resource transfers.",
 	"author": "Miguel Rocha",
 	"icons": {
@@ -29,7 +29,10 @@
 				"npc-lock.js",
 				"slider-drag.js",
 				"ui.js",
-				"main.js"
+				"main.js",
+				"fnpc-sim.js",
+				"fnpc-deliveries.js",
+				"fnpc.js"
 			],
 			"css": ["styles.css"],
 			"run_at": "document_end"

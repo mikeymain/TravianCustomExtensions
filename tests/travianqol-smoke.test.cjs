@@ -6,7 +6,8 @@ const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 
 const dir = path.join(__dirname, '..', 'extensions', 'TravianQoL');
-const scripts = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).content_scripts[0].js;
+const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+const scripts = manifest.content_scripts[0].js;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const sidebar = `<div class="villageList"><div class="listEntry"><span class="name">Home</span>
   <span class="coordinatesGrid"><span class="coordinateX">(12</span><span class="coordinateY">-3)</span></span></div></div>`;
@@ -34,6 +35,12 @@ function harness(urlPath, body, stored = {}) {
   for (const f of scripts) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   return { w, doc: w.document, gets, sets, messages, close: () => w.close() };
 }
+
+test('the build guide loader starts as soon as the document is parsed', () => {
+  const entry = manifest.content_scripts.find(({ js }) => js.includes('features/build-order/index.js'));
+  assert.equal(entry.run_at, 'document_end');
+  assert.ok(entry.js.indexOf('content.js') > entry.js.indexOf('features/build-order/index.js'));
+});
 
 test('a plain page does not load loot settings', async () => {
   const h = harness('/dorf2.php', sidebar);
@@ -86,6 +93,7 @@ test('right-clicking a checked farm-list row opens only checked target links', a
     const action = h.doc.querySelector('[role="menuitem"]');
     assert.match(action?.textContent || '', /Open 2 selected targets in tabs/);
     action.click();
+    assert.equal(h.messages.at(-1)?.farmTargets, true);
     assert.equal(h.messages.at(-1)?.action, 'qol_open_tabs');
     assert.deepEqual(Array.from(h.messages.at(-1)?.urls || []), [
       'https://ts1.x1.europe.travian.com/karte.php?x=4&y=5',
@@ -119,6 +127,50 @@ test('resource full-at time survives the tooltip re-rendering its content', asyn
     box.innerHTML = '<span>Full in: 1:00:00</span>';
     await wait(10);
     assert.equal(box.querySelectorAll('.tqol-full-at').length, 0, 'closed tooltip is no longer watched');
+  } finally { h.close(); }
+});
+
+function routeStockBar(countdown) {
+  return `<div class="villageList"><div class="listEntry active" data-did="1"><span class="name">Home</span></div></div>
+  <div id="stockBar"><div class="granary"><div class="capacity"><div class="value">2,300</div></div>
+  <a class="stockBarButton"><div class="value" id="l4">379</div></a></div></div>
+  <div id="tippy-1"><div class="tippy-content"><span>${countdown}</span></div></div>`;
+}
+const routeStore = { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': { 1: { targets: { 2: { name: 'B', perDay: [2400, 2400, 2400, 2400] } } } } };
+
+test('full-in countdown uses the net crop from the resources page table', async () => {
+  const table = '<table id="production"><tbody>' + [176, 176, 166, 383].map(v => `<tr><td class="num">${v}</td></tr>`).join('') + '</tbody></table>';
+  const h = harness('/dorf1.php', routeStockBar('Full in: 5:00:00') + table, routeStore);
+  h.w.requestAnimationFrame = cb => setTimeout(cb, 0);
+  try {
+    await wait(30);
+    assert.equal(h.doc.querySelectorAll('#production td.num')[3].textContent, '283');
+    h.doc.querySelector('.stockBarButton').setAttribute('aria-describedby', 'tippy-1');
+    await wait(30);
+    assert.match(h.doc.querySelector('#tippy-1 .tippy-content').textContent, /^Full in: 6:47:17 \(at .*\)$/);
+  } finally { h.close(); }
+});
+
+test('full-in countdown adds the trade-route balance on other pages', async () => {
+  const h = harness('/dorf2.php', routeStockBar('Full in: 5:00:00'), routeStore);
+  h.w.requestAnimationFrame = cb => setTimeout(cb, 0);
+  try {
+    await wait(30);
+    h.doc.querySelector('.stockBarButton').setAttribute('aria-describedby', 'tippy-1');
+    await wait(30);
+    assert.match(h.doc.querySelector('#tippy-1 .tippy-content').textContent, /^Full in: 6:45:34 \(at .*\)$/);
+  } finally { h.close(); }
+});
+
+test('full-in countdown turns into empty-in when routes take more than production', async () => {
+  const store = { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': { 1: { targets: { 2: { name: 'B', perDay: [0, 0, 0, 12000] } } } } };
+  const h = harness('/dorf2.php', routeStockBar('Full in: 5:00:00'), store);
+  h.w.requestAnimationFrame = cb => setTimeout(cb, 0);
+  try {
+    await wait(30);
+    h.doc.querySelector('.stockBarButton').setAttribute('aria-describedby', 'tippy-1');
+    await wait(30);
+    assert.match(h.doc.querySelector('#tippy-1 .tippy-content').textContent, /^Empty in: \d+:\d{2}:\d{2} \(at .*\)$/);
   } finally { h.close(); }
 });
 
@@ -165,7 +217,45 @@ test('bounty sort runs on /building, flips direction on a second pick, keeps the
   } finally { h.close(); }
 });
 
-test('combat simulator gets total resources gained and net rows, rebuilt per simulation', async () => {
+test('enabled-first toggle groups disabled slots last, keeps bounty order, persists', async () => {
+  const row = (name, bounty, off) => `<tr class="slot${off ? ' disabled' : ''}"><td class="state"></td><td class="target">${name}</td>
+    <td class="lastRaidBounty"><span class="value">${bounty}</span></td><td class="distance"><span>1</span></td></tr>`;
+  const farmList = `<div class="buildRallyPointFarmList"><table class="slots"><thead><tr><th class="state"></th><th class="target sortable"></th></tr></thead><tbody>
+    ${row('A', 100, true)}${row('B', 300, false)}${row('C', 200, true)}${row('D', 50, false)}<tr class="addTarget"><td>+</td></tr>
+  </tbody></table>
+  <div class="contextMenuWrapper"><div class="contextMenu sorting"><a class="bounty">Bounty</a></div></div></div>`;
+  const h = harness('/building?tt=99&id=16', farmList);
+  const order = () => [...h.doc.querySelectorAll('tr.slot .target')].map(td => td.textContent).join('');
+  try {
+    await wait(30);
+    const toggle = h.doc.querySelector('th.state > div');
+    assert.ok(toggle, 'toggle added to the state header');
+    assert.ok(toggle.querySelector('svg.sortingArrow.inactive'), 'off by default');
+    toggle.click();
+    assert.equal(order(), 'BDAC', 'enabled first, current order kept within groups');
+    assert.equal(h.doc.querySelector('tbody tr:last-child').className, 'addTarget');
+    assert.ok(!toggle.querySelector('svg').classList.contains('inactive'), 'arrow lit while on');
+    assert.ok(h.sets.some(o => o['travianQoL.enabledSort.active'] === true), 'mode saved');
+    h.doc.querySelector('a.bounty').click();
+    assert.equal(order(), 'BDCA', 'bounty order inside each group');
+    toggle.click();
+    assert.ok(h.sets.some(o => o['travianQoL.enabledSort.active'] === false), 'toggled off');
+    assert.equal(h.doc.querySelector('[class*="tqol"], [data-tqol]'), null, 'no extension markers');
+  } finally { h.close(); }
+});
+
+test('enabled-first mode restores from storage', async () => {
+  const row = (name, off) => `<tr class="slot${off ? ' disabled' : ''}"><td class="target">${name}</td></tr>`;
+  const farmList = `<div class="buildRallyPointFarmList"><table class="slots"><thead><tr><th class="state"></th></tr></thead><tbody>
+    ${row('A', true)}${row('B', false)}</tbody></table></div>`;
+  const h = harness('/building?tt=99&id=16', farmList, { 'travianQoL.enabledSort.active': true });
+  try {
+    await wait(30);
+    assert.equal([...h.doc.querySelectorAll('tr.slot .target')].map(td => td.textContent).join(''), 'BA');
+  } finally { h.close(); }
+});
+
+test('combat simulator shows only total resources gained after each simulation', async () => {
   const icon = (cls, v) => `<td><div class="inlineIcon "><i class="${cls}"></i><span class="value">‭${v}‬</span></div></td>`;
   const res = (r, v) => `<div class="inlineIcon resources"><i class="r${r}"></i><span class="value">${v}</span></div>`;
   const results = (lost, defLost, each) => `<div class="results"><div class="combatStatistics"><table class="transparent"><tbody>
@@ -177,12 +267,12 @@ test('combat simulator gets total resources gained and net rows, rebuilt per sim
   try {
     await wait(30);
     assert.deepEqual(cells('.tlw-sim-total-row'), ['1,920']);
-    assert.deepEqual(cells('.tlw-net-row'), ['-1,230', '4,800']);
+    assert.equal(h.doc.querySelector('.tlw-net-row'), null);
     h.doc.getElementById('combatSimulator').innerHTML = results('1,000', '2,000', 1000);
     await wait(400);
     assert.equal(h.doc.querySelectorAll('.tlw-sim-total-row').length, 1, 'one total row after re-simulating');
     assert.deepEqual(cells('.tlw-sim-total-row'), ['4,000']);
-    assert.deepEqual(cells('.tlw-net-row'), ['3,000', '2,000']);
+    assert.equal(h.doc.querySelector('.tlw-net-row'), null);
   } finally { h.close(); }
 });
 
@@ -191,7 +281,7 @@ test('trade routes are recorded on the marketplace and shown in the production t
   const row = n => `<tr><td class="resources"><div><div><i class="lumber_small"></i><span class="value">${n}</span></div><div><i class="clay_small"></i><span class="value">${n}</span></div><div><i class="iron_small"></i><span class="value">0</span></div><div><i class="crop_small"></i><span class="value">${n * 2}</span></div></div></td></tr>`;
   const routes = `<div id="tradeRoutes">
     <div class="tradeRouteCollection"><div class="headline"><a href="/building?id=17&t=3&newdid=200">v3</a></div>
-      <form><table><tbody>${row(120).repeat(4)}<tr><td class="addRoute">Add</td></tr></tbody></table></form></div>
+      <form><table><tbody>${row(120).repeat(4)}${row(999).replace("<tr>", "<tr class=\"deactivated\">")}<tr><td class="addRoute">Add</td></tr></tbody></table></form></div>
     <div class="tradeRouteCollection"><div class="headline"><a href="/building?id=17&t=3&newdid=300">v1</a></div></div>
   </div>`;
   const stored = { 'travianQoL.tradeRoutes.ts1.x1.europe.travian.com': { 100: { targets: { 300: { name: 'v1', perDay: [24, 0, 0, 0] } } } } };
@@ -226,6 +316,19 @@ test('trade routes are recorded on the marketplace and shown in the production t
   } finally { target.close(); }
 });
 
+test('fill time from empty uses net production', () => {
+	const dom = new JSDOM('<html><body></body></html>', { url: 'https://ts1.x1.europe.travian.com/production?t=crop', runScripts: 'outside-only' });
+	vm.runInContext(fs.readFileSync(path.join(dir, 'features/trade-route-production/core.js'), 'utf8'), dom.getInternalVMContext());
+	const core = dom.window.TravianQoLTradeRoutes;
+	assert.equal(core.isProductionPage(), true);
+	assert.equal(core.formatFillTime(37900, 5718), '6h 38m');
+	assert.equal(core.formatFillTime(37900, 500), '3d 3h 48m');
+	assert.equal(core.formatFillTime(37900, 0), 'Never');
+	assert.equal(core.formatFillTime(37900, -5), 'Never');
+	assert.equal(core.formatFillTime(0, 100), null);
+	dom.window.close();
+});
+
 test('early script writes net values as soon as the table is parsed', async () => {
   const table = `<div class="villageList"><div class="listEntry active" data-did="1"></div></div><table id="production"><tbody>${
     [100, 100, 100, 100].map(n => `<tr><td class="num">${n}</td></tr>`).join('')}</tbody></table>`;
@@ -247,4 +350,16 @@ test('early script writes net values as soon as the table is parsed', async () =
   assert.deepEqual(run('', routes), { hidden: true, first: undefined }, 'stays hidden until the table is parsed');
   assert.deepEqual(run(table, {}), { hidden: false, first: '100' });
   assert.deepEqual(run(table, routes, { 'trade-route-production': false }), { hidden: false, first: '100' });
+});
+
+test('production tooltip shows with no trade routes stored', async () => {
+  const village = '<div class="villageList"><div class="listEntry village active" data-did="100"><span class="name">v</span></div></div>';
+  const rows = [238, 268, 238, 3980].map(n => `<tr><td class="num">${n}</td></tr>`).join('');
+  const h = harness('/resources', village + `<table id="production"><tbody>${rows}</tbody></table>`, {});
+  try {
+    await wait(20);
+    const span = h.doc.querySelector('#production td.num span');
+    assert.equal(span.textContent, '238');
+    assert.equal(span.title, 'Production 238, trade routes 0');
+  } finally { h.close(); }
 });

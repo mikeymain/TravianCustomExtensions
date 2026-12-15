@@ -70,6 +70,22 @@ if (chrome.idle) {
 }
 
 const DUPLICATE_THRESHOLD_MS = 5000; // two alarms with the same name within 5s = duplicate
+
+// The last few Farm List restarts, kept locally so an unexpected one can be traced.
+const FARM_LOG_KEY = "_w4flog";
+const FARM_LOG_SIZE = 10;
+let farmLogQueue = Promise.resolve();
+function logFarmRestart(alarm, via, from, sender) {
+  if (alarm.customType !== "farmlist" || from === alarm.scheduledTime) return;
+  const entry = { at: Date.now(), via, from, to: alarm.scheduledTime, url: sender?.tab?.url || "" };
+  farmLogQueue = farmLogQueue
+    .then(async () => {
+      const res = await chrome.storage.local.get(FARM_LOG_KEY);
+      const log = Array.isArray(res[FARM_LOG_KEY]) ? res[FARM_LOG_KEY] : [];
+      await chrome.storage.local.set({ [FARM_LOG_KEY]: [...log, entry].slice(-FARM_LOG_SIZE) });
+    })
+    .catch(() => {});
+}
 const isStickyPreset = (type) => type === "farmlist" || type === "daily";
 
 // ==========================================
@@ -185,6 +201,7 @@ async function ensureOffscreen() {
 }
 
 function classifyAlarmCategory(a) {
+  if (a.customType === "farmlist") return "farmlist";
   const n = a.name || "";
   if (a.customType === "attack" || n.includes("🚨") || n.includes("⚠️"))
     return "attack";
@@ -192,7 +209,6 @@ function classifyAlarmCategory(a) {
   if (n.includes("🎓")) return "training";
   if (n.includes("🎉")) return "culture";
   if (a.customType === "storage" || n.includes("📦")) return "storage";
-  if (a.customType === "farmlist") return "farmlist";
   if (a.customType === "daily") return "daily";
   if (n.startsWith("⭐")) return a.customType === "manual" ? "custom" : "auto";
   return "building";
@@ -497,6 +513,8 @@ function handleMessage(msg, sender, sendResponse) {
             existing = alarms.find(matchesName);
           }
           if (existing) {
+            // Re-selecting an unchanged farm preset must preserve even an overdue alarm.
+            if (newB.customType === "farmlist" && Number(existing.recurring) === delay) return;
             if (stickyPreset) {
               existing.createdAt = now;
               existing.recurring = newB.recurring ?? existing.recurring;
@@ -506,7 +524,16 @@ function handleMessage(msg, sender, sendResponse) {
               existing.name = newB.name;
               existing.noSound = newB.noSound || false;
             }
+            // The overview only knows the finish time. Keep a matching building snapshot.
+            if (newB.customType === "training" && existing.unitBatches && !newB.unitBatches &&
+                Math.abs(existing.scheduledTime - newScheduledTime) <= 2000) return;
+            if (newB.customType === "training" || newB.customType === "settler") {
+              existing.unitBatches = newB.unitBatches;
+            }
+            const previousTime = existing.scheduledTime;
             existing.scheduledTime = newScheduledTime;
+            if (Array.isArray(newB.partyEnds)) existing.partyEnds = newB.partyEnds;
+            logFarmRestart(existing, "REFRESH_ALARMS", previousTime, sender);
             existing.notified = false;
             if (newB.customType !== "culture" && newB.customType !== "world")
               existing.silenced = false;
@@ -577,6 +604,8 @@ function handleMessage(msg, sender, sendResponse) {
             customType: newB.customType || null,
             isPinned: false,
             noSound: newB.noSound || false,
+            ...(newB.unitBatches ? { unitBatches: newB.unitBatches } : {}),
+            ...(Array.isArray(newB.partyEnds) ? { partyEnds: newB.partyEnds } : {}),
           });
         }
       });
@@ -624,16 +653,21 @@ function handleMessage(msg, sender, sendResponse) {
     case "EDIT_ALARM": {
       const alarmToEdit = alarms.find((a) => a.id === msg.id);
       if (alarmToEdit && alarmToEdit.customType !== "attack") {
+        if (alarmToEdit.customType === "farmlist" && msg.expectedScheduledTime !== undefined &&
+            msg.expectedScheduledTime !== alarmToEdit.scheduledTime) break;
         if (msg.newName) alarmToEdit.name = msg.newName;
         // A Farm List card sends a delay without a name when clicked to reset.
         // Use the saved interval because the card may still have an older copy.
         const delay = alarmToEdit.customType === "farmlist" && msg.newName === undefined &&
           msg.newDelay !== undefined && alarmToEdit.recurring > 0
-          ? alarmToEdit.recurring
+          ? Number(alarmToEdit.recurring)
           : msg.newDelay;
         if (delay) {
           const now = Date.now();
+          const previousTime = alarmToEdit.scheduledTime;
+          if (alarmToEdit.customType === "farmlist") alarmToEdit.recurring = delay;
           alarmToEdit.scheduledTime = now + delay;
+          logFarmRestart(alarmToEdit, "EDIT_ALARM", previousTime, sender);
           alarmToEdit.createdAt = now;
           alarmToEdit.notified = false;
           alarmToEdit.silenced = false;

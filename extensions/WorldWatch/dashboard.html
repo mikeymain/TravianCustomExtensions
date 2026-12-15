@@ -8,7 +8,10 @@
 		<script src="lib/analysis.js"></script>
 		<script src="lib/db.js"></script>
 		<script src="lib/croppers.js"></script>
+		<script src="lib/oasis-heat.js"></script>
 		<script src="map-view.js"></script>
+		<script src="lib/top10.js"></script>
+		<script src="top10-view.js"></script>
 		<script src="dashboard.js" defer></script>
 	</head>
 	<body class="dash">
@@ -28,13 +31,22 @@
 			<button type="button" role="tab" data-view="growth" aria-selected="true">Growth</button>
 			<button type="button" role="tab" data-view="spawn" aria-selected="false">Spawn ring</button>
 			<button type="button" role="tab" data-view="gold" aria-selected="false">Gold suspects</button>
+			<button type="button" role="tab" data-view="nearby" aria-selected="false">Nearby</button>
 			<button type="button" role="tab" data-view="alliances" aria-selected="false">Alliances</button>
 			<button type="button" role="tab" data-view="map" aria-selected="false">Map</button>
 			<button type="button" role="tab" data-view="croppers" aria-selected="false">15c Finder</button>
+			<button type="button" role="tab" data-view="top10" aria-selected="false">Top 10</button>
 		</nav>
 		<section id="controls-croppers" class="row" aria-label="15c Finder" hidden>
 			<a id="cropper-map" target="_blank" rel="noopener" hidden>Open game map</a>
-			<span class="summary">Pan at 100% with DevTools open to collect 15c tiles and 3 × 3 oasis data. Opening a 15c tile in-game also saves it.</span>
+			<label>Sort <select id="crop-sort"><option value="potential">Crop potential</option><option value="free">Free when seen</option><option value="distance">Distance</option><option value="coverage">Nearby tiles checked</option><option value="newest">Newest</option></select></label>
+			<label>From <input id="crop-from" size="9" placeholder="x|y" autocomplete="off" /></label>
+			<label>Max distance <input id="crop-radius" type="number" min="0" max="300" placeholder="Any" /></label>
+			<label>Min potential <select id="crop-min"><option value="0">Any</option><option>25</option><option>50</option><option>75</option><option>100</option><option>125</option><option>150</option></select></label>
+			<label>Min free <select id="crop-min-free"><option value="0">Any</option><option>25</option><option>50</option><option>75</option><option>100</option><option>125</option><option>150</option></select></label>
+			<label><input id="crop-complete" type="checkbox" /> Fully checked</label>
+			<label><input id="crop-hide-settled" type="checkbox" checked /> Hide settled</label>
+			<span class="summary">Pan the game map at 100% to collect 15c tiles and nearby oases. Rankings use the best three observed crop bonuses in a 7 × 7 area. Opening a 15c tile also saves it.</span>
 		</section>
 		<section id="controls-map" class="row" hidden>
 			<label for="map-count">Newest accounts</label>
@@ -43,7 +55,11 @@
 			<label><input id="map-alliances" type="checkbox" checked /> Alliances</label>
 			<label><input id="map-top10" type="checkbox" /> Top 10</label>
 			<label><input id="map-top100" type="checkbox" /> Top 100</label>
+			<label><input id="map-robbers" type="checkbox" /> Top 10 Robbers</label>
+			<label><input id="map-pve" type="checkbox" /> Top 10 PvE</label>
 			<label><input id="map-croppers" type="checkbox" checked /> 15c tiles</label>
+			<label><input id="map-oases" type="checkbox" /> Oases</label>
+			<label><input id="map-oasis-heat" type="checkbox" /> Oasis richness</label>
 			<label for="map-goto">Centre (x|y)</label>
 			<input id="map-goto" type="text" placeholder="0|0" autocomplete="off" />
 			<button id="map-go" type="button">Go</button>
@@ -67,15 +83,37 @@
 			</div>
 			<ul id="map-legend" class="map-legend"></ul>
 		</section>
+		<section id="top10-section" aria-label="Top 10 history" hidden>
+			<div class="row">
+				<label for="top10-list">List</label>
+				<select id="top10-list"><option value="robbers">Robbers</option><option value="pve">PvE</option><option value="pvp">PvP</option><option value="defenders">Defenders</option></select>
+			</div>
+			<div class="top10-layout">
+				<svg id="top10-chart" class="top10-chart" role="img" aria-label="Weekly points over time"></svg>
+				<canvas id="top10-map" class="top10-map" aria-label="Villages of listed players, north up"></canvas>
+				<ul id="top10-legend" class="map-legend"></ul>
+			</div>
+		</section>
 		<section id="controls-spawn" class="row" hidden>
 			<label for="spawn-count">Newest accounts</label>
 			<input id="spawn-count" type="number" min="5" max="500" value="40" />
+		</section>
+		<section id="controls-nearby" class="row" hidden>
+			<label for="near-point">Centre (x|y)</label>
+			<input id="near-point" type="text" placeholder="0|0" autocomplete="off" />
+			<label for="near-radius">Radius</label>
+			<input id="near-radius" type="number" min="1" max="200" value="15" />
+			<label><input id="near-inactive" type="checkbox" /> Inactive only</label>
+			<label><input id="near-active" type="checkbox" /> Active only</label>
+			<button id="near-open" type="button">Open all</button>
+			<button id="near-stop" type="button" hidden>Stop</button>
+			<span id="near-progress" class="summary"></span>
 		</section>
 		<section id="controls-gold" class="row" hidden>
 			<label for="point">Point (x|y)</label>
 			<input id="point" type="text" placeholder="0|0" autocomplete="off" />
 			<label for="radius">Radius</label>
-			<input id="radius" type="number" min="1" max="300" placeholder="all" />
+			<input id="radius" type="number" min="1" max="300" value="7" placeholder="all" />
 			<label><input id="flagged" type="checkbox" /> Above p99 only</label>
 		</section>
 		<div class="row">

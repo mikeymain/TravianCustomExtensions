@@ -1,8 +1,24 @@
 # Rank Tracker changelog
 
+## Rank Tracker 5.1.27 — 2026-12-03
+
+- Wider rank tiers: Diamond is top 3% (was 2%), Emerald top 6% (was 3%), Platinum top 9% (was 6%).
+
+## Rank Tracker 5.1.26 — 2026-12-02
+
+- Header keeps only the Playtime chip. Hovering it shows how long after the server start you joined.
+
+## Rank Tracker 5.1.25 — 2026-12-02
+
+- Drag-to-compare edges snap to the same point as the hover dot, so they line up on series with gaps.
+
 ## Rank Tracker 5.1.24 — 2026-12-01
 
 - 1d and 7d changes use the oldest saved point until history covers the full window, so early in a server they show the full change recorded so far.
+
+## Rank Tracker 5.1.23 — 2026-11-28
+
+- Playtime checks your active Travian tab’s Beginner’s Protection countdown on popup open and corrects a stale start after a respawn when the timing is unambiguous.
 
 ## Rank Tracker 5.1.22 — 2026-11-25
 

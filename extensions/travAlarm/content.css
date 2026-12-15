@@ -108,7 +108,7 @@
   max-height: min(950px, calc(100vh - 160px));
   z-index: 9999;
   background: var(--tw-bg);
-  border-radius: 14px;
+  border-radius: 12px;
   border: 1px solid var(--tw-border);
   box-shadow:
     var(--shadow-card),
@@ -160,7 +160,7 @@
   font-weight: 600;
   color: var(--tw-bg);
   background: var(--tw-accent);
-  border-radius: 8px;
+  border-radius: 6px;
   min-width: 16px;
   height: 16px;
   display: inline-flex;
@@ -186,7 +186,7 @@
   height: 24px;
   border: none;
   background: transparent;
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -307,7 +307,7 @@
   font-weight: 600;
   color: var(--tw-text-dim);
   background: rgba(255, 255, 255, 0.04);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 1px 5px;
   min-width: 14px;
   text-align: center;
@@ -322,7 +322,7 @@
   height: 24px;
   border: none;
   background: transparent;
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   align-items: center;
   justify-content: center;
@@ -401,7 +401,7 @@
 }
 .tw-section-body::-webkit-scrollbar-thumb {
   background: var(--tw-border);
-  border-radius: 2px;
+  border-radius: 0px;
 }
 .tw-section.is-collapsed .tw-section-body {
   display: none;
@@ -484,6 +484,22 @@
   letter-spacing: 0.2px;
 }
 
+.tw-alarm-next {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--tw-sec-training, var(--tw-c-blue));
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-alarm-party {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--tw-sec-culture, #10b981);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
 .tw-village-dot {
   display: inline-block;
   width: 6px;
@@ -546,7 +562,7 @@
   height: 24px;
   border: none;
   background: transparent;
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -632,7 +648,7 @@
   cursor: pointer;
   padding: 4px 8px;
   min-height: 24px;
-  border-radius: 6px;
+  border-radius: 4px;
   transition: all 0.12s ease;
   font-family: "JetBrains Mono", monospace;
   font-size: 10px !important;
@@ -689,7 +705,7 @@
 }
 .tw-panel::-webkit-scrollbar-thumb {
   background: #3a3a42;
-  border-radius: 4px;
+  border-radius: 2px;
 }
 .tw-panel::-webkit-scrollbar-thumb:hover {
   background: #4a4a52;
@@ -728,7 +744,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: 4px;
 }
 .tw-panel-close:hover {
   color: var(--tw-text);
@@ -889,7 +905,7 @@
   justify-content: center;
   min-width: 24px;
   min-height: 24px;
-  border-radius: 6px;
+  border-radius: 4px;
 }
 .remove-shortcut:hover,
 .edit-shortcut:hover,
@@ -1063,7 +1079,7 @@
   background: var(--tw-bg);
   color: var(--tw-accent);
   padding: 3px 7px;
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 10px;
   font-family: "JetBrains Mono", monospace;
   z-index: 10000000;
@@ -1077,24 +1093,9 @@
   white-space: nowrap !important;
 }
 
-.tippy-box[data-theme~="travian"] .tippy-content .text div._w-nm {
-  font-family: Arial, Helvetica, Verdana, sans-serif;
-  font-size: 11px;
-  color: rgb(197, 197, 197);
-  font-weight: normal;
-  margin-top: -2px;
-  margin-bottom: -13px;
-}
-
 #contentOuterContainer .village2 .buildingList {
   top: -62px;
   left: 445px;
-}
-
-div#build div.action div.details ._w-nm {
-  margin-bottom: -23px;
-  color: rgb(153, 153, 153);
-  font-size: 12px;
 }
 
 /* -----------------------------------------

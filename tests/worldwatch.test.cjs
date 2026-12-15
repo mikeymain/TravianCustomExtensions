@@ -8,6 +8,34 @@ const { JSDOM } = require("jsdom");
 const root = path.join(__dirname, "../extensions/WorldWatch");
 const HOUR = 3_600_000;
 
+test("popup prefills the active Travian world without adding it", async () => {
+	for (const [url, expected] of [
+		["https://ts30.x3.europe.travian.com/karte.php?x=5&y=1", "ts30.x3.europe.travian.com"],
+		["https://ts4.x1.arabics.travian.com/dorf1.php", "ts4.x1.arabics.travian.com"],
+		["https://example.com/", ""],
+		[undefined, ""],
+	]) {
+		const dom = new JSDOM(fs.readFileSync(path.join(root, "popup.html"), "utf8"), { runScripts: "outside-only" });
+		try {
+			dom.window.chrome = {
+				tabs: { query: async (query) => {
+					assert.deepEqual({ ...query }, { active: true, currentWindow: true });
+					return [{ url }];
+				} },
+				storage: { local: { get: async () => ({}) }, onChanged: { addListener() {} } },
+			};
+			for (const file of ["lib/core.js", "popup.js"]) {
+				dom.window.eval(fs.readFileSync(path.join(root, file), "utf8"));
+			}
+			await new Promise(setImmediate);
+			assert.equal(dom.window.document.getElementById("host-input").value, expected);
+			assert.equal(dom.window.document.getElementById("hosts").children.length, 0);
+		} finally {
+			dom.window.close();
+		}
+	}
+});
+
 function load(files = ["lib/mapsql.js", "lib/analysis.js", "lib/core.js"]) {
 	const context = vm.createContext({ console, URL, TextEncoder, crypto: globalThis.crypto, Int32Array, Uint8Array });
 	for (const file of files) vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
@@ -37,7 +65,7 @@ test("cropper batch accepts the live valley layout token and deduplicates coordi
 	assert.deepEqual(Array.from(tiles.filter((tile) => tile.cropper), ({ x, y }) => ({ x, y })), [{ x: -14, y: 76 }, { x: 5, y: -2 }]);
 });
 
-test("cropper scores use three oases in the centered 3 × 3 square and preserve partial coverage", () => {
+test("cropper scores use three oases in the centered 7 × 7 square and preserve partial coverage", () => {
 	const { WWCroppers } = load(["lib/core.js", "lib/croppers.js"]);
 	const tile = (x, y, title, text) => ({ position: { x, y }, title, text });
 	const parsed = WWCroppers.mapTiles({ tiles: [
@@ -47,16 +75,49 @@ test("cropper scores use three oases in the centered 3 × 3 square and preserve 
 		tile(200, -1, "{k.fo}", "{a:r4} {a.r4} 25%"),
 		tile(199, 0, "{k.fo}", "{a:r2} {a.r2} 25%"),
 		tile(199, -1, "{k.fo}", "{a:r4} missing"),
-		tile(200, 2, "{k.fo}", "{a:r4} {a.r4} 50%"),
+		tile(-198, 3, "{k.fo}", "{a:r4} {a.r4} 50%"),
+		tile(-197, 3, "{k.fo}", "{a:r4} {a.r4} 50%"),
 	] });
-	const observations = Object.fromEntries(parsed.map(({ x, y, crop, occupied }) => [`${x}|${y}`, crop ? { crop, occupied } : 0]));
+	const observations = Object.fromEntries(parsed.map(({ x, y, crop, occupied, bonuses }) =>
+		[`${x}|${y}`, { crop: Object.keys(bonuses).length ? crop : null, occupied }]));
 	const score = WWCroppers.oasisScore({ x: 200, y: 0 }, observations);
-	assert.equal(score.seen, 5);
-	assert.equal(score.total, 8);
-	assert.equal(score.potential, 100);
-	assert.equal(score.free, 75);
+	assert.equal(score.seen, 6);
+	assert.equal(score.total, 48);
+	assert.equal(score.potential, 125);
+	assert.equal(score.free, 100);
 	assert.equal(score.best.length, 3);
-	assert.equal(score.best[0].occupied, true);
+	assert.equal(score.best[0].x, -198);
+	assert.equal(score.best[1].occupied, true);
+});
+
+test("rankTiles filters by distance, bonus, coverage and settlement and sorts across the map seam", () => {
+	const { WWCroppers } = load(["lib/croppers.js"]);
+	const tile = (x, y, potential, free, seen, seenAt) => ({ x, y, potential, free, seen, total: 48, seenAt });
+	const tiles = [tile(198, 0, 150, 50, 48, 1), tile(10, 0, 100, 100, 20, 2), tile(-195, 0, 125, 125, 48, 3), tile(50, 50, 75, 75, 48, 4)];
+	const from = { x: -198, y: 0 };
+	const near = WWCroppers.rankTiles(tiles, { from, maxDistance: 10, sort: "distance" });
+	assert.deepEqual(near.map((t) => t.x), [-195, 198]);
+	assert.equal(near[1].distance, 5);
+	assert.deepEqual(WWCroppers.rankTiles(tiles, { minFree: 100 }).map((t) => t.x), [-195, 10]);
+	assert.deepEqual(WWCroppers.rankTiles(tiles, { sort: "free", complete: true }).map((t) => t.x), [-195, 50, 198]);
+	const settled = new Set(["198|0"]);
+	assert.deepEqual(WWCroppers.rankTiles(tiles, { minPotential: 125, hideSettled: true, settled }).map((t) => t.x), [-195]);
+	assert.equal(WWCroppers.rankTiles(tiles, { settled })[0].settled, true);
+	assert.deepEqual(WWCroppers.rankTiles(tiles, { sort: "newest" }).map((t) => t.seenAt), [4, 3, 2, 1]);
+	assert.equal(tiles[0].distance, undefined);
+});
+
+test("owned villages need an explicit cropper layout and mixed oases retain both resources", () => {
+	const { WWCroppers } = load(["lib/croppers.js"]);
+	const text = [1, 1, 1, 15].map((n, i) => "{a:r" + (i+1) + "} {a.r" + (i+1) + "} " + n).join("<br>");
+	const result = WWCroppers.mapTiles({ tiles: [
+		{ position: { x: 1, y: 0 }, title: "Village", uid: 1, text },
+		{ position: { x: 2, y: 0 }, title: "Village", uid: 2, text: text.replace("15", "15%") },
+		{ position: { x: 3, y: 0 }, title: "{k.fo}", text: "{a:r2} {a.r2} 25%<br>{a:r4} {a.r4} 25%" },
+	] });
+	assert.equal(result[0].claimed && result[0].cropper, true);
+	assert.equal(result[1].cropper, false);
+	assert.deepEqual({ ...result[2].bonuses }, { 2: 25, 4: 25 });
 });
 
 test("opening a tile with fifteen croplands saves it without DevTools", async () => {
@@ -71,28 +132,45 @@ test("opening a tile with fifteen croplands saves it without DevTools", async ()
 	dom.window.close();
 });
 
-test("cropper capture reads only successful Travian map responses and excludes Europe 1", () => {
-	const ctx = load(["lib/core.js", "lib/croppers.js"]);
-	let onFinished;
-	const sent = [];
-	ctx.chrome = {
-		devtools: { network: { onRequestFinished: { addListener: (fn) => { onFinished = fn; } } } },
-		runtime: { sendMessage: async (msg) => sent.push(msg) },
-	};
-	vm.runInContext(fs.readFileSync(path.join(root, "map-capture.js"), "utf8"), ctx);
+test("page fetch and XHR forward only successful map responses without consuming the originals", async () => {
 	const body = JSON.stringify({ tiles: [{ position: { x: -14, y: 76 }, title: "{k.vt} {k.f6}" }] });
-	let reads = 0;
-	const entry = (url, status = 200) => ({ request: { url }, response: { status }, getContent: (fn) => { reads++; fn(body); } });
-	const url = "https://ts30.x3.europe.travian.com/api/v1/map/position";
-	for (const ignored of [url.replace("position", "info"), url.replace("ts30.x3", "ts1.x1"), url.replace("travian.com", "example.com")]) onFinished(entry(ignored));
-	onFinished(entry(url, 403));
-	onFinished(entry(url));
-	assert.equal(reads, 1);
-	assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ type: "ww-tile-batch", url, tiles: [{ x: -14, y: 76, cropper: true, crop: 0 }] }]);
+	const sql = row(-14, 76, 1, 1, 19, "Scout", 0, "", 20);
+	for (const europeOne of [false, true]) {
+		const ctx = load(["lib/core.js", "lib/croppers.js"]);
+		const origin = `https://${europeOne ? "ts1.x1" : "ts30.x3"}.europe.travian.com`;
+		const mapUrl = `${origin}/api/v1/map/position`, dumpUrl = `${origin}/map.sql`;
+		let receive, cloneCount = 0;
+		const sent = [];
+		ctx.location = new URL(`${origin}/map`);
+		ctx.window = {
+			fetch: () => Promise.resolve(response),
+			addEventListener: (_type, fn) => { receive = fn; },
+			postMessage(data, target) {
+				assert.equal(target, origin);
+				receive({ data, source: ctx.window, origin });
+			},
+		};
+		ctx.XMLHttpRequest = class extends EventTarget {
+			send() { this.dispatchEvent(new Event("loadend")); }
+		};
+		ctx.chrome = { runtime: { sendMessage: async (msg) => sent.push(msg) } };
+		const response = { url: dumpUrl, status: 200, clone: () => { cloneCount++; return { text: async () => sql }; } };
+		for (const file of ["map-capture.js", "map-interceptor.js"]) vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), ctx);
+		assert.equal(await ctx.window.fetch(), response);
+		await new Promise(setImmediate);
+		assert.equal(cloneCount, 1);
+		for (const [responseURL, status] of [[`${origin}/map.sql.bak`, 200], ["https://other.travian.com/map.sql", 200], [dumpUrl, 403], [mapUrl, 200]]) {
+			Object.assign(new ctx.XMLHttpRequest(), { responseURL, status, responseType: "json", response: JSON.parse(body) }).send();
+		}
+		assert.deepEqual(JSON.parse(JSON.stringify(sent)), [
+			{ type: "ww-map-sql", url: dumpUrl, body: sql },
+			...(europeOne ? [] : [{ type: "ww-tile-batch", url: mapUrl, tiles: [{ x: -14, y: 76, cropper: true, crop: 0 }] }]),
+		]);
+	}
 });
 
 test("worker keeps a confirmed 15c when another row in the same batch is invalid", async () => {
-	const ctx = load(["lib/core.js", "lib/croppers.js"]);
+	const ctx = load(["lib/core.js", "lib/croppers.js", "lib/map-scan.js"]);
 	let receive;
 	const saved = {};
 	const extensionUrl = (file) => `chrome-extension://worldwatch/${file}`;
@@ -108,9 +186,97 @@ test("worker keeps a confirmed 15c when another row in the same batch is invalid
 	const batch = { type: "ww-tile-batch", url: `https://${host}/api/v1/map/position`, tiles: [
 		{ x: 201, y: 53, cropper: false, crop: 0 },
 		{ x: 29, y: 53, cropper: true, crop: 0 },
+		{ x: 30, y: 53, cropper: false, crop: 0, bonuses: { 2: 50 }, occupied: false },
 	] };
-	await new Promise((resolve) => assert.equal(receive(batch, { url: extensionUrl("map-capture.html") }, resolve), true));
+	const sender = { url: `https://${host}/map`, frameId: 0 };
+	assert.equal(receive(batch, { ...sender, frameId: 1 }, () => assert.fail("accepted child frame")), false);
+	await new Promise((resolve) => assert.equal(receive(batch, sender, resolve), true));
 	assert.deepEqual(Object.keys(saved.wwCroppers[host]), ["29|53"]);
+	const oasis = saved["wwOasis:" + host]["30|53"];
+	assert.equal(oasis.bonuses[2], 50);
+	assert.ok(oasis.seenAt > 0);
+	batch.tiles = [{ x: 30, y: 53, crop: 0, bonuses: {}, occupied: true }];
+	await new Promise((resolve) => receive(batch, sender, resolve));
+	assert.equal(saved["wwOasis:" + host]["30|53"].occupied, true);
+	assert.equal(saved["wwOasis:" + host]["30|53"].bonuses[2], 50);
+});
+
+test("worker stores intercepted public dumps using the same snapshot parser and deduplication", async () => {
+	const ctx = load(["lib/mapsql.js", "lib/core.js", "lib/croppers.js", "lib/map-scan.js"]);
+	const host = "ts30.x3.europe.travian.com";
+	const saved = { wwHosts: [host] }, metas = [];
+	const ignore = { addListener() {} };
+	let receive;
+	ctx.WWDb = { list: async () => [...metas], add: async (meta, snap) => { metas.push(meta); assert.equal(snap.x[0], -14); } };
+	ctx.chrome = {
+		alarms: { onAlarm: ignore },
+		runtime: { onInstalled: ignore, onStartup: ignore, onMessage: { addListener: (fn) => { receive = fn; } } },
+		storage: { local: { get: async () => ({ ...saved }), set: async (data) => Object.assign(saved, data) } },
+	};
+	vm.runInContext(fs.readFileSync(path.join(root, "background.js"), "utf8"), ctx);
+	const msg = { type: "ww-map-sql", url: `https://${host}/map.sql`, body: row(-14, 76, 1, 1, 19, "Scout", 0, "", 20) };
+	const sender = { url: `https://${host}/map`, frameId: 0 };
+	assert.equal(receive(msg, { ...sender, url: "https://other.travian.com/map" }, () => assert.fail("accepted a foreign dump")), false);
+	for (let i = 0; i < 2; i++) await new Promise((resolve) => assert.equal(receive(msg, sender, resolve), true));
+	assert.equal(metas.length, 1);
+	assert.equal(saved.wwStatus[host].snapshots, 1);
+});
+
+test("grid scanner wraps, advances only after matching saved terrain, and can stop or time out", async () => {
+	const ctx = load(["lib/core.js", "lib/map-scan.js"]);
+	const host = "https://test.travian.com";
+	let url = `${host}/map`, onUpdated, onRemoved;
+	const timers = new Map();
+	ctx.setTimeout = (fn, ms) => { const timer = Symbol(); timers.set(timer, { fn, ms }); return timer; };
+	ctx.clearTimeout = (timer) => timers.delete(timer);
+	const advance = async (ms) => {
+		const [timer, { fn }] = [...timers].find(([, task]) => task.ms === ms);
+		timers.delete(timer);
+		fn();
+		await new Promise(setImmediate);
+	};
+	const visited = [];
+	const scan = ctx.WWMapScan.create({
+		get: async () => ({ url }),
+		update: async (id, next) => { url = next.url; visited.push(url); onUpdated(id, { url }); },
+		reload: async () => visited.push(url),
+		onUpdated: { addListener: (fn) => { onUpdated = fn; } },
+		onRemoved: { addListener: (fn) => { onRemoved = fn; } },
+	});
+	await assert.rejects(scan.start(4, "201|0", 5), /centre/);
+	assert.equal((await scan.start(4, "200|200", 5)).total, 9);
+	await assert.rejects(scan.start(5, "0|0", 5), /already running/);
+	assert.equal(url, `${host}/map?x=195&y=-196`);
+	scan.observe(4, `${host}/map?x=200&y=-196`, [{ x: 195, y: -196 }]);
+	scan.observe(4, url, [{ x: 195, y: 200 }]);
+	assert.equal(scan.status(4).saved, 0);
+	for (let i = 0; i < 9; i++) {
+		const [x, y] = [...new URL(url).searchParams.values()].map(Number);
+		scan.observe(4, url, [{ x, y }]);
+		scan.observe(4, url, [{ x, y }]);
+		assert.equal(scan.status(4).saved, i + 1);
+		if (i < 8) await advance(2000);
+	}
+	assert.equal(scan.status(4).state, "complete");
+	assert.equal(new Set(visited).size, 9);
+	assert.equal(timers.size, 0);
+	await scan.start(4, "0|0", 10);
+	await new Promise(setImmediate);
+	assert.equal(scan.status(4).total, 25);
+	scan.observe(4, url, [{ x: -10, y: 10 }]);
+	assert.equal(scan.stop(4).saved, 1);
+	assert.equal(timers.size, 0);
+	await scan.start(4, "0|0", 15);
+	await new Promise(setImmediate);
+	assert.equal(scan.status(4).total, 49);
+	await advance(15000);
+	assert.match(scan.status(4).error, /No saved map tiles/);
+	await scan.start(4, "0|0", 5);
+	onUpdated(4, { url: `${host}/dorf1.php` });
+	assert.equal(scan.status(4).state, "stopped");
+	onRemoved(4);
+	assert.equal(scan.status(4), null);
+	assert.equal(timers.size, 0);
 });
 
 test("parser reads columns, escaped quotes, commas and parens in names", () => {
@@ -340,7 +506,7 @@ test("pollHost stores only changed content and caps history", async () => {
 	assert.equal(s.snapshots, 2);
 });
 
-test("pollHost reports HTTP and empty-dump errors without storing", async () => {
+test("pollHost reports HTTP, invalid dump, and network errors without storing", async () => {
 	const { WWCore: C } = load();
 	const store = memoryStore();
 	const base = { store, cap: 30, now: () => 1 };
@@ -353,10 +519,30 @@ test("pollHost reports HTTP and empty-dump errors without storing", async () => 
 	assert.equal(store.metas.length, 0);
 });
 
+test("an empty map download preserves history and the next populated download can be saved", async () => {
+	const { WWCore: C } = load();
+	const store = memoryStore();
+	const host = "ts8.x1.europe.travian.com";
+	let body = row(1, 1, 1, 1, 10, "a", 0, "", 5);
+	let now = 0;
+	const deps = { store, cap: 30, now: () => ++now, fetch: async () => ({ ok: true, text: async () => body }) };
+	await C.pollHost(host, deps);
+	body = "";
+	const empty = await C.pollHost(host, deps);
+	assert.equal(empty.error, "No map data yet");
+	assert.equal(empty.changed, false);
+	assert.equal(store.metas.length, 1);
+	body = row(1, 1, 1, 1, 10, "a", 0, "", 6);
+	const recovered = await C.pollHost(host, deps);
+	assert.equal(recovered.error, null);
+	assert.equal(recovered.snapshots, 2);
+});
+
 test("popup rejects invalid hosts and adds valid ones", async () => {
 	const html = fs.readFileSync(path.join(root, "popup.html"), "utf8").replace(/<script[^>]*><\/script>/g, "");
 	const dom = new JSDOM(html, { runScripts: "outside-only" });
-	const data = {};
+	const host = "ts4.x1.arabics.travian.com";
+	const data = { wwStatus: { [host]: { error: "No map data yet" } } };
 	const sent = [];
 	dom.window.chrome = {
 		storage: {
@@ -371,7 +557,7 @@ test("popup rejects invalid hosts and adds valid ones", async () => {
 			onChanged: { addListener() {} },
 		},
 		runtime: { async sendMessage(m) { sent.push(m); return { ok: true }; }, getURL: (p) => p },
-		tabs: { create() {} },
+		tabs: { create() {}, query: async () => [] },
 	};
 	for (const file of ["lib/core.js", "popup.js"]) dom.window.eval(fs.readFileSync(path.join(root, file), "utf8"));
 	const doc = dom.window.document;
@@ -388,6 +574,7 @@ test("popup rejects invalid hosts and adds valid ones", async () => {
 	assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { type: "ww-poll", hosts: ["ts4.x1.arabics.travian.com"] });
 	assert.equal(doc.querySelectorAll("#hosts tr").length, 1);
 	assert.equal(doc.querySelector("#hosts td").textContent, "ts4.x1.arabics.travian.com");
+	assert.equal(doc.querySelector("#hosts td:nth-child(4)").textContent, "No map data yet");
 	await submit("ts4.x1.arabics.travian.com");
 	assert.match(doc.getElementById("msg").textContent, /Already watched/);
 	dom.window.close();
@@ -424,6 +611,64 @@ test("map wraps coordinates across the ±200 edge", () => {
 	assert.equal(levels[0], 1);
 	assert.ok(Math.abs(levels.at(-1) * M.FIELD_PX * 401 - 600) < 1e-9);
 	assert.ok(levels.every((z, i) => !i || z < levels[i - 1]));
+});
+
+test("the zoomed-out canvas repeats villages and hover coordinates across both seams", () => {
+	const ctx = load(["map-view.js"]);
+	const arcs = [];
+	const canvas = {
+		style: {},
+		addEventListener(type, listener) { this[type] = listener; },
+		getBoundingClientRect: () => ({ left: 0, top: 0 }),
+		getContext: () => new Proxy({ arc: (x, y) => arcs.push([x, y]), clearRect: () => { arcs.length = 0; } }, {
+			get: (target, key) => target[key] ?? (() => {}),
+		}),
+	};
+	ctx.document = { createElement: (tag) => tag === "canvas" ? canvas : {} };
+	const tip = { style: {}, replaceChildren(...lines) { this.text = lines.map((line) => line.textContent); } };
+	const map = ctx.WWMap.createMap({
+		getBoundingClientRect: () => ({ width: 1500, height: 418 }),
+		replaceChildren() {},
+	}, tip);
+	map.centre(0, 150);
+	map.setZoom(99);
+	map.setData({
+		x: [-160], y: [-180], uid: [1], vid: [1], pop: [25], aid: [0], players: { 1: "Edge village" },
+	}, { alliances: [], spawnVids: new Set() });
+	assert.deepEqual(arcs, [[202, 129.5], [603, 129.5], [1004, 129.5], [1405, 129.5]]);
+	for (const [clientX, clientY] of arcs) {
+		canvas.pointermove({ clientX, clientY });
+		assert.equal(tip.hidden, false);
+		assert.deepEqual(tip.text, ["Edge village", "(-160|-180)", "Population: 25"]);
+	}
+});
+
+test("weekly Top 10 layers ring the player's villages and name the rank in the tooltip", () => {
+	const ctx = load(["map-view.js"]);
+	const arcs = [];
+	const canvas = {
+		style: {},
+		addEventListener(type, listener) { this[type] = listener; },
+		getBoundingClientRect: () => ({ left: 0, top: 0 }),
+		getContext: () => new Proxy({ arc: (x, y, r) => arcs.push(r), clearRect: () => { arcs.length = 0; }, measureText: () => ({ width: 40 }) }, {
+			get: (target, key) => target[key] ?? (() => {}),
+		}),
+	};
+	ctx.document = { createElement: (tag) => tag === "canvas" ? canvas : {} };
+	const tip = { style: {}, replaceChildren(...lines) { this.text = lines.map((line) => line.textContent); } };
+	const map = ctx.WWMap.createMap({ getBoundingClientRect: () => ({ width: 600, height: 418 }), replaceChildren() {} }, tip);
+	map.centre(0, 0);
+	const weekly = { robbers: { rows: [{ rank: 2, uid: 7, name: "raider", value: 500, x: 0, y: 0 }],
+		byUid: new Map([[7, { rank: 2, name: "raider", value: 500 }]]) } };
+	map.setData({ x: [0], y: [0], uid: [7], vid: [1], pop: [90], aid: [0], players: { 7: "raider" } },
+		{ alliances: [], spawnVids: new Set(), weekly });
+	const hidden = arcs.length;
+	map.setShow({ robbers: true });
+	assert.equal(arcs.length, hidden + 2);
+	canvas.pointermove({ clientX: 26 + 287, clientY: 200 });
+	assert.ok(tip.text.includes("Robbers #2 · 500"), String(tip.text));
+	map.setShow({ robbers: false, pve: true });
+	assert.equal(arcs.length, hidden);
 });
 
 test("topAccounts ranks by total population and points at the largest village", () => {

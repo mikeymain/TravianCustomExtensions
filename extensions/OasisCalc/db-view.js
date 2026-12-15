@@ -86,7 +86,7 @@ function _dbMatchesQuery(row, query) {
 
 /**
  * filter: { query, type: "any"|"1".."4"|"none", state: "all"|"animals"|"nodata",
- *           radius: number (0 = no limit),
+ *           radius: number (0 = no limit), minRadius: number (0 = no minimum),
  *           hideDouble: drop 25%+25% oases with a lumber, clay or iron bonus,
  *           maxAge: ms (Infinity = any) }
  */
@@ -99,6 +99,7 @@ function filterDbRows(rows, filter, now = Date.now()) {
   const typeId = /^[1-4]$/.test(filter.type || "") ? Number(filter.type) : 0;
   return rows.filter((row) => {
     if (filter.radius > 0 && row.dist > filter.radius) return false;
+    if (filter.minRadius > 0 && row.dist < filter.minRadius) return false;
     if (filter.state === "animals" && row.count === 0) return false;
     if (filter.state === "nodata" && row.count > 0) return false;
     if (filter.type === "none" && row.types.length) return false;
@@ -161,11 +162,13 @@ function _dbRowHTML(o, now) {
 
 function _dbReadFilter() {
   const radius = parseFloat(document.getElementById("_vpdb-radius")?.value);
+  const minRadius = parseFloat(document.getElementById("_vpdb-min")?.value);
   return {
     query: document.getElementById("_vpdb-q")?.value || "",
     type: document.getElementById("_vpdb-type")?.value || "any",
     state: document.getElementById("_vpdb-state")?.value || "all",
     radius: Number.isFinite(radius) && radius > 0 ? radius : 0,
+    minRadius: Number.isFinite(minRadius) && minRadius > 0 ? minRadius : 0,
     hideDouble: !!document.getElementById("_vpdb-no50")?.checked,
     maxAge: Infinity,
   };
@@ -315,6 +318,7 @@ function initDatabaseView() {
   const tools = document.getElementById("_vpdb-tools");
   if (!tools) return;
   document.getElementById("_vpdb-radius")?.addEventListener("change", saveSettings);
+  document.getElementById("_vpdb-min")?.addEventListener("change", saveSettings);
   tools.addEventListener("input", (e) => {
     renderDbList();
   });
