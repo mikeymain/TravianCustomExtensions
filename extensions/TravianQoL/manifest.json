@@ -6,7 +6,7 @@
 	},
 	"manifest_version": 3,
 	"name": "Travian QoL",
-	"version": "1.8.59",
+	"version": "1.9.0",
 	"description": "Collection of small quality-of-life tweaks for Travian. Each feature is independently toggleable.",
 	"permissions": ["storage", "contextMenus", "webRequest"],
 	"host_permissions": [
@@ -99,9 +99,22 @@
 				"features/auction-house/persist.js",
 				"features/auction-house/panel.js",
 				"features/auction-house/index.js",
+				"features/npc-calculator/config.js",
+				"features/npc-calculator/utils.js",
+				"features/npc-calculator/tribe-detector.js",
+				"features/npc-calculator/resource-parser.js",
+				"features/npc-calculator/observers.js",
+				"features/npc-calculator/hero-puller.js",
+				"features/npc-calculator/npc-lock.js",
+				"features/npc-calculator/slider-drag.js",
+				"features/npc-calculator/ui.js",
+				"features/npc-calculator/main.js",
+				"features/fnpc/sim.js",
+				"features/fnpc/deliveries.js",
+				"features/fnpc/index.js",
 				"content.js"
 			],
-			"css": ["features/loot-calc/styles.css", "features/auction-house/styles.css"],
+			"css": ["features/loot-calc/styles.css", "features/auction-house/styles.css", "features/fnpc/styles.css", "features/npc-calculator/styles.css"],
 			"run_at": "document_end"
 		},
 		{
@@ -129,6 +142,25 @@
 				"features/trade-route-production/early.js"
 			],
 			"run_at": "document_start"
+		},
+		{
+			"matches": [
+				"*://*.travian.com/*",
+				"*://*.travian.de/*",
+				"*://*.travian.co.uk/*",
+				"*://*.travian.us/*",
+				"*://*.travian.net/*",
+				"*://*.travian.fr/*",
+				"*://*.travian.it/*",
+				"*://*.travian.cz/*",
+				"*://*.travian.pl/*",
+				"*://*.travian.ru/*",
+				"*://*.travian.tr/*",
+				"*://*.travian.ae/*"
+			],
+			"js": ["features/npc-calculator/hero-bridge.js"],
+			"world": "MAIN",
+			"run_at": "document_end"
 		}
 	]
 }

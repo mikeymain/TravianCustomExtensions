@@ -72,14 +72,26 @@
 	}
 
 	/**
+	 * Attacking village { d, name } from a report document, or null. The
+	 * attacker's headline comes first; `d` is the village's map id.
+	 */
+	function parseAttacker(doc) {
+		const a = doc.querySelector('.troopHeadline a.village[href*="d="]');
+		const d = Number(a?.getAttribute('href')?.match(/[?&]d=(\d+)/)?.[1]);
+		if (!a || !Number.isFinite(d)) return null;
+		return { d, name: (a.textContent || '').trim() };
+	}
+
+	/**
 	 * Entry with the report marked seen and, when given, its kills added at `at`.
+	 * `from` is the attacking village ({ d, name }) when known.
 	 * Every read report is kept (last KILLS_KEEP, oldest first) for the History tab.
 	 */
-	function addReport(entry, id, kills, at = Date.now()) {
+	function addReport(entry, id, kills, at = Date.now(), from = null) {
 		const seen = [...(entry?.seen || []).filter((s) => s !== id), id].slice(-SEEN_KEEP);
 		const old = entry?.kills || [];
 		if (!kills) return { ...entry, seen, kills: old };
-		const next = [...old.filter((k) => k.id !== id), { id, t: at, n: kills }]
+		const next = [...old.filter((k) => k.id !== id), { id, t: at, n: kills, ...(from ? { from } : {}) }]
 			.sort((a, b) => a.t - b.t)
 			.slice(-KILLS_KEEP);
 		return { ...entry, seen, kills: next };
@@ -94,6 +106,6 @@
 
 	window.TravianQoLOasisKills = {
 		NATURE_NAMES, WINDOW_MS, KILLS_KEEP, isOasisRow, reportHref, reportId, rowCoords,
-		parseTravianDate, parseTileReports, parseKills, addReport, killsLastThreeHours,
+		parseTravianDate, parseTileReports, parseKills, parseAttacker, addReport, killsLastThreeHours,
 	};
 })();

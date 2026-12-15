@@ -1,10 +1,10 @@
-# Travian NPC Calculator
+# Travian NPC Calculator (retired)
+
+Retired in 3.4.0: the NPC calculator and FNPC are now features of Travian QoL 1.9.0 (`extensions/TravianQoL/features/npc-calculator`, `features/fnpc`). This folder keeps only the old manifest and icons.
 
 See how many troops you can train after exchanging resources with the NPC Merchant. Calculate resource splits and see what your hero can cover without leaving Travian.
 
 **Version 3.3.1 · JavaScript · Manifest V3**
-
-FNPC estimates appear on eligible costs, including building upgrades. Stable and Barracks troop cards omit the FNPC estimate.
 
 [Usage guide](../../docs/USAGE.md#travian-npc-calculator) · [Installation](../../README.md#install-in-brave-chrome-or-edge) · [All extensions](../../README.md)
 

@@ -64,17 +64,21 @@
 		runQueue();
 	}
 
-	/** Kills from a report page; null when unreadable or not an oasis report. */
+	/**
+	 * Kills and attacking village from a report page; kills are null when
+	 * unreadable or not an oasis report.
+	 */
 	async function fetchKills(href) {
 		try {
 			const url = new URL(href, location.origin);
 			if (url.origin !== location.origin) return null;
 			const res = await fetch(url.href, { credentials: 'include' });
 			const landed = new URL(res.url || url.href, location.origin).pathname;
-			if (!res.ok || !landed.startsWith('/report')) return null;
-			return k().parseKills(new DOMParser().parseFromString(await res.text(), 'text/html'));
+			if (!res.ok || !landed.startsWith('/report')) return { kills: null, from: null };
+			const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+			return { kills: k().parseKills(doc), from: k().parseAttacker(doc) };
 		} catch {
-			return null;
+			return { kills: null, from: null };
 		}
 	}
 
@@ -113,8 +117,8 @@
 
 	async function runJob(job) {
 		if (job.kind === 'report') {
-			const kills = await fetchKills(job.href);
-			store = { ...store, [job.id]: k().addReport(store[job.id], job.reportId, kills, job.at) };
+			const { kills, from } = await fetchKills(job.href);
+			store = { ...store, [job.id]: k().addReport(store[job.id], job.reportId, kills, job.at, from) };
 			save();
 			scheduleScan();
 			return;

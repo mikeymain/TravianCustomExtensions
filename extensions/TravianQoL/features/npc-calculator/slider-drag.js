@@ -19,6 +19,9 @@
 	const HANDLE_OFFSET_PX = -3;
 	// Extra pixels added to the track length used for the cursor-to-amount scale.
 	const TRACK_EXTRA_PX = -3.5;
+	// Pointer travel in pixels before a press counts as a drag. Below it the
+	// press stays a plain click, so hand jitter cannot move the amount.
+	const DRAG_THRESHOLD_PX = 4;
 	const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
 
 	/** Row parts for a bar: the amount input and its "/ max" cell. */
@@ -53,6 +56,10 @@
 			if (e.button !== 0 || !e.isTrusted) return;
 			const bar = e.target.closest && e.target.closest(BAR);
 			if (!bar) return;
+			// The +/- end caps sit inside the bar. Presses there are clicks on
+			// Travian's own buttons: a drag from them would jump to 0 or max.
+			const cap = e.target.closest("button, .minus, .plus");
+			if (cap && bar.contains(cap)) return;
 			const parts = rowParts(bar);
 			const capacity = carryCapacity();
 			if (!parts || !capacity) return;
@@ -64,7 +71,7 @@
 				duration: el.style.transitionDuration,
 			}));
 			animated.forEach(({ el }) => el.style.setProperty("transition-duration", DRAG_TRANSITION));
-			drag = { track, ...parts, capacity, animated, userSelect: document.documentElement.style.userSelect };
+			drag = { track, startX: e.clientX, ...parts, capacity, animated, userSelect: document.documentElement.style.userSelect };
 			// No text selection while dragging.
 			document.documentElement.style.userSelect = "none";
 			getSelection()?.removeAllRanges();
@@ -95,6 +102,7 @@
 				return;
 			}
 			lastX = e.clientX;
+			if (!drag.moved && Math.abs(lastX - drag.startX) < DRAG_THRESHOLD_PX) return;
 			if (!drag.moved) {
 				drag.moved = true;
 				apply();

@@ -1,8 +1,8 @@
 # Travian QoL
 
-Configurable interface tools for farm lists, reports, resource calculations and village tasks.
+Configurable interface tools for farm lists, reports, resource calculations, NPC trades and village tasks.
 
-**Version 1.8.41 · JavaScript · Manifest V3**
+**Version 1.9.0 · JavaScript · Manifest V3**
 
 [Usage guide](../../docs/USAGE.md#travian-qol) · [Installation](../../README.md#install-in-brave-chrome-or-edge) · [All extensions](../../README.md)
 

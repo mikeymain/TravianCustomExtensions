@@ -722,19 +722,27 @@ div.village3 table#overview td.vil.fc {
   color: var(--nm-white) !important;
 }
 
-#playerProfile > div > table > thead > tr * {
+#playerProfile table.villages thead th,
+#playerProfile table.villages thead th * {
   color: var(--nm-white) !important;
 }
 
-#playerProfile > div > table > tbody * {
-  background-color: var(--nm-base) !important;
+#playerProfile table.villages tbody,
+#playerProfile table.villages tbody td {
+  background: var(--nm-base) !important;
+  color: var(--nm-white) !important;
+  border-color: var(--nm-border) !important;
+}
+
+#playerProfile table.villages tbody tr:nth-child(even) td {
+  background: var(--nm-stripe) !important;
 }
 
 #build > div > div.filterWrapper > div {
   background-color: var(--nm-base) !important;
 }
 
-#playerProfile > div > table > tbody > tr > td.inhabitants {
+#playerProfile table.villages tbody td.inhabitants {
   color: var(--nm-white) !important;
 }
 
@@ -742,7 +750,7 @@ div.village3 table#overview td.vil.fc {
   filter: grayscale(1) brightness(0.7) !important;
 }
 
-#playerProfile > div > table > tbody > tr > td.name > span {
+#playerProfile table.villages tbody td.name > span {
   color: var(--nm-muted) !important;
 }
 

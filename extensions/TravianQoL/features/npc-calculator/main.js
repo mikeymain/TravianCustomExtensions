@@ -1,7 +1,8 @@
 /**
- * Travian NPC Resource Helper v3.2 - Entry Point
- * Loads caches from chrome.storage.local, cleans stale localStorage keys,
- * then starts all observers.
+ * NPC Calculator - entry point (TravianQoL feature "npc-calculator").
+ * Absorbed from the standalone NPC Calculator 3.3.1. Loads caches from
+ * chrome.storage.local, cleans stale localStorage keys, then starts all
+ * observers. Observers stay until reload once started.
  */
 /* global NPC */
 
@@ -38,9 +39,15 @@
 		NPC.NPCObserver.start();
 	}
 
-	if (document.readyState === "loading") {
-		document.addEventListener("DOMContentLoaded", init);
-	} else {
-		init();
-	}
+	let started = false;
+	window.TravianQoL.register({
+		id: "npc-calculator",
+		label: "NPC calculator",
+		description: "Troops trainable after an NPC trade, resource split tools and hero resource transfers on NPC and training pages. Turning it off takes effect after a reload.",
+		init() {
+			if (started) return;
+			started = true;
+			init();
+		},
+	});
 })();

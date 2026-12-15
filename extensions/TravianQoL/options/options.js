@@ -86,7 +86,7 @@
 		{ id: 'farm', name: 'Farm lists', col: 0, ids: ['farmlist-multi-select', 'farmlist-bounty-sort', 'farmlist-raid-fill', 'farmlist-oasis-kills', 'farmlist-edit-chooser'] },
 		{ id: 'reports', name: 'Reports', col: 0, ids: ['report-opener', 'loot-calc'] },
 		{ id: 'hero', name: 'Hero', col: 0, ids: ['adventure-sort', 'auction-house'] },
-		{ id: 'resources', name: 'Resources', col: 1, ids: ['village-resource-total', 'resource-full-time', 'trade-route-production', 'upgrade-values', 'build-order', 'npc-split'] },
+		{ id: 'resources', name: 'Resources', col: 1, ids: ['village-resource-total', 'resource-full-time', 'trade-route-production', 'upgrade-values', 'build-order', 'npc-split', 'npc-calculator', 'fnpc'] },
 		{ id: 'tools', name: 'Tools', col: 1, ids: ['todolist', 'smithy-efficiency', 'village-name-preview', 'map-zoom'] },
 	];
 
