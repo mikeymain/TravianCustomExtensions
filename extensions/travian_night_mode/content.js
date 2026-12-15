@@ -1009,6 +1009,18 @@ button.textButtonV1.green:hover {
   border: 0px solid #283308;
   box-shadow: inset 2px 0 1px -1px #ffffffad, inset -2px 0 1px -1px #40d7bb, inset 0 3px 1px -1px #ffffff, inset 0 -3px 1px -1px rgb(95 225 195 / 47%) !important;
 }
+/* Disabled green menu buttons: muted theme colour, no hover highlight */
+button.textButtonV1.green.disabled,
+button.textButtonV1.green:disabled,
+button.textButtonV1.green.disabled:hover,
+button.textButtonV1.green:disabled:hover {
+  color: #dde6ed !important;
+  background-image: linear-gradient(to bottom, #3a6878, #541375) !important;
+  background-color: #8ca16b !important;
+  border: 0px solid #283308 !important;
+  box-shadow: inset 2px 0 1px -1px #ffffffad, inset -2px 0 1px -1px #40d7bb, inset 0 3px 1px -1px #ffffff, inset 0 -3px 1px -1px rgb(95 225 195 / 47%) !important;
+  filter: saturate(0.2) brightness(0.72) !important;
+}
 /*green menu buttons(ads)*/
 button.textButtonV1.purple {
   color: #f2f2f2;  
