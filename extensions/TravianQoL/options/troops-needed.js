@@ -83,19 +83,20 @@
 		return [...sum.values()].sort((a, b) => a.tribe - b.tribe || a.t - b.t);
 	}
 
-	/** Unit totals per sending village, in list order: [{ village, count, units }]. */
+	/** Switched-on lists grouped by sending village, in list order: [{ village, count, units, entries }]. */
 	function villageTotals(onLists) {
 		const groups = new Map();
-		for (const { list, needs } of onLists) {
-			const key = list.village || '';
-			if (!groups.has(key)) groups.set(key, { village: list.village || null, count: 0, unitLists: [] });
-			const group = groups.get(key);
-			group.count += 1;
-			group.unitLists.push(needs.units);
+		for (const entry of onLists) {
+			const key = entry.list.village || '';
+			if (!groups.has(key)) groups.set(key, { village: entry.list.village || null, entries: [] });
+			groups.get(key).entries.push(entry);
 		}
-		return [...groups.values()]
-			.map(({ village, count, unitLists }) => ({ village, count, units: totalUnits(unitLists) }))
-			.filter((group) => group.units.length);
+		return [...groups.values()].map(({ village, entries }) => ({
+			village,
+			count: entries.length,
+			units: totalUnits(entries.map((entry) => entry.needs.units)),
+			entries,
+		}));
 	}
 
 	function render(root, lists, host, settings, save) {
@@ -114,7 +115,8 @@
 			const intervalMin = settings.intervals[key] ?? DEFAULT_INTERVAL_MIN;
 			return { list, key, intervalMin, needs: core.listNeeds(list.slots, { intervalMin, troopSpeed, tsLevel }) };
 		});
-		const cards = onLists.map(({ list, key, intervalMin, needs }) => {
+		const cardOf = new Map(onLists.map((entry) => [entry, listCard(entry)]));
+		function listCard({ list, key, intervalMin, needs }) {
 			const card = el('section', 'tn__list');
 			const head = el('header', 'tn__head');
 			head.append(
@@ -129,7 +131,7 @@
 			card.append(head, units);
 			if (needs.skipped) card.append(el('p', 'tn__warn', `${needs.skipped} slot${needs.skipped === 1 ? '' : 's'} not counted: unknown troops or distance.`));
 			return card;
-		});
+		}
 		const offLists = lists.filter(isOff);
 		const rest = [];
 		if (offLists.length) {
@@ -137,16 +139,19 @@
 			details.append(el('summary', 'tn__meta', `Off (${offLists.length})`), ...offLists.map((list) => offRow(list, setOff(`${host}|${list.listId}`))));
 			rest.push(details);
 		}
-		const head = villageTotals(onLists).map(({ village, count, units }) => {
-			const card = el('section', 'tn__list tn__list--total');
+		const groups = villageTotals(onLists).map(({ village, count, units, entries }) => {
+			const group = el('div', 'tn__group');
+			const total = el('section', 'tn__list tn__list--total');
 			const top = el('header', 'tn__head');
 			top.append(el('h2', 'tn__name', village ? `Total · ${village}` : 'Total'), el('span', 'tn__meta', `${count} list${count === 1 ? '' : 's'}`));
 			const row = el('div', 'tn__units');
 			row.append(...units.map(unitChip));
-			card.append(top, row);
-			return card;
+			if (!units.length) row.append(el('span', 'tn__meta', 'No enabled slots with known troops.'));
+			total.append(top, row);
+			group.append(total, ...entries.map((entry) => cardOf.get(entry)));
+			return group;
 		});
-		root.replaceChildren(...head, ...cards, ...rest);
+		root.replaceChildren(...groups, ...rest);
 	}
 
 	async function init() {

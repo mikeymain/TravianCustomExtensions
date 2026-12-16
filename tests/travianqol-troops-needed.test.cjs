@@ -148,10 +148,12 @@ test('villageTotals groups switched-on lists by sending village', () => {
     entry('Capital', [{ tribe: 3, t: 4, count: 7 }]),
     entry(null, []),
   ]);
-  assert.deepEqual(JSON.parse(JSON.stringify(groups)), [
+  assert.deepEqual(JSON.parse(JSON.stringify(groups.map(({ village, count, units }) => ({ village, count, units })))), [
     { village: 'Capital', count: 2, units: [{ tribe: 3, t: 4, count: 81 }] },
     { village: 'North', count: 1, units: [{ tribe: 3, t: 1, count: 300 }] },
+    { village: null, count: 1, units: [] },
   ]);
+  assert.equal(groups[0].entries.length, 2, 'lists stay with their village');
 });
 
 test('farm list page records the sending village of each slot', async () => {
