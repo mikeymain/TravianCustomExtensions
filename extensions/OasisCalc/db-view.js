@@ -105,7 +105,8 @@ function filterDbRows(rows, filter, now = Date.now()) {
     if (filter.state === "nodata" && row.count > 0) return false;
     if (filter.state === "occupied" && !row.occupied) return false;
     if (filter.type === "none" && row.types.length) return false;
-    if (typeId && !row.types.some((t) => t.r === typeId)) return false;
+    // A type filter shows only oases whose every bonus is that resource.
+    if (typeId && !(row.types.length && row.types.every((t) => t.r === typeId))) return false;
     if (filter.hideDouble && _dbIsDoubleRes(row.types)) return false;
     if (Number.isFinite(filter.maxAge) && (!row.scannedAt || now - row.scannedAt > filter.maxAge)) return false;
     return _dbMatchesQuery(row, query);

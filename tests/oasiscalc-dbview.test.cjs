@@ -55,7 +55,7 @@ test('database rows filter by radius, type, garrison state, age and search text'
   const keys = expr => [...run(`${expr}.map(r => r.key)`)];
   const f = extra => `filterDbRows(rows, Object.assign({ query: '', type: 'any', state: 'all', radius: 0, maxAge: Infinity }, ${extra}), ${NOW})`;
   assert.deepEqual(keys(f('{ radius: 5 }')), ['1|0', '5|0', '-3|0']);
-  assert.deepEqual(keys(f('{ type: "4" }')), ['1|0', '5|0']);
+  assert.deepEqual(keys(f('{ type: "4" }')), ['1|0']);
   assert.deepEqual(keys(f('{ type: "none" }')), ['20|0']);
   assert.deepEqual(keys(f('{ state: "animals" }')), ['1|0', '5|0']);
   assert.deepEqual(keys(f('{ state: "nodata" }')), ['-3|0', '20|0']);
@@ -64,14 +64,14 @@ test('database rows filter by radius, type, garrison state, age and search text'
   assert.deepEqual(keys(f('{ query: "-3|" }')), ['-3|0']);
 });
 
-test('crop filter also matches 25% resource + 25% crop and 50% crop oases', () => {
+test('a type filter shows only oases whose every bonus is that resource', () => {
   const run = loadDbView();
   run(`var rows = buildDbRows(['1|0', '2|0', '3|0', '4|0', '5|0'], new Map(), new Map([
     ['1|0', '4:50'], ['2|0', '1:25,4:25'], ['3|0', '2:25,4:25'], ['4|0', '3:25,4:25'], ['5|0', '1:25']]), { x: 0, y: 0 });`);
   const keys = type => [...run(`filterDbRows(rows, { query: '', type: '${type}', state: 'all', radius: 0, maxAge: Infinity }).map(r => r.key)`)];
-  assert.deepEqual(keys('4'), ['1|0', '2|0', '3|0', '4|0']);
-  assert.deepEqual(keys('1'), ['2|0', '5|0']);
-  assert.deepEqual(keys('2'), ['3|0']);
+  assert.deepEqual(keys('4'), ['1|0']);
+  assert.deepEqual(keys('1'), ['5|0']);
+  assert.deepEqual(keys('2'), []);
 });
 
 test('occupied state shows only oases recorded as occupied', () => {
