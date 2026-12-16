@@ -49,6 +49,16 @@ table.slots tr._vpfl-oasis td.target, table.slots tr._vpfl-oasis td.lastRaid { v
 table.slots tr._vpfl-oasis td.distance, table.slots tr._vpfl-oasis td.troops { vertical-align: middle; padding-top: 0; padding-bottom: 0; }
 table.slots tr._vpfl-oasis td.target, table.slots tr._vpfl-oasis td.lastRaid { padding-bottom: 6px; }
 table.slots td.lastRaid .lastRaidWrapper > * { margin-left: 0 !important; margin-right: 0 !important; }
+/* The game gives reports it has no farm list icon for (such as another
+   player scouting the target) the class "undefined" and no image.
+   Show a neutral report icon so the row lines up with the others. */
+table.slots td.lastRaid i.lastRaidState.undefined {
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	vertical-align: middle;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 1.5h6l3 3v10h-9z' fill='%23d8d0bc' stroke='%236b6355'/%3E%3Cpath d='M9.5 1.5v3h3' fill='none' stroke='%236b6355'/%3E%3Cpath d='M5.5 7.5h5M5.5 9.5h5M5.5 11.5h3.5' stroke='%236b6355'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+}
 
 /* The header grows to fit the defence buttons instead of spilling them over
    the first row; each caption stays on one line. */
