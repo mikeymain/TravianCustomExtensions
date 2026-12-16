@@ -22,6 +22,7 @@
 	let panel = null;
 	// Re-applies the toggle state and alignment of the current panel.
 	let toggleApply = null;
+	let toggleEl = null;
 	let readout = null;
 	let observer = null;
 	let timer = null;
@@ -337,36 +338,35 @@
 		});
 		wrap.append(toggle, body);
 		toggleApply = apply;
+		toggleEl = toggle;
 		return wrap;
 	}
 
-	/** The game's first button after the panel (Distribute remaining resources), or null. */
-	function gameButtonAfter(wrap) {
-		for (let sib = wrap.nextElementSibling; sib; sib = sib.nextElementSibling) {
-			const btn = sib.matches('button') ? sib : sib.querySelector('button');
+	/** The game's gold "Distribute remaining resources" button near the panel, or null. */
+	function distributeButton(wrap) {
+		let root = wrap.parentElement;
+		for (let depth = 0; root && depth < 4; depth++, root = root.parentElement) {
+			const buttons = [...root.querySelectorAll('button')].filter((b) => !wrap.contains(b));
+			const btn = buttons.find((b) => /distribute/i.test(b.textContent || '')) || buttons.find((b) => b.classList.contains('gold'));
 			if (btn) return btn;
 		}
 		return null;
 	}
 
-	// Collapsed, the toggle takes no height and sits level with the game's
-	// gold button below it, on the left. Expanded, it is back above the panel.
+	// Collapsed, the toggle sits on the gold Distribute button's row, floated
+	// left (no measuring: the dialog may still be animating). Expanded, it is
+	// back above the panel body.
 	function alignToggle(wrap, toggle) {
-		Object.assign(wrap.style, { height: '', margin: '8px 0 0' });
-		Object.assign(toggle.style, { position: '', top: '' });
-		const btn = expanded || !wrap.isConnected ? null : gameButtonAfter(wrap);
-		if (!btn) return;
-		Object.assign(wrap.style, { height: '0', margin: '0' });
-		Object.assign(toggle.style, { position: 'relative', top: '0px' });
-		const b = btn.getBoundingClientRect();
-		const t = toggle.getBoundingClientRect();
-		if (!b.height || b.left < t.right) {
-			// No room beside the button: keep the toggle above it.
-			Object.assign(wrap.style, { height: '', margin: '8px 0 0' });
-			Object.assign(toggle.style, { position: '', top: '' });
-			return;
+		const btn = expanded || !wrap.isConnected ? null : distributeButton(wrap);
+		if (btn) {
+			if (toggle.nextElementSibling !== btn) btn.before(toggle);
+			toggle.style.float = 'left';
+			wrap.style.margin = '0';
+		} else {
+			if (toggle.parentNode !== wrap) wrap.prepend(toggle);
+			toggle.style.float = 'none';
+			wrap.style.margin = '8px 0 0';
 		}
-		toggle.style.top = `${Math.round(b.top + b.height / 2 - (t.top + t.height / 2))}px`;
 	}
 
 	function buildBody() {
@@ -394,8 +394,10 @@
 
 	function removePanel() {
 		panel?.remove();
+		toggleEl?.remove();
 		panel = null;
 		toggleApply = null;
+		toggleEl = null;
 		readout = null;
 	}
 
@@ -417,7 +419,7 @@
 	}
 
 	function schedule(records) {
-		if (panel && records.every((r) => panel.contains(r.target))) return;
+		if (panel && records.every((r) => panel.contains(r.target) || toggleEl?.contains(r.target) || (r.addedNodes.length + r.removedNodes.length > 0 && [...r.addedNodes, ...r.removedNodes].every((n) => n === toggleEl)))) return;
 		if (timer) return;
 		timer = setTimeout(() => {
 			timer = null;

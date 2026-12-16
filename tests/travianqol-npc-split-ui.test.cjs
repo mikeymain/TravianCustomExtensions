@@ -248,3 +248,19 @@ test('detected tribe is remembered per server and used on pages without unit ico
 	assert.equal(tribeShown(b.d), 'Gauls');
 	b.feature.destroy();
 });
+
+test('collapsed toggle sits on the Distribute button row; expanded it returns above the panel', () => {
+	const body = DIALOG.replace('</table>\n</div>', '</table>\n<div class="buttons"><button class="gold">Distribute remaining resources.</button></div>\n</div>');
+	const { d, feature } = harness(body);
+	feature.init();
+	const distribute = d.querySelector('button.gold');
+	const toggle = [...d.querySelectorAll('button')].find((b) => /^NPC split/.test(b.textContent));
+	assert.equal(toggle.nextElementSibling, distribute);
+	assert.equal(toggle.style.float, 'left');
+	toggle.click();
+	assert.equal(toggle.parentNode, panelOf(d));
+	toggle.click();
+	assert.equal(toggle.nextElementSibling, distribute);
+	feature.destroy();
+	assert.equal(d.querySelectorAll('button').length, 2, 'toggle removed on destroy');
+});
