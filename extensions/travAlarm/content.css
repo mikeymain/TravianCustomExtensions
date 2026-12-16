@@ -1190,6 +1190,13 @@ button.startFarmList.tw-fl-wait > * {
 }
 button.startFarmList.tw-fl-wait > .tw-fl-left {
   display: inline !important;
+  /* Above the game's ::before button face (z-index 2). */
+  position: relative;
+  z-index: 3;
   font-size: 13px;
+  font-weight: bold;
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
