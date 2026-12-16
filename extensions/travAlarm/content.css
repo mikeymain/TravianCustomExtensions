@@ -1180,3 +1180,16 @@
   outline: 2px solid #f0f0f2;
   outline-offset: 2px;
 }
+
+/* Farm list Start buttons show the time left until the list is due. */
+button.startFarmList.tw-fl-wait {
+  font-size: 0 !important;
+}
+button.startFarmList.tw-fl-wait > * {
+  display: none !important;
+}
+button.startFarmList.tw-fl-wait > .tw-fl-left {
+  display: inline !important;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
