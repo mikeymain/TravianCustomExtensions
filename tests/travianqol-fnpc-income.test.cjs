@@ -124,7 +124,7 @@ test('animal kills by the active village become an hourly income; others are ign
   const stored = { [KILLS]: {
     [`${HOST}|1`]: { seen: [], kills: [
       kill(30, [3, 0, 0, 0, 0, 0, 0, 0, 0, 0], { d: 68396, name: 'other name' }), // same village by map id
-      kill(60, [0, 2, 0, 0, 0, 0, 0, 0, 0, 0], { d: 1, name: 'V' }), // same village by name
+      kill(60, [0, 0, 0, 0, 0, 0, 0, 0, 0, 2], { d: 1, name: 'V' }), // same village by name: 2 elephants
       kill(90, [5, 0, 0, 0, 0, 0, 0, 0, 0, 0], { d: 2, name: 'W' }), // another village
       kill(200, [7, 0, 0, 0, 0, 0, 0, 0, 0, 0], { d: 68396, name: 'V' }), // older than 3 hours
       kill(10, [4, 0, 0, 0, 0, 0, 0, 0, 0, 0]), // attacker unknown (read before 1.9.0)
@@ -135,9 +135,9 @@ test('animal kills by the active village become an hourly income; others are ign
   await p.ready;
   try {
     const ev = p.I.animalIncomeEvent();
-    // 5 kills x 160 over 3 hours = 266.67/h, split over four resources.
+    // (3 rats x 160 + 2 elephants x 800) over 3 hours, split over four resources.
     assert.equal(ev.inHours, 0);
-    ev.prod.forEach((v) => assert.ok(Math.abs(v - (5 * 160) / 3 / 4) < 1e-9));
+    ev.prod.forEach((v) => assert.ok(Math.abs(v - (3 * 160 + 2 * 800) / 3 / 4) < 1e-9));
   } finally { p.close(); }
 });
 

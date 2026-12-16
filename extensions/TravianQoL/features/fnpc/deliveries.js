@@ -7,8 +7,8 @@
 //
 // Animal kill rewards: from the oasis raid reports that Animal kill scraping
 // (farmlist-oasis-kills) has read. Kills by the active village in the past
-// three hours, at RES_PER_ANIMAL each, become an hourly income. Raid bounty
-// is not counted.
+// three hours, at each species' reward (ANIMAL_RES), become an hourly income.
+// Raid bounty is not counted.
 //
 // Moved from the NPC Calculator 3.3.1.
 (function () {
@@ -78,8 +78,8 @@
 	const DELIVERY_MAX_AHEAD_MS = 48 * 60 * 60 * 1000;
 	const MARKET_RES_ICONS = ['lumber_small', 'clay_small', 'iron_small', 'crop_small'];
 	const KILLS_KEY = 'travianQoL.oasisKills';
-	// Rank Tracker's figure for resources per animal killed.
-	const RES_PER_ANIMAL = 160;
+	// Hero resources per animal killed, Rat..Elephant (as in Oasis history).
+	const ANIMAL_RES = [160, 160, 160, 160, 320, 320, 480, 480, 480, 800];
 	const ANIMAL_WINDOW_MS = 3 * 60 * 60 * 1000;
 
 	// `${host}_${did}` -> Delivery[], Delivery = { at: epoch ms, res: [w, c, i, cr] }.
@@ -236,15 +236,15 @@
 			.map((d) => ({ inHours: (d.at - now) / 3600000, res: d.res }));
 	}
 
-	/** Animals killed by `village` on this server in the window ending at `now`. */
-	function animalsKilled(village, now = Date.now()) {
+	/** Animal reward resources earned by `village` on this server in the window ending at `now`. */
+	function animalResources(village, now = Date.now()) {
 		let total = 0;
 		for (const [id, entry] of Object.entries(oasisKills)) {
 			if (!id.startsWith(`${host}|`)) continue;
 			for (const k of entry?.kills || []) {
 				if (!(now - k.t < ANIMAL_WINDOW_MS) || !k.from) continue;
 				const mine = (village.d != null && k.from.d === village.d) || (village.name && k.from.name === village.name);
-				if (mine) total += (k.n || []).reduce((s, v) => s + (v || 0), 0);
+				if (mine) total += (k.n || []).reduce((s, v, i) => s + (v || 0) * (ANIMAL_RES[i] || 0), 0);
 			}
 		}
 		return total;
@@ -252,20 +252,20 @@
 
 	/**
 	 * The active village's animal kill rewards as an FNPC income event:
-	 * kills in the past three hours x RES_PER_ANIMAL, per hour, split evenly
-	 * over the four resources. Null when there were no kills.
+	 * rewards for kills in the past three hours, per hour, split evenly over
+	 * the four resources. Null when there were no kills.
 	 */
 	function animalIncomeEvent() {
 		const village = activeVillage();
 		if (!village) return null;
-		const kills = animalsKilled(village);
-		if (kills === 0) return null;
-		const perResource = (kills * RES_PER_ANIMAL) / (ANIMAL_WINDOW_MS / 3600000) / 4;
+		const res = animalResources(village);
+		if (res === 0) return null;
+		const perResource = res / (ANIMAL_WINDOW_MS / 3600000) / 4;
 		return { inHours: 0, prod: [perResource, perResource, perResource, perResource] };
 	}
 
 	window.TravianQoLFnpcIncome = {
 		load, unload, scanDeliveries, fetchDeliveries, upcomingDeliveries, animalIncomeEvent,
-		parseIncomingMerchants, mapId, animalsKilled,
+		parseIncomingMerchants, mapId, animalResources,
 	};
 })();
