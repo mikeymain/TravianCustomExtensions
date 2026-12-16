@@ -112,7 +112,7 @@
   border: 1px solid var(--tw-border);
   box-shadow:
     var(--shadow-card),
-    0 20px 50px rgba(0, 0, 0, 0.6);
+    0 6px 16px rgba(0, 0, 0, 0.35);
   font-family: verdana;
   pointer-events: auto;
   overflow: hidden;
