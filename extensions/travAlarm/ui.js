@@ -1002,22 +1002,26 @@ function setupAlarmListeners(node, a, uniqueId) {
     const now = Date.now();
     const isDone = a.scheduledTime - now <= 0;
     const isRecurring = a.recurring && a.recurring > 0;
-    const isStickyRecurring =
-      a.customType === "farmlist" || a.customType === "daily";
-    if (isStickyRecurring) {
-      // Daily alarms must re-arm to their set clock time so they always fire at
-      // that time regardless of when they're reset; farm-list keeps its rolling
-      // "now + period" behaviour.
-      const newDelay =
-        a.customType === "daily"
-          ? nextDailyOccurrence(a.scheduledTime) - Date.now()
-          : a.recurring;
+    if (a.customType === "farmlist") {
+      // Farm list timers are reset only by sending the farm list in game.
+      // A click on the card can only silence a fired alarm.
+      if (isDone && !silencedAlarms.has(uniqueId) && !a.silenced) {
+        api.runtime.sendMessage({ type: "STOP_SOUND_ONLY" });
+        silencedAlarms.add(uniqueId);
+        api.runtime.sendMessage({ type: "SILENCE_ALARM", id: a.id });
+        syncState();
+      }
+      return;
+    }
+    if (a.customType === "daily") {
+      // Daily alarms re-arm to their set clock time so they always fire at
+      // that time regardless of when they're reset.
       api.runtime
         .sendMessage({
           type: "EDIT_ALARM",
           id: a.id,
           expectedScheduledTime: (currentAlarms.find(x => x.id === a.id) || a).scheduledTime,
-          newDelay,
+          newDelay: nextDailyOccurrence(a.scheduledTime) - Date.now(),
         })
         .then(() => syncState());
       return;
