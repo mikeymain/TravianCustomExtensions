@@ -18,6 +18,13 @@
 	let timer = null;
 	let clickHandler = null;
 	let storageListener = null;
+	// While the game sends, timers stay hidden until its Start buttons settle.
+	let sending = false;
+	let settleTimer = null;
+	let sendObserver = null;
+	const SETTLE_MS = 1500;
+	const SEND_TIMEOUT_MS = 30000;
+	let sendStartedAt = 0;
 
 	const core = () => window.TravianQoLStartTimer;
 	const host = () => location.hostname;
@@ -58,8 +65,60 @@
 		if (label.textContent !== text) label.textContent = text;
 	}
 
+	function clearAll() {
+		for (const button of document.querySelectorAll(ANY)) paintButton(button, 0);
+	}
+
+	function endSending() {
+		sending = false;
+		clearTimeout(settleTimer);
+		sendObserver?.disconnect();
+		sendObserver = null;
+		paint();
+	}
+
+	const hasStart = (nodes) => [...nodes].some((n) => n.nodeType === 1 && (n.matches(ANY) || n.querySelector(ANY)));
+
+	/** A game change to a Start button: not our own label, not other page ticks. */
+	function isStartChange(m) {
+		const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+		if (!el || el.closest('.qol-fl-left')) return false;
+		if ([...m.addedNodes, ...m.removedNodes].some((n) => n.nodeType === 1 && n.classList.contains('qol-fl-left'))) return false;
+		if (m.type === 'attributes' && m.attributeName === 'class' && el.matches(ANY)) {
+			// Our own wait class toggling is not the game.
+			const before = new Set(String(m.oldValue || '').split(/\s+/));
+			const after = new Set(el.classList);
+			before.delete('qol-fl-wait');
+			after.delete('qol-fl-wait');
+			if (before.size === after.size && [...after].every((c) => before.has(c))) return false;
+		}
+		return !!el.closest(ANY) || hasStart(m.addedNodes) || hasStart(m.removedNodes);
+	}
+
+	/** Hide timers until the game's Start buttons stop changing after a Start. */
+	function startSending() {
+		sending = true;
+		sendStartedAt = Date.now();
+		clearAll();
+		const settle = () => {
+			clearTimeout(settleTimer);
+			settleTimer = setTimeout(endSending, SETTLE_MS);
+		};
+		if (!sendObserver) {
+			sendObserver = new MutationObserver((mutations) => {
+				if (Date.now() - sendStartedAt > SEND_TIMEOUT_MS) return endSending();
+				if (!mutations.some(isStartChange)) return;
+				clearAll();
+				settle();
+			});
+			const root = document.getElementById('content') || document.body;
+			sendObserver.observe(root, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'disabled'] });
+		}
+		settle();
+	}
+
 	function paint() {
-		if (document.hidden) return;
+		if (document.hidden || sending) return;
 		const now = Date.now();
 		const lists = activeLists();
 		for (const { button, key } of lists) paintButton(button, leftFor(key, now));
@@ -80,7 +139,7 @@
 		if (!keys.length) return;
 		starts = core().recordStarts(starts, keys, Date.now());
 		chrome.storage.local.set({ [STARTS_KEY]: starts });
-		paint();
+		startSending();
 	}
 
 	window.TravianQoL.register({
@@ -110,7 +169,10 @@
 			if (clickHandler) window.removeEventListener('click', clickHandler, true);
 			if (storageListener) chrome.storage.onChanged.removeListener(storageListener);
 			clearInterval(timer);
-			clickHandler = storageListener = timer = null;
+			clearTimeout(settleTimer);
+			sendObserver?.disconnect();
+			clickHandler = storageListener = timer = sendObserver = null;
+			sending = false;
 			for (const button of document.querySelectorAll(ANY)) paintButton(button, 0);
 		},
 	});

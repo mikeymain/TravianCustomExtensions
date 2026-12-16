@@ -8,6 +8,7 @@ const { JSDOM } = require('jsdom');
 const dir = path.join(__dirname, '..', 'extensions', 'TravianQoL', 'features', 'farmlist-start-timer');
 const core = require(path.join(dir, 'core.js'));
 const MIN = 60000;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const HOST = 'ts8.x1.europe.travian.com';
 
 test('intervalMs uses the Every (min) setting, default 10', () => {
@@ -65,24 +66,33 @@ test('no timers before any start', () => {
 	assert.equal(h.doc.querySelectorAll('.qol-fl-wait').length, 0);
 });
 
-test('Start records its list and shows its timer only', () => {
+test('Start records its list and shows its timer only once sending settles', async () => {
 	const h = harness({ 'travianQoL.troopsNeeded': { intervals: { [`${HOST}|1`]: 5 } } });
 	const [all, one, two] = h.doc.querySelectorAll('button');
 	h.click(one, false);
 	assert.equal(h.local['travianQoL.farmStarts'], undefined, 'untrusted click ignored');
 	h.click(one);
 	assert.deepEqual(Object.keys(h.local['travianQoL.farmStarts']), [`${HOST}|1`]);
+	assert.equal(h.doc.querySelectorAll('.qol-fl-left').length, 0, 'hidden while sending');
+	// The game re-renders its button while sending: the timer stays hidden.
+	await wait(800);
+	one.className = 'startFarmList loading';
+	await wait(800);
+	assert.equal(h.doc.querySelectorAll('.qol-fl-left').length, 0, 'still sending');
+	one.className = 'startFarmList';
+	await wait(1700);
 	assert.ok(one.classList.contains('qol-fl-wait'));
 	assert.match(one.querySelector('.qol-fl-left').textContent, /^[45]:\d\d$/);
 	assert.ok(!two.classList.contains('qol-fl-wait'));
 	assert.ok(!all.classList.contains('qol-fl-wait'), 'list 2 is due, so Start all is too');
 });
 
-test('Start all records every active list; disabled lists show no timer', () => {
+test('Start all records every active list; disabled lists show no timer', async () => {
 	const h = harness({});
 	const [all, , , off] = h.doc.querySelectorAll('button');
 	h.click(all);
 	assert.deepEqual(Object.keys(h.local['travianQoL.farmStarts']).sort(), [`${HOST}|1`, `${HOST}|2`]);
+	await wait(1700);
 	assert.ok(all.classList.contains('qol-fl-wait'));
 	assert.match(all.querySelector('.qol-fl-left').textContent, /^(9|10):\d\d$/);
 	assert.ok(!off.classList.contains('qol-fl-wait'));

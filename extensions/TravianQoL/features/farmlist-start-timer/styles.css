@@ -1,13 +1,14 @@
 /* Farm list Start buttons show the time left until the list is due.
-   The game's label stays in place, hidden, so the button keeps its size. */
-button.qol-fl-wait {
+   The game's label stays in place, hidden, so the button keeps its size.
+   Keyed on the label itself: the game may reset the button's classes. */
+button:has(> .qol-fl-left) {
 	position: relative;
 	color: transparent !important;
 }
-button.qol-fl-wait > :not(.qol-fl-left) {
+button:has(> .qol-fl-left) > :not(.qol-fl-left) {
 	visibility: hidden !important;
 }
-button.qol-fl-wait > .qol-fl-left {
+button > .qol-fl-left {
 	position: absolute;
 	inset: 0;
 	/* Above the game's ::before button face (z-index 2). */
