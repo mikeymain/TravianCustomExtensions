@@ -10,7 +10,7 @@
 	const GAME_HOST = /^(?:ts\d+|[^.]+\.x\d+)\.(?:[^.]+\.)*travian\.[a-z.]+$/i;
 	const TRAVIAN_URL = /^https?:\/\/[^/]*\.travian\.[a-z.]+(\/|$)/i;
 	// Stores keyed by `<host>|<id>` rather than by a host suffix.
-	const HOST_ID_KEYS = ['travianQoL.farmTargets', 'travianQoL.raidFill', 'travianQoL.oasisKills'];
+	const HOST_ID_KEYS = ['travianQoL.farmTargets', 'travianQoL.raidFill', 'travianQoL.oasisKills', 'travianQoL.farmSlots'];
 	const HOST_SUFFIX = /[._]((?:ts\d+|[^._]+\.x\d+)\.(?:[^.]+\.)*travian\.[a-z.]+)$/i;
 	const listeners = new Set();
 	let chosen = null;

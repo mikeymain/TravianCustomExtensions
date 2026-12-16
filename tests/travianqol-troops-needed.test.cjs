@@ -49,28 +49,61 @@ test('slot needs ceil(round trip / interval) copies, at its slowest unit', () =>
     row({ units: [[3, 4, 3]], dist: '9.5' }) +
     row({ units: [[3, 4, 100]], dist: '1', disabled: true }),
   ));
-  const needs = core.listNeeds(doc.querySelectorAll('tr.slot'), { intervalMin: 30 });
+  const slots = [...doc.querySelectorAll('tr.slot')].map(core.readSlot);
+  const needs = core.listNeeds(slots, { intervalMin: 30 });
   assert.deepEqual(JSON.parse(JSON.stringify(needs.units)), [{ tribe: 3, t: 1, count: 8 }, { tribe: 3, t: 4, count: 5 * 4 + 3 * 2 }]);
   assert.equal(needs.slots, 2);
   assert.equal(needs.longest, 7200);
-  const once = core.listNeeds(doc.querySelectorAll('tr.slot'), { intervalMin: 600 });
+  const once = core.listNeeds(slots, { intervalMin: 600 });
   assert.equal(once.units.find((u) => u.t === 4).count, 8, 'interval longer than trips needs one set');
 });
 
-test('panel shows totals under the header and follows the interval input', async () => {
-  const h = harness(list(row({ units: [[3, 4, 5]], dist: '19' })));
+test('farm list page records slots silently and adds nothing to the page', async () => {
+  const body = list(row({ units: [[3, 4, 5]], dist: '19' }).replace('<tr class="slot">', '<tr class="slot"><td><input data-slot-id="11" data-farm-list-id="7"></td>'));
+  const h = harness(body, { stored: { 'travianQoL.farmSlots': { 'ts1.x1.europe.travian.com|99': { listId: '7', units: [], dist: 1, seenAt: Date.now() } } } });
+  const before = h.doc.body.innerHTML;
   h.feature.init();
   await wait(10);
-  const panel = h.doc.querySelector('.farmListHeader + .tqol-troops-needed');
-  assert.ok(panel, 'panel placed after the header');
-  // 19 fields at 19/h = 2 h round trip; default 10 min -> 12 copies of 5.
-  const total = () => panel.querySelector('.tqol-troops-needed-result b').textContent;
-  assert.equal(total(), '60');
-  const input = panel.querySelector('input');
-  input.value = '60';
-  input.dispatchEvent(new h.w.Event('input'));
-  assert.equal(total(), '10');
-  assert.equal(h.local['travianQoL.troopsNeeded'].intervals['ts1.x1.europe.travian.com|7'], 60);
+  assert.equal(h.doc.body.innerHTML, before);
+  const slots = h.local['travianQoL.farmSlots'];
+  assert.deepEqual(Object.keys(slots), ['ts1.x1.europe.travian.com|11'], 'slot removed from a shown list is dropped');
+  const s = slots['ts1.x1.europe.travian.com|11'];
+  assert.equal(s.listId, '7');
+  assert.equal(s.list, 'L');
+  assert.equal(s.dist, 19);
+  assert.deepEqual(JSON.parse(JSON.stringify(s.units)), [{ tribe: 3, t: 4, count: 5 }]);
   h.feature.destroy();
-  assert.equal(h.doc.querySelector('.tqol-troops-needed'), null);
+});
+
+test('settings tab shows per-list totals and follows the interval', async () => {
+  const html = fs.readFileSync(path.join(dir, 'options', 'options.html'), 'utf8');
+  assert.match(html, /id="tn-root"/);
+  const dom = new JSDOM('<div id="tn-ts"></div><select id="tn-server"></select><div id="tn-root"></div>', { runScripts: 'outside-only' });
+  const w = dom.window;
+  const host = 'ts1.x1.europe.travian.com';
+  let local = {
+    'travianQoL.farmSlots': { [`${host}|1`]: { listId: '7', list: 'Oases', listIndex: 0, dist: 19, disabled: false, units: [{ tribe: 3, t: 4, count: 5 }] } },
+  };
+  const listeners = [];
+  w.chrome = { storage: {
+    local: {
+      get: async (k) => Object.fromEntries(k.filter((x) => x in local).map((x) => [x, local[x]])),
+      set: async (o) => { local = { ...local, ...o }; const changes = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { newValue: v }])); listeners.forEach((fn) => fn(changes, 'local')); },
+    },
+    onChanged: { addListener: (fn) => listeners.push(fn) },
+  } };
+  w.TravianQoLServer = { ready: Promise.resolve(), list: () => [host], pick: (h) => h[0], set() {}, onChange() {} };
+  const ctx = dom.getInternalVMContext();
+  for (const f of ['features/farmlist-troops-needed/core.js', 'options/troops-needed.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
+  await wait(10);
+  const count = () => w.document.querySelector('.tn__unit-count').textContent;
+  assert.equal(w.document.querySelector('.tn__name').textContent, 'Oases');
+  // 19 fields at 19/h = 2 h round trip; default 10 min -> 12 copies of 5.
+  assert.equal(count(), '60');
+  const input = w.document.querySelector('.tn__list .tn__input');
+  input.value = '60';
+  input.dispatchEvent(new w.Event('change'));
+  await wait(10);
+  assert.equal(count(), '10');
+  assert.equal(local['travianQoL.troopsNeeded'].intervals[`${host}|7`], 60);
 });

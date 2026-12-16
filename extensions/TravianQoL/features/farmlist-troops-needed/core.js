@@ -61,30 +61,38 @@
 		return Number.isFinite(dist) ? dist : null;
 	}
 
+	/** A farm list row as stored data: { units, dist, disabled }. */
+	function readSlot(row) {
+		return {
+			units: slotUnits(row),
+			dist: slotDistance(row),
+			disabled: row.classList.contains('disabled'),
+		};
+	}
+
 	/**
-	 * Troops needed to start the list's enabled slots every `intervalMin`.
-	 * Returns { units: [{ tribe, t, count }], slots, skipped, longest } where
-	 * `longest` is the longest round trip in seconds.
+	 * Troops needed to start a list's enabled slots every `intervalMin`.
+	 * `slots` are readSlot() results. Returns { units: [{ tribe, t, count }],
+	 * slots, skipped, longest } where `longest` is the longest round trip in seconds.
 	 */
-	function listNeeds(rows, { intervalMin, troopSpeed = 1, tsLevel = 0 }) {
+	function listNeeds(slots, { intervalMin, troopSpeed = 1, tsLevel = 0 }) {
 		const interval = intervalMin * 60;
 		const totals = new Map();
-		let slots = 0;
+		let counted = 0;
 		let skipped = 0;
 		let longest = 0;
-		for (const row of rows) {
-			if (row.classList.contains('disabled')) continue;
-			const units = slotUnits(row);
-			const dist = slotDistance(row);
-			if (!units || !units.length || dist === null) {
+		for (const slot of slots) {
+			if (slot.disabled) continue;
+			const units = (slot.units || []).filter((u) => UNIT_SPEED[u.tribe]?.[u.t - 1] !== undefined);
+			if (!slot.units || !units.length || units.length !== slot.units.length || !Number.isFinite(slot.dist)) {
 				skipped++;
 				continue;
 			}
 			const speed = Math.min(...units.map((u) => UNIT_SPEED[u.tribe][u.t - 1])) * troopSpeed;
-			const roundTrip = 2 * travelSeconds(dist, speed, tsLevel);
+			const roundTrip = 2 * travelSeconds(slot.dist, speed, tsLevel);
 			const copies = interval > 0 ? Math.max(1, Math.ceil(roundTrip / interval)) : 1;
 			longest = Math.max(longest, roundTrip);
-			slots++;
+			counted++;
 			for (const u of units) {
 				const key = `${u.tribe}|${u.t}`;
 				totals.set(key, (totals.get(key) || 0) + u.count * copies);
@@ -96,8 +104,18 @@
 				return { tribe, t, count };
 			})
 			.sort((a, b) => a.tribe - b.tribe || a.t - b.t);
-		return { units, slots, skipped, longest };
+		return { units, slots: counted, skipped, longest };
 	}
+
+	// Unit names t1..t10 by tribe id, for the settings tab.
+	const UNIT_NAMES = {
+		1: ['Legionnaire', 'Praetorian', 'Imperian', 'Equites Legati', 'Equites Imperatoris', 'Equites Caesaris', 'Battering Ram', 'Fire Catapult', 'Senator', 'Settler'],
+		2: ['Clubswinger', 'Spearman', 'Axeman', 'Scout', 'Paladin', 'Teutonic Knight', 'Ram', 'Catapult', 'Chief', 'Settler'],
+		3: ['Phalanx', 'Swordsman', 'Pathfinder', 'Theutates Thunder', 'Druidrider', 'Haeduan', 'Ram', 'Trebuchet', 'Chieftain', 'Settler'],
+		6: ['Slave Militia', 'Ash Warden', 'Khopesh Warrior', 'Sopdu Explorer', 'Anhur Guard', 'Resheph Chariot', 'Ram', 'Stone Catapult', 'Nomarch', 'Settler'],
+		7: ['Mercenary', 'Bowman', 'Spotter', 'Steppe Rider', 'Marksman', 'Marauder', 'Ram', 'Catapult', 'Logades', 'Settler'],
+		8: ['Hoplite', 'Sentinel', 'Shieldsman', 'Twinsteel Therion', 'Elpida Rider', 'Corinthian Crusher', 'Ram', 'Ballista', 'Ephor', 'Settler'],
+	};
 
 	function fmtDuration(sec) {
 		if (!Number.isFinite(sec) || sec < 0) return '—';
@@ -108,6 +126,8 @@
 
 	window.TravianQoLTroopsNeeded = {
 		UNIT_SPEED,
+		UNIT_NAMES,
+		readSlot,
 		serverTroopSpeed,
 		travelSeconds,
 		slotUnits,
