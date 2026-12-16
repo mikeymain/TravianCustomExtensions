@@ -29,13 +29,14 @@
 			const rows = wrapper.querySelectorAll('table.slots tr.slot');
 			if (!rows.length) continue;
 			const listName = clean(wrapper.querySelector('.farmListName .name')?.textContent) || null;
+			const village = clean(wrapper.closest('.villageWrapper')?.querySelector(':scope > .villageHeader')?.textContent) || null;
 			for (const row of rows) {
 				const input = row.querySelector('input[data-slot-id]');
 				const slotId = input?.dataset.slotId;
 				const listId = input?.dataset.farmListId;
 				if (!slotId || !listId) continue;
 				shown.add(listId);
-				next[`${host}|${slotId}`] = { ...core().readSlot(row), listId, list: listName, listIndex: index };
+				next[`${host}|${slotId}`] = { ...core().readSlot(row), listId, list: listName, listIndex: index, village };
 			}
 		}
 		if (!shown.size) return;

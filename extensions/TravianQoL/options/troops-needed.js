@@ -24,7 +24,7 @@
 		const lists = new Map();
 		for (const [id, s] of Object.entries(slots || {})) {
 			if (!id.startsWith(`${host}|`) || !s?.listId) continue;
-			if (!lists.has(s.listId)) lists.set(s.listId, { listId: s.listId, name: s.list || `List ${s.listId}`, index: s.listIndex ?? 999, slots: [] });
+			if (!lists.has(s.listId)) lists.set(s.listId, { listId: s.listId, name: s.list || `List ${s.listId}`, village: s.village || null, index: s.listIndex ?? 999, slots: [] });
 			lists.get(s.listId).slots.push(s);
 		}
 		return [...lists.values()].sort((a, b) => a.index - b.index || a.name.localeCompare(b.name));
@@ -83,6 +83,21 @@
 		return [...sum.values()].sort((a, b) => a.tribe - b.tribe || a.t - b.t);
 	}
 
+	/** Unit totals per sending village, in list order: [{ village, count, units }]. */
+	function villageTotals(onLists) {
+		const groups = new Map();
+		for (const { list, needs } of onLists) {
+			const key = list.village || '';
+			if (!groups.has(key)) groups.set(key, { village: list.village || null, count: 0, unitLists: [] });
+			const group = groups.get(key);
+			group.count += 1;
+			group.unitLists.push(needs.units);
+		}
+		return [...groups.values()]
+			.map(({ village, count, unitLists }) => ({ village, count, units: totalUnits(unitLists) }))
+			.filter((group) => group.units.length);
+	}
+
 	function render(root, lists, host, settings, save) {
 		const core = window.TravianQoLTroopsNeeded;
 		const troopSpeed = core.serverTroopSpeed(host);
@@ -122,16 +137,15 @@
 			details.append(el('summary', 'tn__meta', `Off (${offLists.length})`), ...offLists.map((list) => offRow(list, setOff(`${host}|${list.listId}`))));
 			rest.push(details);
 		}
-		const totals = totalUnits(onLists.map((entry) => entry.needs.units));
-		const head = [];
-		if (totals.length) {
+		const head = villageTotals(onLists).map(({ village, count, units }) => {
 			const card = el('section', 'tn__list tn__list--total');
-			const units = el('div', 'tn__units');
-			units.append(...totals.map(unitChip));
-			card.append(el('header', 'tn__head', null), units);
-			card.firstChild.append(el('h2', 'tn__name', 'Total'), el('span', 'tn__meta', `${onLists.length} list${onLists.length === 1 ? '' : 's'}`));
-			head.push(card);
-		}
+			const top = el('header', 'tn__head');
+			top.append(el('h2', 'tn__name', village ? `Total · ${village}` : 'Total'), el('span', 'tn__meta', `${count} list${count === 1 ? '' : 's'}`));
+			const row = el('div', 'tn__units');
+			row.append(...units.map(unitChip));
+			card.append(top, row);
+			return card;
+		});
 		root.replaceChildren(...head, ...cards, ...rest);
 	}
 
@@ -175,6 +189,6 @@
 		draw();
 	}
 
-	window.TravianQoLTroopsNeededTab = { listsFor, totalUnits };
+	window.TravianQoLTroopsNeededTab = { listsFor, totalUnits, villageTotals };
 	if (document.getElementById('tn-root')) init();
 })();

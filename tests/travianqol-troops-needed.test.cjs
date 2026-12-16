@@ -137,3 +137,28 @@ test('totalUnits sums the same unit across lists', () => {
     { tribe: 3, t: 6, count: 74 },
   ]);
 });
+
+test('villageTotals groups switched-on lists by sending village', () => {
+  const w = { document: { getElementById: () => null } };
+  vm.runInNewContext(fs.readFileSync(path.join(dir, 'options/troops-needed.js'), 'utf8'), { window: w, document: w.document });
+  const entry = (village, units) => ({ list: { village }, needs: { units } });
+  const groups = w.TravianQoLTroopsNeededTab.villageTotals([
+    entry('Capital', [{ tribe: 3, t: 4, count: 74 }]),
+    entry('North', [{ tribe: 3, t: 1, count: 300 }]),
+    entry('Capital', [{ tribe: 3, t: 4, count: 7 }]),
+    entry(null, []),
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(groups)), [
+    { village: 'Capital', count: 2, units: [{ tribe: 3, t: 4, count: 81 }] },
+    { village: 'North', count: 1, units: [{ tribe: 3, t: 1, count: 300 }] },
+  ]);
+});
+
+test('farm list page records the sending village of each slot', async () => {
+  const body = `<div class="villageWrapper"><div class="villageHeader">Capital</div>${list(row({ units: [[3, 4, 5]], dist: '19' }).replace('<tr class="slot">', '<tr class="slot"><td><input data-slot-id="11" data-farm-list-id="7"></td>'))}</div>`;
+  const h = harness(body);
+  h.feature.init();
+  await wait(10);
+  assert.equal(h.local['travianQoL.farmSlots']['ts1.x1.europe.travian.com|11'].village, 'Capital');
+  h.feature.destroy();
+});
