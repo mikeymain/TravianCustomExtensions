@@ -1243,6 +1243,26 @@ button.textButtonV1.gold.disabled, button.textButtonV1.gold:disabled { color: va
   background-image: none;
 }
 
+/* Sub tabs (Combat Simulator / Travel simulator): native white active tab
+   and green inactive tab. Match the dark tab bar above. */
+.subTabs .subTabs_tabs > a {
+  background-color: var(--nm-base) !important;
+  background-image: none !important;
+  color: var(--nm-gold) !important;
+  border-color: var(--nm-border) !important;
+  text-shadow: none !important;
+}
+
+.subTabs .subTabs_tabs > a:hover {
+  background-color: var(--nm-hover) !important;
+}
+
+.subTabs .subTabs_tabs > a.active {
+  background-color: var(--nm-elevated) !important;
+  color: var(--nm-white) !important;
+  border-bottom-color: var(--nm-elevated) !important;
+}
+
 #resourceSelection > div,
 #rallyPointSimulators .subTabs {
   background-color: var(--nm-base) !important;
