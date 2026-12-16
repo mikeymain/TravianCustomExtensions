@@ -349,10 +349,10 @@
 	}
 	// Hero health lost, from the report's own combat strengths. Same raid
 	// formula as OasisCalc's calculateTroopMetrics (attacker loss share x 100);
-	// hero armor damage reduction is not on the report, so it is not applied.
+	// Hero armor damage reduction (dmgRed) is subtracted as in OasisCalc.
 	// A normal attack (not a raid) kills the whole losing side and costs the
 	// winner (weaker / stronger)^1.5 of its troops.
-	function calcHeroHpLoss(statsTable, raid = true) {
+	function calcHeroHpLoss(statsTable, raid = true, dmgRed = 0) {
 		const row = statsTable.querySelector('td i.offence_medium')?.closest('tr');
 		const cells = row ? row.querySelectorAll('td') : [];
 		const atk = parseValueFromElement(cells[0]);
@@ -361,7 +361,7 @@
 		const stronger = atk > def;
 		const L = Math.pow(stronger ? def / atk : atk / def, 1.5);
 		const lossFrac = raid ? (stronger ? L / (1 + L) : 1 / (1 + L)) : (stronger ? L : 1);
-		return Math.max(0, Math.min(100, Math.round(lossFrac * 100)));
+		return Math.max(0, Math.min(100, Math.round(lossFrac * 100 - dmgRed)));
 	}
 	function createHeroHpRow(hpLoss) {
 		const row = document.createElement('tr');
@@ -396,15 +396,52 @@
 		const counts = unitCounts(table, 'troopCount_small');
 		return (counts[counts.length - 1] ?? 0) > 0;
 	}
-	function applyHeroReport() {
+	// Hero armor damage reduction: sum of LESS_DAMAGE on equipped items, read
+	// from the same hero API OasisCalc uses. Cached per server for 10 minutes.
+	const HERO_ARMOR_KEY = 'travianQoL.heroArmor';
+	const HERO_ARMOR_TTL_MS = 10 * 60 * 1000;
+	let heroArmorPending = null;
+	async function heroDmgRed() {
+		const host = window.location.hostname;
+		const cache = (await chrome.storage.local.get(HERO_ARMOR_KEY))?.[HERO_ARMOR_KEY] || {};
+		const hit = cache[host];
+		if (hit && Date.now() - hit.at < HERO_ARMOR_TTL_MS) return hit.dmgRed;
+		heroArmorPending ??= (async () => {
+			try {
+				const res = await fetch('/api/v1/hero/v2/screen/attributes', { credentials: 'include', headers: { Accept: 'application/json' } });
+				if (!res.ok) return hit?.dmgRed ?? 0;
+				const equipment = (await res.json())?.hero?.equipment || {};
+				let dmgRed = 0;
+				for (const item of Object.values(equipment)) {
+					for (const attr of item?.attributes || []) if (attr.effectType === 'LESS_DAMAGE') dmgRed += attr.value || 0;
+				}
+				await chrome.storage.local.set({ [HERO_ARMOR_KEY]: { ...cache, [host]: { dmgRed, at: Date.now() } } });
+				return dmgRed;
+			} catch {
+				return hit?.dmgRed ?? 0;
+			} finally {
+				heroArmorPending = null;
+			}
+		})();
+		return heroArmorPending;
+	}
+	let heroReportBusy = false;
+	async function applyHeroReport() {
 		const statsTable = document.querySelector('table.combatStatistic tbody');
-		if (!statsTable || statsTable.querySelector('.tlw-xp-row') || getNatureTable() || !attackerHeroSent()) return;
+		if (heroReportBusy || !statsTable || statsTable.querySelector('.tlw-xp-row') || getNatureTable() || !attackerHeroSent()) return;
 		const xp = defenderSupplyLost(statsTable);
 		if (xp == null) return;
-		statsTable.appendChild(createXpRow(xp));
-		const raid = !/\battacks\b/i.test(document.querySelector('#reportWrapper .subject')?.textContent || '');
-		const hpLoss = calcHeroHpLoss(statsTable, raid);
-		if (hpLoss != null) statsTable.appendChild(createHeroHpRow(hpLoss));
+		heroReportBusy = true;
+		try {
+			const dmgRed = await heroDmgRed();
+			if (!active || statsTable.querySelector('.tlw-xp-row')) return;
+			statsTable.appendChild(createXpRow(xp));
+			const raid = !/\battacks\b/i.test(document.querySelector('#reportWrapper .subject')?.textContent || '');
+			const hpLoss = calcHeroHpLoss(statsTable, raid, dmgRed);
+			if (hpLoss != null) statsTable.appendChild(createHeroHpRow(hpLoss));
+		} finally {
+			heroReportBusy = false;
+		}
 	}
 	function sumOasisResources() {
 		const wrappers = document.querySelectorAll('.inlineIconList.resourceWrapper');

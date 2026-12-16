@@ -26,19 +26,22 @@ function reportHTML({ hero = 1, verb = 'raids' } = {}) {
     '</tbody></table></div></body></html>';
 }
 
-async function run(opts) {
+async function run(opts, { dmgRed = 0, ok = true } = {}) {
+  const calls = [];
   const { document, window } = parseHTML(reportHTML(opts));
   let feature = null;
   const chrome = {
     storage: { local: { get: (k, cb) => { const r = {}; if (cb) cb(r); return Promise.resolve(r); }, set: () => Promise.resolve() }, onChanged: { addListener() {}, removeListener() {} } },
     runtime: { onMessage: { addListener() {}, removeListener() {} } },
   };
-  const win = { TravianQoL: { register: (f) => { feature = f; } }, location: { href: 'https://ts8.x1.europe.travian.com/report?id=1' } };
+  const win = { TravianQoL: { register: (f) => { feature = f; } }, location: { href: 'https://ts8.x1.europe.travian.com/report?id=1', hostname: 'ts8.x1.europe.travian.com' } };
+  const fetch = async (url) => { calls.push(url); return { ok, json: async () => ({ hero: { equipment: { body: { attributes: [{ effectType: 'LESS_DAMAGE', value: dmgRed }] }, horse: null } } }) }; };
   const context = vm.createContext({ window: win, document, chrome, Node: window.Node, MutationObserver: class { observe() {} disconnect() {} },
-    setTimeout, clearTimeout, console });
+    setTimeout, clearTimeout, console, fetch });
   vm.runInContext(src, context);
   feature.init();
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  document.calls = calls;
   return document;
 }
 
@@ -58,4 +61,20 @@ test('normal attack uses the winner loss formula', async () => {
 test('no rows when our hero was not sent', async () => {
   const doc = await run({ hero: 0 });
   assert.equal(doc.querySelector('.tlw-xp-row'), null);
+});
+
+test('hero armor from the hero API lowers the health loss', async () => {
+  const doc = await run({}, { dmgRed: 4 });
+  assert.equal(rowValue(doc, 'tlw-hp-row'), '−6%');
+  assert.deepEqual(doc.calls, ['/api/v1/hero/v2/screen/attributes']);
+});
+
+test('no hero API call when our hero was not sent', async () => {
+  const doc = await run({ hero: 0 });
+  assert.equal(doc.calls.length, 0);
+});
+
+test('failed hero API call still shows the rows without armor', async () => {
+  const doc = await run({}, { ok: false });
+  assert.equal(rowValue(doc, 'tlw-hp-row'), '−10%');
 });
