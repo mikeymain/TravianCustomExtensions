@@ -727,6 +727,10 @@ div.village3 table#overview td.vil.fc {
   color: var(--nm-white) !important;
 }
 
+#playerProfile .playerDetails > table > tbody * {
+  background-color: var(--nm-base) !important;
+}
+
 #playerProfile table.villages tbody,
 #playerProfile table.villages tbody td {
   background: var(--nm-base) !important;
