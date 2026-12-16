@@ -25,8 +25,10 @@ test('recordStarts stamps keys without mutating input', () => {
 
 test('remainingMs and formatLeft', () => {
 	assert.equal(core.remainingMs(0, 10 * MIN, 4 * MIN), 6 * MIN);
-	assert.equal(core.remainingMs(undefined, 10 * MIN, 0), 0);
-	assert.equal(core.remainingMs(0, MIN, 5 * MIN), 0);
+	assert.equal(core.remainingMs(undefined, 10 * MIN, 0), null);
+	assert.equal(core.remainingMs(0, MIN, 5 * MIN), -4 * MIN);
+	assert.equal(core.formatLeft(-65500), '-1:05');
+	assert.equal(core.formatLeft(-400), '0:00');
 	assert.equal(core.formatLeft(65000), '1:05');
 	assert.equal(core.formatLeft(3723000), '1:02:03');
 });
@@ -43,9 +45,11 @@ function harness(stored) {
 	const local = { ...stored };
 	let feature = null;
 	let onClick = null;
+	const sent = [];
 	w.TravianQoLStartTimer = core;
 	w.TravianQoL = { register: (f) => { feature = f; } };
 	w.chrome = {
+		runtime: { sendMessage: (m) => { sent.push(m); return Promise.resolve(); } },
 		storage: {
 			local: { get: (keys, cb) => cb({ ...local }), set: (v) => Object.assign(local, v) },
 			onChanged: { addListener: () => {}, removeListener: () => {} },
@@ -58,7 +62,7 @@ function harness(stored) {
 	Object.defineProperty(w.document, 'hidden', { value: false });
 	w.eval(fs.readFileSync(path.join(dir, 'index.js'), 'utf8'));
 	feature.init();
-	return { doc: w.document, local, click: (el, trusted = true) => onClick({ isTrusted: trusted, target: el }) };
+	return { doc: w.document, local, sent, click: (el, trusted = true) => onClick({ isTrusted: trusted, target: el }) };
 }
 
 test('no timers before any start', () => {
@@ -98,4 +102,24 @@ test('Start all records every active list; disabled lists show no timer', async 
 	assert.ok(!off.classList.contains('qol-fl-wait'));
 	h.click(off);
 	assert.equal(Object.keys(h.local['travianQoL.farmStarts']).length, 2, 'disabled Start not recorded');
+});
+
+test('an overdue list counts on as a negative time', () => {
+	const late = Date.now() - 12 * MIN - 5000;
+	const h = harness({ 'travianQoL.farmStarts': { [`${HOST}|1`]: late, [`${HOST}|2`]: late } });
+	const [all, one] = h.doc.querySelectorAll('button');
+	assert.match(one.querySelector('.qol-fl-left').textContent, /^-2:0[45]$/);
+	assert.ok(one.classList.contains('qol-fl-late'));
+	assert.ok(!one.classList.contains('qol-fl-wait'));
+	assert.match(all.querySelector('.qol-fl-left').textContent, /^-2:0[45]$/);
+});
+
+test('a start tells the background the list periods for the sidebar timers', () => {
+	const h = harness({ 'travianQoL.troopsNeeded': { intervals: { [`${HOST}|1`]: 5 } } });
+	const [all] = h.doc.querySelectorAll('button');
+	h.click(all);
+	assert.equal(h.sent.length, 1);
+	assert.equal(h.sent[0].action, 'qol_farm_started');
+	assert.deepEqual([...h.sent[0].intervals].sort(), [5 * MIN, 10 * MIN]);
+	assert.equal(h.sent[0].at, h.local['travianQoL.farmStarts'][`${HOST}|1`]);
 });

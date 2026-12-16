@@ -18,17 +18,20 @@
 		);
 	}
 
-	/** Milliseconds until a list is due; 0 when never started here. */
+	/** Milliseconds until a list is due, negative once overdue; null when never started here. */
 	function remainingMs(lastStart, interval, now) {
-		return Number.isFinite(lastStart) ? Math.max(0, lastStart + interval - now) : 0;
+		return Number.isFinite(lastStart) ? lastStart + interval - now : null;
 	}
 
+	/** m:ss or h:mm:ss; overdue time gets a leading minus. */
 	function formatLeft(ms) {
-		const total = Math.ceil(ms / 1000);
+		const signed = Math.ceil(ms / 1000);
+		const sign = signed < 0 ? '-' : '';
+		const total = Math.abs(signed);
 		const h = Math.floor(total / 3600);
 		const m = Math.floor((total % 3600) / 60);
 		const ss = String(total % 60).padStart(2, '0');
-		return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+		return sign + (h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`);
 	}
 
 	const api = { intervalMs, recordStarts, remainingMs, formatLeft, DEFAULT_INTERVAL_MIN };

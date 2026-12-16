@@ -99,3 +99,30 @@ test('each Farm List restart is recorded in a short local log', async () => {
   }
   assert.equal(w.data._w4flog.length, 10);
 });
+
+test('a farm list Start in Travian QoL restarts only Farm List cards with the same period', async () => {
+  const w = await worker();
+  const tenMin = 10 * 60_000;
+  await w.send({ type: 'REFRESH_ALARMS', buildings: [
+    { name: '10m | Home [s1]', customType: 'farmlist', delay: tenMin, recurring: tenMin },
+    { name: 'check | Home [s1]', customType: 'farmlist', delay: 3 * 3600_000, recurring: 3 * 3600_000 },
+  ] });
+  await w.tick(4 * 60_000);
+  const at = w.now();
+  const checkBefore = w.data._w4a.find(a => a.name.startsWith('check')).scheduledTime;
+  const reply = await w.sendExternal({ type: 'FARM_LISTS_STARTED', intervals: [tenMin], at });
+  assert.equal(reply.ok, true);
+  assert.equal(w.data._w4a.find(a => a.name.startsWith('10m')).scheduledTime, at + tenMin);
+  assert.equal(w.data._w4a.find(a => a.name.startsWith('check')).scheduledTime, checkBefore);
+});
+
+test('a stale or malformed farm list Start message changes nothing', async () => {
+  const w = await worker();
+  await preset(w, 'farmlist', interval);
+  const before = w.data._w4a[0].scheduledTime;
+  await w.tick(5 * 60_000);
+  await w.sendExternal({ type: 'FARM_LISTS_STARTED', intervals: [interval], at: w.now() - 5 * 60_000 });
+  await w.sendExternal({ type: 'FARM_LISTS_STARTED', intervals: ['x'], at: w.now() });
+  await w.sendExternal({ type: 'EDIT_ALARM', id: w.data._w4a[0].id, newDelay: 1000 });
+  assert.equal(w.data._w4a[0].scheduledTime, before);
+});

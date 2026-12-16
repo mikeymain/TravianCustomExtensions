@@ -24,3 +24,6 @@ button > .qol-fl-left {
 	font-variant-numeric: tabular-nums;
 	pointer-events: none;
 }
+button.qol-fl-late > .qol-fl-left {
+	color: #ffb4a8;
+}

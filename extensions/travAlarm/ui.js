@@ -1248,7 +1248,9 @@ function tick() {
 
     const s = Math.max(0, Math.ceil(remaining / 1000));
     const isSilenced = silencedAlarms.has(uniqueId) || a.silenced;
-    const newText = s === 0 ? "DONE" : formatHMS(s);
+    // Farm List cards count on past zero as a negative overdue time.
+    const overdue = a.customType === "farmlist" ? Math.floor(-remaining / 1000) : 0;
+    const newText = overdue > 0 ? `-${formatHMS(overdue)}` : s === 0 ? "DONE" : formatHMS(s);
     if (ref.lastText !== newText) ref.timeNode.textContent = newText;
     ref.lastText = newText;
 

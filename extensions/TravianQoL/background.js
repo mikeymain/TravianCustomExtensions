@@ -35,8 +35,19 @@ const isTravianUrl = (url) => {
 		return false;
 	}
 };
+// travAlarm's fixed extension id (from the key in its manifest).
+const TRAVALARM_ID = 'ebkjalailcfpfhddfnlapiadnllnncch';
+const MAX_FARM_INTERVAL_MS = 1440 * 60000;
 chrome.runtime.onMessage.addListener((request, sender) => {
 	if (!request || sender.id !== chrome.runtime.id) return;
+	if (request.action === 'qol_farm_started' && Array.isArray(request.intervals)) {
+		// Restart travAlarm Farm List cards with the same period; ignore when it is not installed.
+		const intervals = request.intervals.filter((ms) => Number.isFinite(ms) && ms > 0 && ms <= MAX_FARM_INTERVAL_MS);
+		if (!intervals.length || !Number.isFinite(request.at)) return;
+		chrome.runtime.sendMessage(TRAVALARM_ID, { type: 'FARM_LISTS_STARTED', intervals, at: request.at })
+			.catch(() => {});
+		return;
+	}
 	if (request.action === 'qol_open_tabs' && Array.isArray(request.urls)) {
 		request.urls.filter(isTravianUrl).forEach((url, index) => {
 			const open = () => chrome.tabs.create({ url, active: false });

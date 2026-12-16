@@ -124,3 +124,24 @@ test('the background opens only Travian tabs requested by the extension', () => 
   timers.forEach(timer => timer.fn());
   assert.deepEqual(created, targets);
 });
+
+test('the background forwards only its own valid farm starts to travAlarm', () => {
+  const sent = [], listeners = [];
+  const chrome = {
+    runtime: { id: 'qol', onMessage: { addListener: fn => listeners.push(fn) }, onInstalled: { addListener() {} }, onStartup: { addListener() {} },
+      sendMessage: (id, msg) => { sent.push({ id, msg }); return Promise.resolve(); } },
+    tabs: { create() {}, sendMessage: async () => {} },
+    contextMenus: { removeAll() {}, create() {}, onClicked: { addListener() {} } },
+    storage: { sync: { get: (k, cb) => cb({}) } },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(dir, 'background.js'), 'utf8'), { chrome, URL, console, setTimeout });
+  const msg = { action: 'qol_farm_started', intervals: [600000, -1, 'x', 1e12], at: 123 };
+  listeners.forEach(fn => fn(msg, { id: 'someone-else' }));
+  assert.equal(sent.length, 0);
+  listeners.forEach(fn => fn({ ...msg, at: 'now' }, { id: 'qol' }));
+  assert.equal(sent.length, 0);
+  listeners.forEach(fn => fn(msg, { id: 'qol' }));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].id, 'ebkjalailcfpfhddfnlapiadnllnncch');
+  assert.equal(JSON.stringify(sent[0].msg), JSON.stringify({ type: 'FARM_LISTS_STARTED', intervals: [600000], at: 123 }));
+});

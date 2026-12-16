@@ -1,8 +1,10 @@
 // Farm list start timer: a real click on Start or Start all records when each
 // list was sent. While a list is not due again (its Every (min) setting on the
 // Troops needed tab, default 10), its Start button shows the time left.
-// Start all shows the time until the first list is due. Lists with every
-// target deactivated (disabled Start) show no timer.
+// Start all shows the time until the first list is due. Once due, the time
+// counts on as a negative overdue time. Lists with every target deactivated
+// (disabled Start) show no timer. A start also restarts travAlarm's sidebar
+// Farm List cards that use the same period, so both timers match.
 //
 // Compliance note: reads trusted clicks only, never blocks or sends them. No
 // fetches. Adds one text span inside each waiting Start button.
@@ -50,9 +52,9 @@
 
 	function paintButton(button, left) {
 		let label = button.querySelector(':scope > .qol-fl-left');
-		if (left <= 0) {
+		if (left === null) {
 			label?.remove();
-			button.classList.remove('qol-fl-wait');
+			button.classList.remove('qol-fl-wait', 'qol-fl-late');
 			return;
 		}
 		if (!label) {
@@ -60,13 +62,14 @@
 			label.className = 'qol-fl-left';
 			button.appendChild(label);
 		}
-		button.classList.add('qol-fl-wait');
+		button.classList.toggle('qol-fl-wait', left > -1000);
+		button.classList.toggle('qol-fl-late', left <= -1000);
 		const text = core().formatLeft(left);
 		if (label.textContent !== text) label.textContent = text;
 	}
 
 	function clearAll() {
-		for (const button of document.querySelectorAll(ANY)) paintButton(button, 0);
+		for (const button of document.querySelectorAll(ANY)) paintButton(button, null);
 	}
 
 	function endSending() {
@@ -122,10 +125,12 @@
 		const now = Date.now();
 		const lists = activeLists();
 		for (const { button, key } of lists) paintButton(button, leftFor(key, now));
-		for (const button of document.querySelectorAll(`${ONE}.disabled`)) paintButton(button, 0);
-		const soonest = lists.length ? Math.min(...lists.map((l) => leftFor(l.key, now))) : 0;
+		for (const button of document.querySelectorAll(`${ONE}.disabled`)) paintButton(button, null);
+		// Start all: the soonest list; nothing while any active list was never started here.
+		const lefts = lists.map((l) => leftFor(l.key, now));
+		const soonest = lefts.length && !lefts.includes(null) ? Math.min(...lefts) : null;
 		for (const button of document.querySelectorAll('button.startAllFarmLists')) {
-			paintButton(button, button.classList.contains('disabled') ? 0 : soonest);
+			paintButton(button, button.classList.contains('disabled') ? null : soonest);
 		}
 	}
 
@@ -137,15 +142,22 @@
 			? activeLists().map((l) => l.key)
 			: [listIdOf(button)].filter((id) => id !== null).map((id) => `${host()}|${id}`);
 		if (!keys.length) return;
-		starts = core().recordStarts(starts, keys, Date.now());
+		const now = Date.now();
+		starts = core().recordStarts(starts, keys, now);
 		chrome.storage.local.set({ [STARTS_KEY]: starts });
+		const intervals = [...new Set(keys.map((key) => core().intervalMs(settings, key)))];
+		try {
+			chrome.runtime?.sendMessage?.({ action: 'qol_farm_started', intervals, at: now })?.catch?.(() => {});
+		} catch {
+			// Extension reloaded: the page keeps working, the sidebar is not restarted.
+		}
 		startSending();
 	}
 
 	window.TravianQoL.register({
 		id: 'farmlist-start-timer',
 		label: 'Farm list start timer',
-		description: 'Start buttons show the time left until the list is due again, from its Every (min) setting on the Troops needed tab.',
+		description: 'Start buttons show the time left until the list is due again (negative once overdue), from its Every (min) setting on the Troops needed tab. Starting also restarts the matching travAlarm Farm List card.',
 		init() {
 			if (!isFarmListPage() || clickHandler) return;
 			chrome.storage.local.get([STARTS_KEY, SETTINGS_KEY], (res) => {
@@ -173,7 +185,7 @@
 			sendObserver?.disconnect();
 			clickHandler = storageListener = timer = sendObserver = null;
 			sending = false;
-			for (const button of document.querySelectorAll(ANY)) paintButton(button, 0);
+			for (const button of document.querySelectorAll(ANY)) paintButton(button, null);
 		},
 	});
 })();

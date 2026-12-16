@@ -801,6 +801,41 @@ function handleMessage(msg, sender, sendResponse) {
   }
 }
 
+// Travian QoL reports a farm list Start click: restart Farm List cards with the
+// same period from that moment, so both timers show the same time.
+const FARM_START_MAX_SKEW_MS = 60000;
+const FARM_START_MAX_INTERVAL_MS = 1440 * 60000;
+function restartFarmListsFromStart(msg) {
+  const at = Number(msg.at);
+  const now = Date.now();
+  if (!Number.isFinite(at) || Math.abs(now - at) > FARM_START_MAX_SKEW_MS) return false;
+  const intervals = new Set((Array.isArray(msg.intervals) ? msg.intervals : [])
+    .map(Number).filter((ms) => Number.isFinite(ms) && ms > 0 && ms <= FARM_START_MAX_INTERVAL_MS));
+  let changed = false;
+  for (const alarm of alarms) {
+    if (alarm.customType !== "farmlist" || !intervals.has(Number(alarm.recurring))) continue;
+    const previousTime = alarm.scheduledTime;
+    alarm.scheduledTime = at + Number(alarm.recurring);
+    alarm.createdAt = at;
+    alarm.notified = false;
+    alarm.silenced = false;
+    logFarmRestart(alarm, "FARM_LISTS_STARTED", previousTime, null);
+    changed = true;
+  }
+  if (changed) runAlarmTick();
+  return changed;
+}
+
+chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
+  // Extensions only (no externally_connectable web pages); one message type.
+  if (!sender.id || sender.url && !sender.url.startsWith("chrome-extension://")) return false;
+  if (!msg || msg.type !== "FARM_LISTS_STARTED") return false;
+  stateReady
+    .then(() => sendResponse({ ok: restartFarmListsFromStart(msg) }))
+    .catch((error) => sendResponse({ ok: false, error: String(error) }));
+  return true;
+});
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // Offscreen audio messages are handled only by the offscreen document.
   if (["SYNC_SOUND", "PLAY_SOUND", "STOP_SOUND"].includes(msg.type)) return false;

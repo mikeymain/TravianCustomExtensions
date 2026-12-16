@@ -27,7 +27,13 @@ async function worker(initial = {}, options = {}) {
   const send = async msg => { chrome.runtime.onMessage.emit(msg, { tab: { id: 1 } }, () => {}); await flush(); };
   const tick = async ms => { now += ms; chrome.alarms.onAlarm.emit({ name: '_w4tick' }); await flush(); };
   if (!options.cold) await flush();
-  return { data, messages, timers, send, tick, flush, release, now: () => now, context };
+  const sendExternal = async (msg, sender = { id: 'qolextensionid' }) => {
+    let reply;
+    chrome.runtime.onMessageExternal.emit(msg, sender, r => { reply = r; });
+    await flush();
+    return reply;
+  };
+  return { data, messages, timers, send, sendExternal, tick, flush, release, now: () => now, context };
 }
 function observation(now, phase = 'detected', extra = {}) {
   const impactAt = now + 120000;
