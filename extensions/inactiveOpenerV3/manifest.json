@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "inactive Opener (InactiveSearch)",
-	"version": "5.1.9",
+	"version": "5.1.10",
 	"description": "Collects InactiveSearch results and opens villages on the Travian map.",
 	"icons": {
 		"16": "icon16.png",

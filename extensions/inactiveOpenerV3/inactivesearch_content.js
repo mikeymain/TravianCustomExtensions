@@ -404,6 +404,8 @@ const FARMLIST_START_BATCH = 4;
 const FARMLIST_MAX_BATCH = 10;
 const FARMLIST_RETRIES = 5;
 const FARMLIST_BATCH_DELAY = 500;
+// Gap between the starts of the adds in one batch.
+const FARMLIST_ADD_DELAY = 100;
 
 // "Clicks" the list-plus button for every collected village, including those on
 // pages that were only fetched: sends the request the site's own button sends
@@ -428,7 +430,8 @@ async function addVillagesToFarmlist(vids, sid, myRun) {
 		setStatus(`Adding to farmlist: ${added} / ${vids.length}`);
 
 		const batch = queue.splice(0, batchSize);
-		const results = await Promise.all(batch.map((vid) => postFarmlistAdd(vid, sid, token)));
+		const results = await Promise.all(batch.map((vid, i) =>
+			new Promise((r) => setTimeout(r, i * FARMLIST_ADD_DELAY)).then(() => postFarmlistAdd(vid, sid, token))));
 		if (runId !== myRun) return false;
 
 		const busy = [];
