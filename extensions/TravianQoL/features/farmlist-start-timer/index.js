@@ -22,7 +22,7 @@
 	let sending = false;
 	let settleTimer = null;
 	let sendObserver = null;
-	const SETTLE_MS = 1500;
+	const SETTLE_MS = 300;
 	const SEND_TIMEOUT_MS = 30000;
 	let sendStartedAt = 0;
 

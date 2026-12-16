@@ -75,12 +75,12 @@ test('Start records its list and shows its timer only once sending settles', asy
 	assert.deepEqual(Object.keys(h.local['travianQoL.farmStarts']), [`${HOST}|1`]);
 	assert.equal(h.doc.querySelectorAll('.qol-fl-left').length, 0, 'hidden while sending');
 	// The game re-renders its button while sending: the timer stays hidden.
-	await wait(800);
+	await wait(200);
 	one.className = 'startFarmList loading';
-	await wait(800);
+	await wait(200);
 	assert.equal(h.doc.querySelectorAll('.qol-fl-left').length, 0, 'still sending');
 	one.className = 'startFarmList';
-	await wait(1700);
+	await wait(400);
 	assert.ok(one.classList.contains('qol-fl-wait'));
 	assert.match(one.querySelector('.qol-fl-left').textContent, /^[45]:\d\d$/);
 	assert.ok(!two.classList.contains('qol-fl-wait'));
@@ -92,7 +92,7 @@ test('Start all records every active list; disabled lists show no timer', async 
 	const [all, , , off] = h.doc.querySelectorAll('button');
 	h.click(all);
 	assert.deepEqual(Object.keys(h.local['travianQoL.farmStarts']).sort(), [`${HOST}|1`, `${HOST}|2`]);
-	await wait(1700);
+	await wait(400);
 	assert.ok(all.classList.contains('qol-fl-wait'));
 	assert.match(all.querySelector('.qol-fl-left').textContent, /^(9|10):\d\d$/);
 	assert.ok(!off.classList.contains('qol-fl-wait'));
