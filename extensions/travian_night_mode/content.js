@@ -1282,6 +1282,52 @@ button.iconFilter.iconFilterActive {
   border-color: var(--nm-link) !important;
 }
 
+/* === ALLIANCE BONUSES === */
+/* Bonus picker: native lavender label sprite and white round icon frame. */
+#bonusSelection label {
+  background-image: none !important;
+  background-color: var(--nm-base) !important;
+  color: var(--nm-gold) !important;
+  border: 1px solid var(--nm-border) !important;
+  border-radius: 4px !important;
+  box-sizing: border-box !important;
+  text-shadow: none !important;
+}
+
+#bonusSelection label::before,
+#bonusSelection label::after {
+  display: none !important;
+}
+
+#bonusSelection label:hover {
+  background-color: var(--nm-hover) !important;
+}
+
+#bonusSelection input:checked + label {
+  background-color: var(--nm-green-hdr) !important;
+  border-color: var(--nm-link) !important;
+  color: var(--nm-white) !important;
+}
+
+#bonusSelection .bonusButtonRound {
+  background-image: none !important;
+  background-color: var(--nm-base) !important;
+  border: 1px solid var(--nm-border) !important;
+  border-radius: 50% !important;
+  box-sizing: border-box !important;
+}
+
+/* Bonus icons have a baked-in white fill: invert it to dark, keep the green. */
+#content img[class^="bonusIcon"] {
+  filter: invert(1) hue-rotate(180deg) saturate(1.4) !important;
+}
+
+/* Own row in the contributor tables when outside the top 5. */
+tr.own.none td {
+  background-color: var(--nm-card) !important;
+  color: var(--nm-muted) !important;
+}
+
 #resourceSelection > div,
 #rallyPointSimulators .subTabs {
   background-color: var(--nm-base) !important;
