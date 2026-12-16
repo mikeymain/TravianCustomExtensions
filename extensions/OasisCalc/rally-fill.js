@@ -16,6 +16,7 @@
   const MAX_AGE_MS = 2 * 60 * 1000;
   const HERO_SLOT = 11;
   const WAIT_FOR_FIELDS_MS = 10000;
+  const REFILL_POLL_MS = 250;
   // Unit fields are named troop[t1]..troop[t11] (t11 = hero).
   const SLOT_RE = /troop.*\bt(\d{1,2})\]?$/i;
 
@@ -50,32 +51,43 @@
     return pending;
   }
 
-  // Fills every pending slot whose field is present and enabled, and returns
-  // the slots still waiting.
-  function fillReady(pending) {
+  // Sets every wanted slot whose field is present, enabled and not already at
+  // the count. Slots the user has typed into are left alone.
+  function applyCounts(wanted, userSlots) {
     const fields = troopFields();
-    const left = new Map();
-    for (const [slot, count] of pending) {
+    for (const [slot, count] of wanted) {
+      if (userSlots.has(slot)) continue;
       const input = fields.get(slot);
-      if (input && !input.disabled) setAmount(input, count);
-      else left.set(slot, count);
+      if (input && !input.disabled && input.value !== String(count)) setAmount(input, count);
     }
-    return left;
   }
 
-  // The hero field can render or enable after the unit fields, so slots not
-  // ready on the first pass are filled when they appear, until the timeout.
+  // The hero field can render or enable after the unit fields, and the page's
+  // form can redraw and clear an amount after it was set. Until the timeout,
+  // missing or cleared amounts are set again. Value resets fire no mutation,
+  // so a short poll runs beside the observer.
   function fill(payload) {
-    let pending = fillReady(pendingCounts(payload));
-    if (!pending.size) return;
-    const obs = new MutationObserver(() => {
-      pending = fillReady(pending);
-      if (pending.size) return;
-      obs.disconnect();
-      clearTimeout(timer);
-    });
+    const wanted = pendingCounts(payload);
+    if (!wanted.size) return;
+    const userSlots = new Set();
+    const onUserEdit = (e) => {
+      if (!e.isTrusted) return;
+      const m = typeof e.target?.name === "string" && e.target.name.match(SLOT_RE);
+      if (m) userSlots.add(Number(m[1]));
+    };
+    const apply = () => applyCounts(wanted, userSlots);
+    document.addEventListener("input", onUserEdit, true);
+    document.addEventListener("keydown", onUserEdit, true);
+    apply();
+    const obs = new MutationObserver(apply);
     obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
-    const timer = setTimeout(() => obs.disconnect(), WAIT_FOR_FIELDS_MS);
+    const poll = setInterval(apply, REFILL_POLL_MS);
+    setTimeout(() => {
+      obs.disconnect();
+      clearInterval(poll);
+      document.removeEventListener("input", onUserEdit, true);
+      document.removeEventListener("keydown", onUserEdit, true);
+    }, WAIT_FOR_FIELDS_MS);
   }
 
   // Resolves with the troop fields once the form has rendered, or null.

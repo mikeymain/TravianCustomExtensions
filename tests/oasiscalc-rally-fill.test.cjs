@@ -14,17 +14,19 @@ const PAGE = '<html><body><form>' +
 async function runFill(store, search = '?gid=16&tt=2&eventType=4&targetMapId=123', page = PAGE) {
   const { document, window } = parseHTML(page);
   const removed = [];
+  const polls = [];
   const chrome = { storage: { local: {
     get: async (keys) => Object.fromEntries([].concat(keys).filter((k) => k in store).map((k) => [k, store[k]])),
     remove: async (keys) => { for (const k of [].concat(keys)) { removed.push(k); delete store[k]; } },
   } } };
-  const context = vm.createContext({ document, chrome, URLSearchParams, setTimeout: () => 0, clearTimeout: () => {},
+  const context = vm.createContext({ document, chrome, URLSearchParams, setTimeout: () => 0, clearTimeout: () => {}, setInterval: (fn) => polls.push(fn), clearInterval: () => {},
     Event: window.Event, MutationObserver: window.MutationObserver,
     location: { search, hostname: 'ts6.x1.europe.travian.com' } });
   vm.runInContext(src, context);
   await new Promise((r) => setImmediate(r));
   const val = (t) => document.querySelector(`input[name="troop[t${t}]"]`).value;
-  return { val, removed, document };
+  const poll = () => polls.forEach((fn) => fn());
+  return { val, removed, document, poll };
 }
 
 test('fills the unit amounts and the hero from the stored payload, then removes it', async () => {
@@ -84,4 +86,14 @@ test('fills the hero when its field renders after the unit fields', async () => 
   document.querySelector('form').appendChild(hero);
   await new Promise((r) => setImmediate(r));
   assert.equal(val(11), '1');
+});
+
+test('sets the hero again when the page clears it after the fill', async () => {
+  const { val, document, poll } = await runFill({ [KEY]: { troops: { 4: 3 }, hero: true, ts: Date.now() } });
+  assert.equal(val(11), '1');
+  document.querySelector('input[name="troop[t11]"]').value = '';
+  document.querySelector('input[name="troop[t4]"]').value = '';
+  poll();
+  assert.equal(val(11), '1');
+  assert.equal(val(4), '3');
 });
