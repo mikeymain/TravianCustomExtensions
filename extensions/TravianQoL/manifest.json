@@ -6,7 +6,7 @@
 	},
 	"manifest_version": 3,
 	"name": "Travian QoL",
-	"version": "1.9.20",
+	"version": "1.9.21",
 	"description": "Collection of small quality-of-life tweaks for Travian. Each feature is independently toggleable.",
 	"permissions": ["storage", "contextMenus", "webRequest"],
 	"host_permissions": [
@@ -116,6 +116,7 @@
 				"features/fnpc/sim.js",
 				"features/fnpc/deliveries.js",
 				"features/fnpc/index.js",
+				"features/sim-clear/index.js",
 				"content.js"
 			],
 			"css": ["features/loot-calc/styles.css", "features/auction-house/styles.css", "features/fnpc/styles.css", "features/npc-calculator/styles.css", "features/farmlist-start-timer/styles.css"],
