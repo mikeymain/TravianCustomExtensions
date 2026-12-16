@@ -14,13 +14,7 @@
 ._vpfl-bonus[data-tier="best"] { background: rgba(60, 170, 60, 0.4); }
 ._vpfl-bonus[data-tier="wood"] { background: rgba(230, 190, 30, 0.45); }
 ._vpfl-bonus[data-tier="crop"] { background: rgba(200, 50, 50, 0.45); }
-/* Fixed icon box: the game's resource icon is wider than its inline box and
-   would otherwise paint over the percentage next to it. */
-._vpfl-bonus i {
-  flex: none; display: inline-block; width: 16px; height: 14px;
-  background-size: contain; background-repeat: no-repeat; background-position: center;
-}
-._vpfl-bonus i + span { margin-left: 2px; }
+._vpfl-bonus i { flex: none; }
 ._vpfl-bonus span + i { margin-left: 3px; }
 ._vpfl-unknown { opacity: 0.6; cursor: help; }
 
@@ -34,6 +28,10 @@ td.target > a { padding: 3px 0 4px; }
    vertically across both lines. */
 tr._vpfl-oasis td.target { white-space: nowrap; line-height: 22px; }
 tr._vpfl-oasis td.target > a { display: block; height: 20px; line-height: 20px; padding: 0; }
+/* Name and coordinates stay on line 1: wrapped coordinates would paint over
+   the badge on line 2. What does not fit is clipped. */
+tr._vpfl-oasis td.target > a { display: flex; flex-wrap: nowrap; align-items: center; gap: 3px; overflow: hidden; }
+tr._vpfl-oasis td.target > a > * { flex: none; white-space: nowrap; display: inline; }
 tr._vpfl-oasis ._vpfl-row { display: flex; flex-wrap: nowrap; align-items: center; white-space: nowrap; height: 22px; overflow: hidden; margin-left: -2px; }
 tr._vpfl-oasis ._vpfl-bonus, tr._vpfl-oasis ._vpfl-animals { height: 22px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
 tr._vpfl-oasis td.lastRaid .lastRaidReport { height: 20px; line-height: 20px; }
