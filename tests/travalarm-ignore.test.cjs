@@ -65,3 +65,40 @@ test('ignore and resume update the stored host list', async () => {
     assert.deepEqual(h.data._tw_ignored_hosts, ['other.travian.com']);
   } finally { h.close(); }
 });
+
+test('a server not seen before starts ignored and is remembered', async () => {
+  const h = harness({ _tw_known_servers: ['[other]'] });
+  try {
+    await wait(100);
+    assert.ok(h.doc.getElementById('_tw-ignored'));
+    assert.equal(h.doc.getElementById('_tw-w'), null);
+    assert.deepEqual(h.data._tw_ignored_hosts, [HOST]);
+    assert.equal(h.data._tw_known_servers.length, 2);
+    assert.deepEqual(h.fetched, []);
+  } finally { h.close(); }
+});
+
+test('a known server starts normally', async () => {
+  const tag = (() => { const p = harness({}); try { return p.w.eval('serverTag'); } finally { p.close(); } })();
+  const h = harness({ _tw_known_servers: [tag] });
+  try {
+    await wait(100);
+    assert.ok(h.doc.getElementById('_tw-w'));
+    assert.equal(h.doc.getElementById('_tw-ignored'), null);
+    assert.equal(h.data._tw_ignored_hosts, undefined);
+  } finally { h.close(); }
+});
+
+test('hero status 4 to a village reads as an attack, not an oasis', () => {
+  const h = harness({});
+  try {
+    const label = (c, t) => h.w.eval(`heroActionLabel(${c}, ${JSON.stringify(t)})`);
+    assert.equal(label(4, 'Enemy Town'), 'Attacking Enemy Town');
+    assert.equal(label(4, ''), 'Going to Oasis');
+    assert.equal(label(4, 'Unoccupied oasis'), 'Going to Oasis');
+    assert.equal(label(3, 'Enemy Town'), 'Attacking Enemy Town');
+    assert.equal(label(6, ''), 'Attacking');
+    assert.equal(label(50, ''), 'Going to Adventure');
+    assert.equal(label(9, ''), 'Returning');
+  } finally { h.close(); }
+});

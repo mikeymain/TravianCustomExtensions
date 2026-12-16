@@ -91,7 +91,25 @@ const isStickyPreset = (type) => type === "farmlist" || type === "daily";
 // ==========================================
 // CONTEXT MENU
 // ==========================================
-chrome.runtime.onInstalled.addListener(() => {
+// Servers TravAlarm has run on (see server-ignore.js). A fresh install
+// starts with none, so every server starts off. An update seeds the servers
+// that already have alarms, so they stay on.
+const KNOWN_SERVERS_KEY = "_tw_known_servers";
+function knownServersFromAlarms(list) {
+  const tags = (Array.isArray(list) ? list : [])
+    .map((a) => (typeof a?.name === "string" ? a.name.match(/\[[^\]]+\]$/)?.[0] : null))
+    .filter(Boolean);
+  return [...new Set(tags)];
+}
+async function seedKnownServers(reason) {
+  const res = await chrome.storage.local.get([KNOWN_SERVERS_KEY, "_w4a"]);
+  if (Array.isArray(res[KNOWN_SERVERS_KEY])) return;
+  const known = reason === "install" ? [] : knownServersFromAlarms(res._w4a);
+  await chrome.storage.local.set({ [KNOWN_SERVERS_KEY]: known });
+}
+
+chrome.runtime.onInstalled.addListener((details) => {
+  seedKnownServers(details?.reason).catch(() => {});
   chrome.contextMenus.create({
     id: "_tw-ctx",
     title: "Add to Alarm List",

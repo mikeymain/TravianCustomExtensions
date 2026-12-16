@@ -604,6 +604,29 @@ const HERO_STATUS = {
 };
 
 /**
+ * Alarm label for a hero status. The game also uses TRAVEL_OASIS for attacks
+ * and raids on villages, so a destination village that is not an oasis wins.
+ * @param {number} code
+ * @param {string} target destination village name, or ""
+ */
+function heroActionLabel(code, target) {
+	const isVillage = !!target && !/oasis/i.test(target);
+	switch (code) {
+		case HERO_STATUS.TRAVEL_ADVENTURE:
+			return "Going to Adventure";
+		case HERO_STATUS.TRAVEL_REINFORCE:
+			return "Reinforcing";
+		case HERO_STATUS.TRAVEL_OASIS:
+			return isVillage ? `Attacking ${target}` : "Going to Oasis";
+		case HERO_STATUS.TRAVEL_RAID:
+		case HERO_STATUS.TRAVEL_ATTACK:
+			return isVillage ? `Attacking ${target}` : "Attacking";
+		default:
+			return "Returning";
+	}
+}
+
+/**
  * Fetches /hero/adventures, extracts the pre-rendered viewData JSON, and
  * upserts a hero alarm. Works from any page — no live DOM dependency.
  */
@@ -688,29 +711,7 @@ async function fetchHeroData() {
 		// e.g. attacks/raids). status.onWayTo.village.name is the destination.
 		const targetVillage = status.onWayTo?.village?.name || "";
 
-		let actionLabel;
-		switch (status.status) {
-			case HERO_STATUS.TRAVEL_ADVENTURE:
-				actionLabel = "Going to Adventure";
-				break;
-			case HERO_STATUS.RETURN_ADVENTURE:
-				actionLabel = "Returning";
-				break;
-			case HERO_STATUS.TRAVEL_OASIS:
-				actionLabel = "Going to Oasis";
-				break;
-			case HERO_STATUS.TRAVEL_REINFORCE:
-				actionLabel = "Reinforcing";
-				break;
-			case HERO_STATUS.TRAVEL_RAID:
-			case HERO_STATUS.TRAVEL_ATTACK:
-				actionLabel = targetVillage
-					? `Attacking ${targetVillage}`
-					: "Attacking";
-				break;
-			default:
-				actionLabel = "Returning";
-		}
+		const actionLabel = heroActionLabel(status.status, targetVillage);
 
 		const alarmName = `⚔️ ${actionLabel}${villagePart} ${serverTag}`;
 

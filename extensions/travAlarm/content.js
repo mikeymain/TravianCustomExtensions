@@ -215,7 +215,7 @@ function startLoops(firstAlarms) {
 let serverIgnored = false;
 // Widget refs are globals: ui.js, scanners.js and startLoops read them.
 let timerWidget, listContainer, toggleBtn, audioBtn;
-isHostIgnored().then((ignored) => {
+resolveHostIgnored().then((ignored) => {
   serverIgnored = ignored;
   if (ignored) renderIgnoredPill();
   else startTravAlarm();
