@@ -133,25 +133,30 @@ function preparedRaidRateReader(points, valueKey) {
 	};
 }
 
+/** Window length in hours for each change column (1h, 3h, 1d, 7d). */
+const NOW_RATE_WINDOW_HOURS = [1, 3, 24, 168];
+
 /**
- * Average bounty gained per hour between each reference point and now.
+ * Average bounty gained per hour over the exact trailing 1h, 3h, 1d and 7d.
  * Uses the reset-unwrapped bounty total, so daily resets do not go negative.
+ * A window older than the saved history averages over the history it has.
  *
  * @param {Array<Object>} history - Saved history points.
  * @param {Object} data - Latest snapshot.
- * @param {Array<Object|null>} refs - Reference point per change column.
  * @returns {Array<number|null>}
  */
-function bountyRatesPerHour(history, data, refs) {
+function bountyRatesPerHour(history, data) {
 	const samples = prepareHistory([...history.filter((p) => p.timestamp !== data.timestamp), data])
 		.filter((point) => Number.isFinite(point.valBountyTotal))
 		.map((point) => ({ timestamp: point.timestamp, value: point.valBountyTotal }));
-	const end = cumulativeAt(samples, data.timestamp);
-	return refs.map((ref) => {
-		if (!Number.isFinite(ref?.timestamp) || !Number.isFinite(data.timestamp)) return null;
-		const hours = (data.timestamp - ref.timestamp) / 3_600_000;
-		const start = cumulativeAt(samples, ref.timestamp);
-		if (hours <= 0 || start == null || end == null) return null;
+	const endTime = data.timestamp;
+	const end = cumulativeAt(samples, endTime);
+	return NOW_RATE_WINDOW_HOURS.map((windowHours) => {
+		if (!Number.isFinite(endTime) || end == null) return null;
+		const startTime = Math.max(endTime - windowHours * 3_600_000, samples[0].timestamp);
+		const hours = (endTime - startTime) / 3_600_000;
+		const start = cumulativeAt(samples, startTime);
+		if (hours <= 0 || start == null) return null;
 		return Math.round(Math.max(0, end - start) / hours);
 	});
 }
@@ -617,7 +622,7 @@ function renderGeneral(data, deltaCells, history, refs) {
 	add("Prod / Hour", "rankProd", "valProd", grossProdOf, incomeParts(raidRate, raidingRate));
 	add("Prod so Far", "rankProdSoFar", "valProdSoFar", undefined, [
 		{ name: "Fields", read: fieldsSoFarOf },
-		{ name: "Bounty", read: bountyOf, cells: () => bountyRatesPerHour(history, data, refs).map((rate) => ({ rank: null, val: describeRate(rate) })) },
+		{ name: "Bounty", read: bountyOf, cells: () => bountyRatesPerHour(history, data).map((rate) => ({ rank: null, val: describeRate(rate) })) },
 	]);
 	add("CP / Day", "rankCp", "cpProd");
 	add("Total CP", "rankCpSoFar", "valCpSoFar");

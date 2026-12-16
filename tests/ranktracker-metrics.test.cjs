@@ -202,15 +202,21 @@ test('renamed raiding metrics keep the storage labels used by existing saved gro
   ]);
 });
 
-test('Prod so Far bounty columns show the raiding average per hour since each reference, across daily resets', () => {
+test('Prod so Far bounty columns show the raiding average per hour over the trailing 1h, 3h, 1d and 7d, across daily resets', () => {
   const run = load();
   const rates = run(`bountyRatesPerHour(
     [{ timestamp: 0, valBounty: 1000 }, { timestamp: ${HOUR}, valBounty: 3000 }],
-    { timestamp: ${3 * HOUR}, valBounty: 500 },
-    [{ timestamp: ${HOUR} }, { timestamp: 0 }, null, { timestamp: ${3 * HOUR} }]
+    { timestamp: ${3 * HOUR}, valBounty: 500 }
   )`);
-  // Totals 1000 → 3000 → 3500 (reset to 500). 500 over 2h; 2500 over 3h; no ref; zero span.
-  assert.deepEqual(JSON.parse(JSON.stringify(rates)), [250, 833, null, null]);
+  // Totals 1000 → 3000 → 3500 (reset to 500). Last 1h: 250; last 3h: 2500/3;
+  // 1d and 7d reach past the history, so they average its 3h.
+  assert.deepEqual(JSON.parse(JSON.stringify(rates)), [250, 833, 833, 833]);
+  const dense = run(`bountyRatesPerHour(
+    [{ timestamp: 0, valBounty: 0 }, { timestamp: ${2 * HOUR}, valBounty: 0 }, { timestamp: ${3 * HOUR}, valBounty: 6000 }],
+    { timestamp: ${4 * HOUR}, valBounty: 7000 }
+  )`);
+  // Last 1h gained 1000; last 3h gained 7000; 1d and 7d average the 4h of history.
+  assert.deepEqual(JSON.parse(JSON.stringify(dense)), [1000, 2333, 1750, 1750]);
   const cell = run('describeRate(1234)');
   assert.equal(cell.text, '1,234/h');
   assert.equal(run('describeRate(null).text'), '—');
