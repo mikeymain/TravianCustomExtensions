@@ -198,15 +198,17 @@ test("cooldown badges update with the live countdown", async (t) => {
 	p.tick(120000);
 	assert.notEqual(p.w.document.querySelector(".timer-tag").textContent, before);
 });
-test("focused celebration controls visibly stay mutually exclusive", async (t) => {
+test("a focused large party queues after the planned small one", async (t) => {
 	const p = await popup();
 	t.after(p.close);
 	const large = p.w.document.querySelector(".lc-check");
 	large.focus();
 	large.click();
 	await p.flush();
-	assert.equal(p.w.document.querySelector(".lc-check").checked, true);
-	assert.equal(p.w.document.querySelector(".sc-check").checked, false);
+	const doc = p.w.document;
+	assert.equal(doc.querySelector(".lc-check").checked, true);
+	assert.equal(doc.querySelector(".sc-check").checked, true);
+	assert.match(doc.querySelector(".timer-tag").textContent, /^Small: .* · Large: /);
 });
 test("raising a focused TH control to 10 immediately enables large parties", async (t) => {
 	const p = await popup({
