@@ -1,7 +1,7 @@
 // Combat simulator Clear all.
 // Adds a "Clear all" button next to "Play as defender" on the rally point
-// combat simulator. A trusted click empties every unit count box (attacker
-// and defender). Hero, buildings and village stay as they are.
+// combat simulator. A trusted click empties every troop count box (attacker
+// and defender). Smithy levels, hero, buildings and village stay as they are.
 //
 // Compliance note: reads trusted clicks only. Writes input values with the
 // native setter and dispatches input so the game's own form state updates.
@@ -9,7 +9,7 @@
 // game's own button class and carries no extension class, id or attribute; it
 // is tracked in this closure and removed on destroy.
 (function () {
-	const UNIT_INPUTS = '#combatSimulator input[name^="unit"]';
+	const UNIT_INPUTS = '#combatSimulator tr.troopUnits input[name^="unit"]';
 	const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
 
 	let button = null;

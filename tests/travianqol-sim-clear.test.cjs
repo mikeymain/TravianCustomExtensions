@@ -11,8 +11,11 @@ function harness(url = 'https://ts8.x1.europe.travian.com/building?id=16&tt=3') 
 	const dom = new JSDOM(
 		`<div id="content"><div id="combatSimulator"><form>
 			<div id="switchRoleWrapper"><button class="switch textButtonV1">Play as defender</button></div>
-			<div class="role attacker"><input name="unit1" value="343"><input name="unit10" value="1"><input type="checkbox" name="hero" checked></div>
-			<div class="role defender"><input name="unit1" value="5"><input name="wall" value="20"></div>
+			<div class="role attacker"><table>
+				<tr class="troopUnits"><td><input name="unit1" value="343"></td><td><input name="unit10" value="1"></td></tr>
+				<tr class="troopLevels"><td class="t1"><input name="unit1" value="7"></td></tr>
+			</table><input type="checkbox" name="hero" checked></div>
+			<div class="role defender"><table><tr class="troopUnits"><td><input name="unit1" value="5"></td></tr></table><input name="wall" value="20"></div>
 		</form></div></div>`,
 		{ url, runScripts: 'outside-only' },
 	);
@@ -38,7 +41,7 @@ test('adds Clear all beside the role switch', () => {
 	assert.equal(b.type, 'button');
 });
 
-test('trusted click empties unit boxes only and fires input', () => {
+test('trusted click empties troop counts only, not smithy levels', () => {
 	const { doc, trustedClick } = harness();
 	let inputs = 0;
 	doc.addEventListener('input', () => inputs++);
@@ -47,7 +50,8 @@ test('trusted click empties unit boxes only and fires input', () => {
 	b.click();
 	assert.equal(doc.querySelector('.attacker [name=unit1]').value, '343');
 	trustedClick();
-	for (const el of doc.querySelectorAll('[name^=unit]')) assert.equal(el.value, '');
+	for (const el of doc.querySelectorAll('.troopUnits [name^=unit]')) assert.equal(el.value, '');
+	assert.equal(doc.querySelector('.troopLevels [name=unit1]').value, '7', 'smithy level kept');
 	assert.equal(inputs, 3);
 	assert.equal(doc.querySelector('[name=wall]').value, '20');
 	assert.ok(doc.querySelector('[name=hero]').checked);
