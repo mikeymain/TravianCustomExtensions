@@ -215,3 +215,25 @@ test('the Def control uses cavalry defence when most of the list troops are cava
     assert.ok([...doc.querySelectorAll('._vpfl-animals')].some(el => /Def 43/.test(el.textContent)));
   } finally { h.close(); }
 });
+
+test('detected and failed spies get their own Last raid icon class from stored report types', async () => {
+  const raid = (id, state) => `<tr class="slot"><td class="target"><a href="/karte.php?x=1&amp;y=2">V</a></td>
+    <td class="lastRaid"><div class="lastRaidWrapper"><a class="lastRaidReport " href="/report?id=${id}|abc"><i class="lastRaidState ${state}"></i><span class="value">1:00</span></a></div></td></tr>`;
+  const content = `<div class="buildRallyPointFarmList"><table class="slots"><tbody>
+    ${raid(16, 'undefined')}${raid(17, 'undefined')}${raid(15, 'spy_small')}${raid(99, 'undefined')}
+  </tbody></table></div>`;
+  const h = harness('/build.php?gid=16&tt=99', { [`ob_${host}`]: {}, [`rt_${host}`]: { 16: 16, 17: 17, 15: 15 } }, content);
+  try {
+    await wait(20);
+    const icons = [...h.w.document.querySelectorAll('i.lastRaidState')].map(i => i.className);
+    assert.deepEqual(icons, [
+      'lastRaidState undefined spy_detected_small',
+      'lastRaidState undefined spy_failed_small',
+      'lastRaidState spy_small',
+      'lastRaidState undefined',
+    ]);
+    h.update(`rt_${host}`, { 16: 17 });
+    await wait(20);
+    assert.equal(h.w.document.querySelector('i.lastRaidState').className, 'lastRaidState undefined spy_failed_small');
+  } finally { h.close(); }
+});

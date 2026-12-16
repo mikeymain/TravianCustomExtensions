@@ -11,11 +11,13 @@
   const browser = globalThis.browser ?? chrome; // eslint-disable-line no-undef
   const BONUS_KEY = "ob_" + location.hostname;
   const DB_KEY = "db_" + location.hostname;
+  const REPORT_TYPES_KEY = "rt_" + location.hostname; // report-types.js
   const BIDI = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g;
 
   let bonuses = null; // { "x|y": "4:50" }
   let knownOases = new Set();
   let scans = new Map();
+  let reportTypes = {}; // { reportId: iReport number }
   let timer = 0;
   let defenceSort = false;
   let direction = 1;
@@ -152,8 +154,23 @@
 
   // Idempotent: a row whose badge already matches is left untouched, so the
   // mutations this causes settle instead of re-triggering the observer.
+  // The game has no Last raid icon for detected (iReport16) or failed
+  // (iReport17) spies; report-types.js learns them from the report list.
+  const SPY_CLASSES = { 16: "spy_detected_small", 17: "spy_failed_small" };
+
+  function markSpies() {
+    for (const icon of document.querySelectorAll("td.lastRaid a.lastRaidReport > i.lastRaidState")) {
+      const id = icon.parentElement.getAttribute("href")?.match(/[?&]id=(\d+)/)?.[1];
+      const want = SPY_CLASSES[id && reportTypes[id]] || "";
+      for (const cls of Object.values(SPY_CLASSES)) {
+        if (icon.classList.contains(cls) !== (cls === want)) icon.classList.toggle(cls, cls === want);
+      }
+    }
+  }
+
   function decorate() {
     if (!bonuses) return;
+    markSpies();
     const modes = new Map();
     for (const row of document.querySelectorAll("table.slots tr.slot")) {
       const table = row.closest("table.slots");
@@ -302,10 +319,12 @@
   }
 
   function load() {
-    browser.storage.local.get([BONUS_KEY, DB_KEY, SCAN_DATA_KEY]).then((data) => {
+    browser.storage.local.get([BONUS_KEY, DB_KEY, SCAN_DATA_KEY, REPORT_TYPES_KEY]).then((data) => {
       const entries = data?.[SCAN_DATA_KEY];
       scans = new Map(Array.isArray(entries) ? entries.filter(e => Array.isArray(e) && e[0] === `${e[1]?.x}|${e[1]?.y}`) : []);
       bonuses = data?.[BONUS_KEY] || {};
+      const types = data?.[REPORT_TYPES_KEY];
+      reportTypes = types && typeof types === "object" ? types : {};
       knownOases = new Set(Array.isArray(data?.[DB_KEY]) ? data[DB_KEY] : []);
       decorate();
     });
@@ -314,7 +333,7 @@
   load();
   // Pick up bonuses recorded in a map tab while this farm list is open.
   browser.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && (changes[BONUS_KEY] || changes[DB_KEY] || changes[SCAN_DATA_KEY])) load();
+    if (area === "local" && (changes[BONUS_KEY] || changes[DB_KEY] || changes[SCAN_DATA_KEY] || changes[REPORT_TYPES_KEY])) load();
   });
   // React re-renders rows on list refresh, expand and village switch.
   const root = document.querySelector(".buildRallyPointFarmList") || document.getElementById("content") || document.body;
