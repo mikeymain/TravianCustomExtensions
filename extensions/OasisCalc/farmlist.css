@@ -95,8 +95,18 @@ th.target button[data-vpfl-def] {
 th.target button[data-vpfl-def]:hover,
 th.target button[data-vpfl-def][aria-pressed="true"] { text-decoration: underline; }
 
-/* A few px between the target column and the troops and last raid columns. */
+/* Distance, troops and last raid shrink to their content and sit close
+   together; the freed width goes to the target column. */
+table.slots th.distance, table.slots td.distance,
 table.slots th.troops, table.slots td.troops,
-table.slots th.lastRaid, table.slots td.lastRaid { padding-left: 12px !important; }
+table.slots th.lastRaid, table.slots td.lastRaid { width: 1px !important; }
+table.slots th.distance, table.slots td.distance { padding-left: 4px !important; padding-right: 4px !important; }
+table.slots td.distance { text-align: left !important; }
+table.slots th.troops, table.slots td.troops,
+table.slots th.lastRaid, table.slots td.lastRaid { padding-left: 6px !important; }
+table.slots th.troops, table.slots td.troops,
+table.slots td.lastRaid { padding-right: 0 !important; }
+table.slots th.contextMenu, table.slots td.openContextMenu { width: 1px !important; }
+table.slots td.openContextMenu > a { padding-left: 2px !important; }
 
 table.slots td.population[hidden] { display: none !important; }
