@@ -97,7 +97,8 @@ test('settings tab shows per-list totals and follows the interval', async () => 
   for (const f of ['features/farmlist-troops-needed/core.js', 'options/troops-needed.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   await wait(10);
   const count = () => w.document.querySelector('.tn__unit-count').textContent;
-  assert.equal(w.document.querySelector('.tn__name').textContent, 'Oases');
+  assert.equal(w.document.querySelector('.tn__list--total .tn__name').textContent, 'Total');
+  assert.equal(w.document.querySelector('.tn__list:not(.tn__list--total) .tn__name').textContent, 'Oases');
   // 19 fields at 19/h = 2 h round trip; default 10 min -> 12 copies of 5.
   assert.equal(count(), '60');
   const input = w.document.querySelector('.tn__list .tn__input');
@@ -121,4 +122,18 @@ test('settings tab shows per-list totals and follows the interval', async () => 
   await wait(10);
   assert.equal(count(), '10');
   assert.equal(w.document.querySelector('.tn__off'), null);
+});
+
+test('totalUnits sums the same unit across lists', () => {
+  const w = { document: { getElementById: () => null } };
+  vm.runInNewContext(fs.readFileSync(path.join(dir, 'options/troops-needed.js'), 'utf8'), { window: w, document: w.document });
+  const totals = w.TravianQoLTroopsNeededTab.totalUnits([
+    [{ tribe: 3, t: 4, count: 74 }, { tribe: 3, t: 6, count: 74 }],
+    [{ tribe: 3, t: 4, count: 7 }, { tribe: 3, t: 1, count: 300 }],
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(totals)), [
+    { tribe: 3, t: 1, count: 300 },
+    { tribe: 3, t: 4, count: 81 },
+    { tribe: 3, t: 6, count: 74 },
+  ]);
 });

@@ -71,6 +71,18 @@
 		return row;
 	}
 
+	/** Sums unit counts across lists: [{ tribe, t, count }] sorted by tribe then unit. */
+	function totalUnits(unitLists) {
+		const sum = new Map();
+		for (const units of unitLists) {
+			for (const { tribe, t, count } of units) {
+				const id = `${tribe}|${t}`;
+				sum.set(id, { tribe, t, count: (sum.get(id)?.count || 0) + count });
+			}
+		}
+		return [...sum.values()].sort((a, b) => a.tribe - b.tribe || a.t - b.t);
+	}
+
 	function render(root, lists, host, settings, save) {
 		const core = window.TravianQoLTroopsNeeded;
 		const troopSpeed = core.serverTroopSpeed(host);
@@ -82,10 +94,12 @@
 			save({ off });
 		};
 		const isOff = (list) => !!settings.off[`${host}|${list.listId}`];
-		const cards = lists.filter((list) => !isOff(list)).map((list) => {
+		const onLists = lists.filter((list) => !isOff(list)).map((list) => {
 			const key = `${host}|${list.listId}`;
 			const intervalMin = settings.intervals[key] ?? DEFAULT_INTERVAL_MIN;
-			const needs = core.listNeeds(list.slots, { intervalMin, troopSpeed, tsLevel });
+			return { list, key, intervalMin, needs: core.listNeeds(list.slots, { intervalMin, troopSpeed, tsLevel }) };
+		});
+		const cards = onLists.map(({ list, key, intervalMin, needs }) => {
 			const card = el('section', 'tn__list');
 			const head = el('header', 'tn__head');
 			head.append(
@@ -108,7 +122,17 @@
 			details.append(el('summary', 'tn__meta', `Off (${offLists.length})`), ...offLists.map((list) => offRow(list, setOff(`${host}|${list.listId}`))));
 			rest.push(details);
 		}
-		root.replaceChildren(...cards, ...rest);
+		const totals = totalUnits(onLists.map((entry) => entry.needs.units));
+		const head = [];
+		if (totals.length) {
+			const card = el('section', 'tn__list tn__list--total');
+			const units = el('div', 'tn__units');
+			units.append(...totals.map(unitChip));
+			card.append(el('header', 'tn__head', null), units);
+			card.firstChild.append(el('h2', 'tn__name', 'Total'), el('span', 'tn__meta', `${onLists.length} list${onLists.length === 1 ? '' : 's'}`));
+			head.push(card);
+		}
+		root.replaceChildren(...head, ...cards, ...rest);
 	}
 
 	async function init() {
@@ -151,6 +175,6 @@
 		draw();
 	}
 
-	window.TravianQoLTroopsNeededTab = { listsFor };
+	window.TravianQoLTroopsNeededTab = { listsFor, totalUnits };
 	if (document.getElementById('tn-root')) init();
 })();
