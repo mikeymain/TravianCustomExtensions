@@ -54,17 +54,42 @@
 		return chip;
 	}
 
+	function listSwitch(name, on, onChange) {
+		const input = el('input', 'switch');
+		input.type = 'checkbox';
+		input.checked = on;
+		input.setAttribute('aria-label', `Use ${name}`);
+		input.addEventListener('change', () => onChange(input.checked));
+		return input;
+	}
+
+	function offRow(list, setOn) {
+		const row = el('section', 'tn__list tn__list--off');
+		const head = el('header', 'tn__head');
+		head.append(listSwitch(list.name, false, setOn), el('h2', 'tn__name', list.name));
+		row.append(head);
+		return row;
+	}
+
 	function render(root, lists, host, settings, save) {
 		const core = window.TravianQoLTroopsNeeded;
 		const troopSpeed = core.serverTroopSpeed(host);
 		const tsLevel = settings.ts[host] ?? 0;
-		const cards = lists.map((list) => {
+		const setOff = (key) => (on) => {
+			const off = { ...settings.off };
+			if (on) delete off[key];
+			else off[key] = true;
+			save({ off });
+		};
+		const isOff = (list) => !!settings.off[`${host}|${list.listId}`];
+		const cards = lists.filter((list) => !isOff(list)).map((list) => {
 			const key = `${host}|${list.listId}`;
 			const intervalMin = settings.intervals[key] ?? DEFAULT_INTERVAL_MIN;
 			const needs = core.listNeeds(list.slots, { intervalMin, troopSpeed, tsLevel });
 			const card = el('section', 'tn__list');
 			const head = el('header', 'tn__head');
 			head.append(
+				listSwitch(list.name, true, setOff(key)),
 				el('h2', 'tn__name', list.name),
 				el('span', 'tn__meta', `${needs.slots} slots · longest round trip ${core.fmtDuration(needs.longest)}`),
 				numberField('Every (min)', intervalMin, 1, 1440, (v) => save({ intervals: { ...settings.intervals, [key]: clampInt(v, 1, 1440, DEFAULT_INTERVAL_MIN) } })),
@@ -76,7 +101,14 @@
 			if (needs.skipped) card.append(el('p', 'tn__warn', `${needs.skipped} slot${needs.skipped === 1 ? '' : 's'} not counted: unknown troops or distance.`));
 			return card;
 		});
-		root.replaceChildren(...cards);
+		const offLists = lists.filter(isOff);
+		const rest = [];
+		if (offLists.length) {
+			const details = el('details', 'tn__off');
+			details.append(el('summary', 'tn__meta', `Off (${offLists.length})`), ...offLists.map((list) => offRow(list, setOff(`${host}|${list.listId}`))));
+			rest.push(details);
+		}
+		root.replaceChildren(...cards, ...rest);
 	}
 
 	async function init() {
@@ -87,7 +119,7 @@
 		const Server = window.TravianQoLServer;
 		let data = await chrome.storage.local.get([SLOTS_KEY, SETTINGS_KEY]);
 		await Server.ready;
-		const settingsOf = () => ({ intervals: {}, ts: {}, ...(data[SETTINGS_KEY] || {}) });
+		const settingsOf = () => ({ intervals: {}, ts: {}, off: {}, ...(data[SETTINGS_KEY] || {}) });
 		const save = (patch) => chrome.storage.local.set({ [SETTINGS_KEY]: { ...settingsOf(), ...patch } });
 
 		function draw() {

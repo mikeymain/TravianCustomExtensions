@@ -106,4 +106,19 @@ test('settings tab shows per-list totals and follows the interval', async () => 
   await wait(10);
   assert.equal(count(), '10');
   assert.equal(local['travianQoL.troopsNeeded'].intervals[`${host}|7`], 60);
+
+  // Switching a list off moves it to the collapsed Off section without totals.
+  const sw = w.document.querySelector('.tn__list .switch');
+  sw.checked = false;
+  sw.dispatchEvent(new w.Event('change'));
+  await wait(10);
+  assert.equal(local['travianQoL.troopsNeeded'].off[`${host}|7`], true);
+  assert.equal(w.document.querySelector('.tn__unit-count'), null);
+  assert.equal(w.document.querySelector('.tn__off summary').textContent, 'Off (1)');
+  const back = w.document.querySelector('.tn__list--off .switch');
+  back.checked = true;
+  back.dispatchEvent(new w.Event('change'));
+  await wait(10);
+  assert.equal(count(), '10');
+  assert.equal(w.document.querySelector('.tn__off'), null);
 });
