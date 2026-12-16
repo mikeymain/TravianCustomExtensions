@@ -250,9 +250,14 @@ test('Robbers breakdown shows Raiding then Animals; PvE is not collapsible; expa
   // 1h animal resources gain: 4,000 - 3,200.
   assert.equal(animals.querySelector('td.delta .d-rank').title, '+800');
 
-  const fields = document.querySelector('#general-body tr.row--part');
-  assert.equal(fields.querySelector('.metric-name').textContent, 'Fields');
+  const generalParts = [...document.querySelectorAll('#general-body tr.row--part')];
+  const part = name => generalParts.find(r => r.querySelector('.metric-name').textContent === name);
+  const fields = part('Fields');
   assert.equal(fields.querySelector('td.delta .d-rank').title, '+9,000');
+  // Bounty keeps its total; columns show the raiding average: 1,000 gained over 1h.
+  const bounty = part('Bounty');
+  assert.equal(bounty.querySelector('.value-main').textContent, '3,000');
+  assert.equal(bounty.querySelector('td.delta .d-rank').textContent, '1,000/h');
 
   const robToggle = document.querySelector('#weekly-body .metric-toggle');
   robToggle.dispatchEvent(new document.defaultView.Event('click', { bubbles: true }));

@@ -104,10 +104,6 @@ const NOW_BREAKDOWNS = {
 		{ name: "Raiding", read: raidingOf },
 		{ name: "Animals", read: pveResourcesOf },
 	],
-	rankProdSoFar: [
-		{ name: "Fields", read: fieldsSoFarOf },
-		{ name: "Bounty", read: bountyOf },
-	],
 };
 
 /** Hours in the trailing window used for raid income per hour. */
@@ -135,6 +131,35 @@ function preparedRaidRateReader(points, valueKey) {
 		const gain = rollingWindowGain(samples, [snapshot.timestamp], NOW_RAID_WINDOW_HOURS * 3_600_000)[0];
 		return gain == null ? null : Math.round(gain / NOW_RAID_WINDOW_HOURS);
 	};
+}
+
+/**
+ * Average bounty gained per hour between each reference point and now.
+ * Uses the reset-unwrapped bounty total, so daily resets do not go negative.
+ *
+ * @param {Array<Object>} history - Saved history points.
+ * @param {Object} data - Latest snapshot.
+ * @param {Array<Object|null>} refs - Reference point per change column.
+ * @returns {Array<number|null>}
+ */
+function bountyRatesPerHour(history, data, refs) {
+	const samples = prepareHistory([...history.filter((p) => p.timestamp !== data.timestamp), data])
+		.filter((point) => Number.isFinite(point.valBountyTotal))
+		.map((point) => ({ timestamp: point.timestamp, value: point.valBountyTotal }));
+	const end = cumulativeAt(samples, data.timestamp);
+	return refs.map((ref) => {
+		if (!Number.isFinite(ref?.timestamp) || !Number.isFinite(data.timestamp)) return null;
+		const hours = (data.timestamp - ref.timestamp) / 3_600_000;
+		const start = cumulativeAt(samples, ref.timestamp);
+		if (hours <= 0 || start == null || end == null) return null;
+		return Math.round(Math.max(0, end - start) / hours);
+	});
+}
+
+/** Delta cell for an hourly rate: "1,234/h". */
+function describeRate(rate) {
+	if (rate == null || !Number.isFinite(rate)) return { cls: "d--none", text: "—", title: "" };
+	return { cls: rate > 0 ? "d--up" : "d--flat", text: `${fmtCompact(rate)}/h`, title: `${fmtNum(rate)}/h` };
 }
 
 /** Production per hour plus raid income per hour; production alone without raid data. */
@@ -511,7 +536,7 @@ function renderUI(data, history) {
 
 	renderHero(data, generalRefs);
 	renderWeekly(data, deltaCells);
-	renderGeneral(data, deltaCells, history);
+	renderGeneral(data, deltaCells, history, generalRefs);
 	fitMetricsTable();
 
 	const playersEl = document.getElementById("players");
@@ -565,11 +590,11 @@ function breakdownRows(data, key, deltaCells, isTop10, parts = NOW_BREAKDOWNS[ke
 	return (parts || [])
 		.map((part) => ({ part, value: part.read(data) }))
 		.filter(({ value }) => value != null)
-		.map(({ part, value }) => breakdownRow(part.name, value, deltaCells(null, value, () => null, part.read, isTop10)));
+		.map(({ part, value }) => breakdownRow(part.name, value, part.cells ? part.cells() : deltaCells(null, value, () => null, part.read, isTop10)));
 }
 
 /** General ranking rows. */
-function renderGeneral(data, deltaCells, history) {
+function renderGeneral(data, deltaCells, history, refs) {
 	const body = document.getElementById("general-body");
 	if (!body) return;
 	const rows = [groupRow("General")];
@@ -590,7 +615,10 @@ function renderGeneral(data, deltaCells, history) {
 
 	add("Population", "rankPop", "valPop");
 	add("Prod / Hour", "rankProd", "valProd", grossProdOf, incomeParts(raidRate, raidingRate));
-	add("Prod so Far", "rankProdSoFar", "valProdSoFar");
+	add("Prod so Far", "rankProdSoFar", "valProdSoFar", undefined, [
+		{ name: "Fields", read: fieldsSoFarOf },
+		{ name: "Bounty", read: bountyOf, cells: () => bountyRatesPerHour(history, data, refs).map((rate) => ({ rank: null, val: describeRate(rate) })) },
+	]);
 	add("CP / Day", "rankCp", "cpProd");
 	add("Total CP", "rankCpSoFar", "valCpSoFar");
 	add("Offensive Strength", "rankOff", "pointsOff");
