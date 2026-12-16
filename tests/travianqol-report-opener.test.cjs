@@ -29,15 +29,18 @@ const GAME_BUTTONS = '<button class="markAllAsRead">Mark all as read</button>' +
 
 const order = (doc) => [...doc.querySelectorAll('.buttonWrapper button')].map((b) => b.id || b.className);
 
-test('inline layout: Open Unread goes right before Delete all', () => {
+test('Open Unread sits in a span with Delete all, out of the layout flow', () => {
 	const { doc } = harness(GAME_BUTTONS);
 	assert.deepEqual(order(doc), ['markAllAsRead', 'archive', '_ro-btn', 'delete']);
+	const btn = doc.getElementById('_ro-btn');
+	assert.equal(btn.parentElement.id, '_ro-group');
+	assert.equal(btn.style.position, 'absolute');
+	assert.equal(btn.style.right, '100%');
 });
 
-test('Delete all floated right: Open Unread floats right after it, showing left of it', () => {
+test('span copies Delete all placement (float right)', () => {
 	const { doc } = harness(GAME_BUTTONS, 'float:right');
-	assert.deepEqual(order(doc), ['markAllAsRead', 'archive', 'delete', '_ro-btn']);
-	assert.equal(doc.getElementById('_ro-btn').style.float, 'right');
+	assert.equal(doc.getElementById('_ro-group').style.float, 'right');
 });
 
 test('no Delete all button: falls back to after Archive', () => {
@@ -50,4 +53,6 @@ test('does not change the wrapper layout and destroy removes the button', () => 
 	assert.equal(doc.querySelector('.buttonWrapper').style.display, '');
 	feature.destroy();
 	assert.equal(doc.getElementById('_ro-btn'), null);
+	assert.equal(doc.getElementById('_ro-group'), null);
+	assert.deepEqual(order(doc), ['markAllAsRead', 'archive', 'delete']);
 });

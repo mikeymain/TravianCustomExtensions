@@ -8,8 +8,11 @@
 (function () {
 	let observer = null;
 	let frameId = null;
-	let movedMargin = null;
-	const MAX_GAP_PX = 8;
+	const GAP_PX = 4;
+	const PLACEMENT_PROPS = [
+		'float', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft',
+		'justifySelf', 'alignSelf', 'gridColumn', 'gridRow', 'order', 'verticalAlign',
+	];
 
 	function openAllUnread() {
 		const links = [];
@@ -50,22 +53,32 @@
 	}
 
 	// Put the button directly left of "Delete all reports" without moving it.
-	// Floated right: a later right float sits to the left of the earlier one.
-	// Otherwise insert before it; if a gap remains (flex auto margin), move
-	// the auto margin onto our button so both sit together on the right.
+	// Delete all goes into a span that copies its own placement (float, grid
+	// cell, margins), so the span sits exactly where Delete all sat. Our button
+	// is absolutely positioned inside that span, out of the layout flow, so no
+	// game button shifts, stretches or wraps.
 	function placeBeforeDelete(btn, del) {
-		if (getComputedStyle(del).float === 'right') {
-			btn.style.float = 'right';
-			del.after(btn);
-			return;
-		}
-		del.before(btn);
-		const gap = del.getBoundingClientRect().left - btn.getBoundingClientRect().right;
-		if (gap > MAX_GAP_PX) {
-			movedMargin = { el: del, value: del.style.marginLeft };
-			btn.style.marginLeft = 'auto';
-			del.style.marginLeft = '2px';
-		}
+		const cs = getComputedStyle(del);
+		const span = document.createElement('span');
+		span.id = '_ro-group';
+		span.style.cssText = 'position:relative;display:' +
+			(cs.display === 'block' ? 'block' : 'inline-block');
+		for (const p of PLACEMENT_PROPS) span.style[p] = cs[p];
+		btn.style.position = 'absolute';
+		btn.style.right = '100%';
+		btn.style.top = '0';
+		btn.style.marginRight = GAP_PX + 'px';
+		del.before(span);
+		span.append(btn, del);
+	}
+
+	// Undo placeBeforeDelete: Delete all back to its own spot, span removed.
+	function ungroup() {
+		const span = document.getElementById('_ro-group');
+		if (!span) return;
+		const del = span.querySelector('button:not(#_ro-btn)');
+		if (del) span.before(del);
+		span.remove();
 	}
 
 	// Insert an "Open Unread" button left of "Delete all reports"; fall back to
@@ -82,7 +95,7 @@
 		btn.type = 'button';
 		btn.className = 'textButtonV1 green'; // Reuse Travian's own button styling.
 		btn.innerText = 'Open Unread';
-		btn.style.cssText = 'width:auto;padding:0 10px;margin:0 2px;height:25px';
+		btn.style.cssText = 'width:auto;padding:0 10px;margin:0 2px;height:25px;white-space:nowrap';
 		btn.addEventListener('click', (e) => {
 			e.preventDefault();
 			openAllUnread();
@@ -130,8 +143,7 @@
 			frameId = null;
 			const btn = document.getElementById('_ro-btn');
 			if (btn) btn.remove();
-			if (movedMargin) movedMargin.el.style.marginLeft = movedMargin.value;
-			movedMargin = null;
+			ungroup();
 		},
 	});
 })();
