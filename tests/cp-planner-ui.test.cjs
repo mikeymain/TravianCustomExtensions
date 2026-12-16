@@ -303,8 +303,8 @@ test("a reached target shows the time it took to reach it", async (t) => {
 	const select = doc.querySelector("#targetSlot");
 	select.value = "8000";
 	select.dispatchEvent(new p.w.Event("change"));
-	// 5000 CP at 480 CP/d: 250 h ahead.
-	assert.equal(doc.querySelector("#totalAccount").textContent, "350h 0m");
+	// 5000 CP at 480 CP/d: 250 h ahead. Targets after the first read in days.
+	assert.equal(doc.querySelector("#totalAccount").textContent, "14d 14h 0m");
 });
 test("ETA history toggles a chart of logged ETAs for the selected target", async (t) => {
 	const log = [0, 1, 2].map((i) => ({

@@ -309,6 +309,9 @@
 	 * crossing for a reached target, the forecast for one still ahead.
 	 */
 	function renderTotals(now, target, result) {
+		// The first target is hours away; later ones read better in days.
+		const firstTarget = CP_REQUIREMENTS[normalizeSpeed(data?.speed)][1];
+		const inHours = !(target > firstTarget);
 		let settleAt = NaN;
 		if (target > 0 && result) {
 			if (result.currentCp >= target)
@@ -325,10 +328,11 @@
 			) return "—";
 
 			const totalMinutes = Math.floor((settleAt - start) / 60000);
-			const hours = Math.floor(totalMinutes / 60);
 			const minutes = totalMinutes % 60;
-
-			return `${hours}h ${minutes}m`;
+			if (inHours) return `${Math.floor(totalMinutes / 60)}h ${minutes}m`;
+			const days = Math.floor(totalMinutes / 1440);
+			const hours = Math.floor(totalMinutes / 60) % 24;
+			return `${days}d ${hours}h ${minutes}m`;
 		};
 
 		const account = since(data?.accountStart);
