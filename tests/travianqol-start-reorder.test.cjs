@@ -23,9 +23,9 @@ const sendFormat = (extra = {}) => ({
 });
 
 /** Minimal slot row with a data-slot-id and data-farm-list-id. */
-const slot = ({ id = '100', listId = '1', disabled = false, bounty = 50, units = [[3, 4, 2]], dist = '5.0' } = {}) =>
+const slot = ({ id = '100', listId = '1', disabled = false, checked = true, bounty = 50, units = [[3, 4, 2]], dist = '5.0' } = {}) =>
 	`<tr class="slot${disabled ? ' disabled' : ''}">
-	<td class="selection"><label class="checkbox"><input data-farm-list-id="${listId}" data-slot-id="${id}" type="checkbox"></label></td>
+	<td class="selection"><label class="checkbox"><input data-farm-list-id="${listId}" data-slot-id="${id}" type="checkbox"${checked ? ' checked' : ''}></label></td>
 	<td class="target"><a><span>T (0|0)</span></a></td>
 	<td class="troops"><div>${units.map(([tribe, t, n]) => `<span><i class="unit_small tribe${tribe} t${t}"></i><span class="value">${n}</span></span>`).join('')}</div></td>
 	<td class="lastRaid"><div class="lastRaidWrapper"><a class="lastRaidReport " href="/report?id=r${id}&amp;s=1"><i class="lastRaidState"></i><span class="value">04:38:03</span></a>
@@ -454,4 +454,39 @@ test('learner accepts a Start all request carrying every learned list', () => {
 		bodyTemplate: { action: 'farmList' },
 		listTemplate: {},
 	});
+});
+
+test('Start sends only the ticked targets', async () => {
+	const h = harness(
+		list(slot({ id: '100' }) + slot({ id: '200', checked: false }) + slot({ id: '300' })),
+		{ [FORMAT_KEY]: sendFormat() },
+	);
+	try {
+		await wait(20);
+		const ev = new h.w.MouseEvent('click', { bubbles: true, cancelable: true });
+		h.doc.querySelector('button.startFarmList').dispatchEvent(ev);
+		await wait(10);
+		assert.equal(h.fetches.length, 1);
+		const body = JSON.parse(h.fetches[0].opts.body);
+		assert.deepEqual(body.lists[0].targets, [100, 300]);
+	} finally {
+		h.close();
+	}
+});
+
+test('Start with nothing ticked is left to the game', async () => {
+	const h = harness(
+		list(slot({ id: '100', checked: false })),
+		{ [FORMAT_KEY]: sendFormat() },
+	);
+	try {
+		await wait(20);
+		const ev = new h.w.MouseEvent('click', { bubbles: true, cancelable: true });
+		h.doc.querySelector('button.startFarmList').dispatchEvent(ev);
+		await wait(10);
+		assert.equal(h.fetches.length, 0);
+		assert.ok(!ev.defaultPrevented, 'native click not blocked');
+	} finally {
+		h.close();
+	}
 });

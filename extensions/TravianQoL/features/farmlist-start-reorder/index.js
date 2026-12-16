@@ -48,8 +48,9 @@
 		if (!wrapper) return null;
 		const listIdEl = wrapper.querySelector('input[data-farm-list-id]');
 		const listId = listIdEl?.dataset?.farmListId ?? null;
+		// Only the ticked targets: the game's Start sends just those.
 		const rows = wrapper.querySelectorAll(
-			'tr.slot:not(.disabled) input[data-slot-id]',
+			'tr.slot:not(.disabled) input[data-slot-id]:checked',
 		);
 		const slotIds = [...rows].map((input) => input.dataset.slotId);
 		return { listId, slotIds };
@@ -68,7 +69,9 @@
 			if (!wrapper.querySelector('tr.slot')) return null;
 			const data = getListSlotIds(start);
 			if (!data || data.listId == null) return null;
-			if (data.slotIds.length) lists.push(data);
+			// A startable list with nothing ticked: leave Start all to the game.
+			if (!data.slotIds.length) return null;
+			lists.push(data);
 		}
 		return lists.length ? lists : null;
 	}
