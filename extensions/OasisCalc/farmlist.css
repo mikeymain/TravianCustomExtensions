@@ -32,6 +32,12 @@ tr._vpfl-oasis td.target > a { display: block; height: 20px; line-height: 20px; 
    the badge on line 2. What does not fit is clipped. */
 tr._vpfl-oasis td.target > a { display: flex; flex-wrap: nowrap; align-items: center; gap: 3px; overflow: hidden; }
 tr._vpfl-oasis td.target > a > * { flex: none; white-space: nowrap; display: inline; }
+/* The name is a bare text node (white-space: break-spaces) that wrapped onto
+   a clipped second line. farmlist.js copies it to data-vpfl-name; the copy
+   shrinks with an ellipsis so the coordinates always fit. */
+tr._vpfl-oasis td.target > a[data-vpfl-name] { font-size: 0; white-space: nowrap; }
+tr._vpfl-oasis td.target > a[data-vpfl-name]::before { content: attr(data-vpfl-name); font-size: 13px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+tr._vpfl-oasis td.target > a[data-vpfl-name] > * { font-size: 13px; }
 tr._vpfl-oasis ._vpfl-row { display: flex; flex-wrap: nowrap; align-items: center; white-space: nowrap; height: 22px; overflow: hidden; margin-left: -2px; }
 tr._vpfl-oasis ._vpfl-bonus, tr._vpfl-oasis ._vpfl-animals { height: 22px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
 tr._vpfl-oasis td.lastRaid .lastRaidReport { height: 20px; line-height: 20px; }

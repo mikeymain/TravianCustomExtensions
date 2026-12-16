@@ -168,6 +168,19 @@
     }
   }
 
+  // The game's target link holds the name as a bare text node, which cannot
+  // be truncated next to the coordinates. farmlist.css hides it and shows
+  // this copy, which shrinks with an ellipsis.
+  function markName(cell, isOasis) {
+    const link = cell.querySelector(":scope > a");
+    if (!link) return;
+    const name = isOasis ? [...link.childNodes]
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent).join("").trim() : "";
+    if (!name) { delete link.dataset.vpflName; return; }
+    if (link.dataset.vpflName !== name) link.dataset.vpflName = name;
+  }
+
   function decorate() {
     if (!bonuses) return;
     markSpies();
@@ -183,6 +196,7 @@
       const isOasis = !!bonus || scans.has(key) || knownOases.has(key) ||
         parseNum(row.querySelector("td.population")?.textContent) === 0;
       row.classList.toggle("_vpfl-oasis", isOasis);
+      markName(cell, isOasis);
       const pop = row.querySelector("td.population");
       if (pop && cell.nextElementSibling === pop) {
         cell.colSpan = isOasis ? 2 : 1;
