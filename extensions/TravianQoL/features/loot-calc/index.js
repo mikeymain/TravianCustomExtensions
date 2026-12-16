@@ -350,7 +350,9 @@
 	// Hero health lost, from the report's own combat strengths. Same raid
 	// formula as OasisCalc's calculateTroopMetrics (attacker loss share x 100);
 	// hero armor damage reduction is not on the report, so it is not applied.
-	function calcHeroHpLoss(statsTable) {
+	// A normal attack (not a raid) kills the whole losing side and costs the
+	// winner (weaker / stronger)^1.5 of its troops.
+	function calcHeroHpLoss(statsTable, raid = true) {
 		const row = statsTable.querySelector('td i.offence_medium')?.closest('tr');
 		const cells = row ? row.querySelectorAll('td') : [];
 		const atk = parseValueFromElement(cells[0]);
@@ -358,7 +360,7 @@
 		if (atk <= 0 || def <= 0) return null;
 		const stronger = atk > def;
 		const L = Math.pow(stronger ? def / atk : atk / def, 1.5);
-		const lossFrac = stronger ? L / (1 + L) : 1 / (1 + L);
+		const lossFrac = raid ? (stronger ? L / (1 + L) : 1 / (1 + L)) : (stronger ? L : 1);
 		return Math.max(0, Math.min(100, Math.round(lossFrac * 100)));
 	}
 	function createHeroHpRow(hpLoss) {
@@ -379,6 +381,30 @@
 			const hpLoss = calcHeroHpLoss(statsTable);
 			if (hpLoss != null) statsTable.appendChild(createHeroHpRow(hpLoss));
 		}
+	}
+	// ===== PLAYER REPORTS WITH OUR HERO =====
+	// The hero earns 1 XP per crop upkeep of the units killed, which the report
+	// shows as the defender's "Supply lost" (the second r5Big row).
+	function defenderSupplyLost(statsTable) {
+		const rows = [...statsTable.querySelectorAll('tr')].filter((row) => row.querySelector('td i.r5Big'));
+		const cell = rows[1]?.querySelectorAll('td')[1];
+		return cell ? parseValueFromElement(cell) : null;
+	}
+	function attackerHeroSent() {
+		const table = document.querySelector('.role.attacker table');
+		if (!table?.querySelector('tbody.units img.unit.uhero')) return false;
+		const counts = unitCounts(table, 'troopCount_small');
+		return (counts[counts.length - 1] ?? 0) > 0;
+	}
+	function applyHeroReport() {
+		const statsTable = document.querySelector('table.combatStatistic tbody');
+		if (!statsTable || statsTable.querySelector('.tlw-xp-row') || getNatureTable() || !attackerHeroSent()) return;
+		const xp = defenderSupplyLost(statsTable);
+		if (xp == null) return;
+		statsTable.appendChild(createXpRow(xp));
+		const raid = !/\battacks\b/i.test(document.querySelector('#reportWrapper .subject')?.textContent || '');
+		const hpLoss = calcHeroHpLoss(statsTable, raid);
+		if (hpLoss != null) statsTable.appendChild(createHeroHpRow(hpLoss));
 	}
 	function sumOasisResources() {
 		const wrappers = document.querySelectorAll('.inlineIconList.resourceWrapper');
@@ -485,6 +511,7 @@
 		if (!active) return;
 		if (!window.location.href.includes('/report')) return;
 		sumOasisResources();
+		applyHeroReport();
 		if (isAutoEnabled && autoUnitCap > 0) scanForReports();
 	}
 
