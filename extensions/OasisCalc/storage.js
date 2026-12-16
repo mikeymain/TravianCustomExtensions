@@ -332,6 +332,7 @@ const SETTING_FIELDS = [
   "_vpdmg-red",
   "_vphero-mounted",
   "_vpmax-hp",
+  "_vpmax-troops",
   "_vpts-lvl",
   "_vpspeed",
   "_vpcoords",
