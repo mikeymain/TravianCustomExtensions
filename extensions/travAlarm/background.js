@@ -748,24 +748,6 @@ function handleMessage(msg, sender, sendResponse) {
       runAlarmTick();
       break;
 
-    case "FARM_LISTS_STARTED": {
-      // A farm list was started on the page: restart this server's Farm List alarms.
-      if (typeof msg.serverTag !== "string" || !/^\[[^\]]+\]$/.test(msg.serverTag)) break;
-      const now = Date.now();
-      for (const a of alarms) {
-        if (a.customType !== "farmlist" || !(Number(a.recurring) > 0) ||
-            typeof a.name !== "string" || !a.name.endsWith(msg.serverTag)) continue;
-        const previousTime = a.scheduledTime;
-        a.scheduledTime = now + Number(a.recurring);
-        a.createdAt = now;
-        a.notified = false;
-        a.silenced = false;
-        logFarmRestart(a, "FARM_START", previousTime, sender);
-      }
-      runAlarmTick();
-      break;
-    }
-
     case "SILENCE_ALARM": {
       const silenceTarget = alarms.find((a) => a.id === msg.id);
       if (silenceTarget) {

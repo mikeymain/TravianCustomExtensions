@@ -178,11 +178,6 @@ function startLoops(firstAlarms) {
   // are ignored too: otherwise every open tab rescans, writes storage and
   // re-saves all alarms every second.
   let scanTimer = 0;
-  // The farm list countdowns rewrite their Start buttons every second.
-  const isFarmStartLabel = (node) => {
-    const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
-    return !!el?.closest("button.startFarmList");
-  };
   const isGameTick = (node) => {
     const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
     return !!el?.closest(GAME_TICK_SELECTOR);
@@ -194,8 +189,7 @@ function startLoops(firstAlarms) {
       (m) =>
         !timerWidget.contains(m.target) &&
         !tooltip?.contains(m.target) &&
-        !isGameTick(m.target) &&
-        !isFarmStartLabel(m.target),
+        !isGameTick(m.target),
     );
     if (external) {
       scanTimer = setTimeout(() => {
@@ -206,9 +200,6 @@ function startLoops(firstAlarms) {
   }).observe(document.body, { childList: true, subtree: true });
 
   scan();
-  if (FarmStart.isFarmListPage(document, location)) {
-    FarmStart.init({ api, doc: document, tag: serverTag });
-  }
 }
 
 // An ignored server gets no widget, scans or fetches — only the resume pill.

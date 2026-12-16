@@ -1,0 +1,25 @@
+/* Farm list Start buttons show the time left until the list is due.
+   The game's label stays in place, hidden, so the button keeps its size. */
+button.qol-fl-wait {
+	position: relative;
+	color: transparent !important;
+}
+button.qol-fl-wait > :not(.qol-fl-left) {
+	visibility: hidden !important;
+}
+button.qol-fl-wait > .qol-fl-left {
+	position: absolute;
+	inset: 0;
+	/* Above the game's ::before button face (z-index 2). */
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 13px;
+	font-weight: bold;
+	color: #fff;
+	text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}

@@ -6,7 +6,7 @@
 	},
 	"manifest_version": 3,
 	"name": "Travian QoL",
-	"version": "1.9.17",
+	"version": "1.9.18",
 	"description": "Collection of small quality-of-life tweaks for Travian. Each feature is independently toggleable.",
 	"permissions": ["storage", "contextMenus", "webRequest"],
 	"host_permissions": [
@@ -68,6 +68,8 @@
 				"features/farmlist-multi-select/index.js",
 				"features/farmlist-bounty-sort/index.js",
 				"features/farmlist-start-reorder/index.js",
+				"features/farmlist-start-timer/core.js",
+				"features/farmlist-start-timer/index.js",
 				"features/farmlist-raid-fill/core.js",
 				"features/farmlist-raid-fill/index.js",
 				"features/farmlist-oasis-kills/core.js",
@@ -116,7 +118,7 @@
 				"features/fnpc/index.js",
 				"content.js"
 			],
-			"css": ["features/loot-calc/styles.css", "features/auction-house/styles.css", "features/fnpc/styles.css", "features/npc-calculator/styles.css"],
+			"css": ["features/loot-calc/styles.css", "features/auction-house/styles.css", "features/fnpc/styles.css", "features/npc-calculator/styles.css", "features/farmlist-start-timer/styles.css"],
 			"run_at": "document_end"
 		},
 		{
