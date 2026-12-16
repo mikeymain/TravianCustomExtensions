@@ -43,8 +43,11 @@ test('span copies Delete all placement (float right)', () => {
 	assert.equal(doc.getElementById('_ro-group').style.float, 'right');
 });
 
-test('no Delete all button: falls back to after Archive', () => {
+test('no Delete all button: falls back to after Archive once parsed', async () => {
 	const { doc } = harness('<button class="archive">Archive</button><button class="x">Other</button>');
+	if (doc.readyState === 'loading') {
+		await new Promise((r) => doc.addEventListener('DOMContentLoaded', r, { once: true }));
+	}
 	assert.deepEqual(order(doc), ['archive', '_ro-btn', 'x']);
 });
 

@@ -8,6 +8,7 @@
 	const live = new Map(); // id -> feature (currently initialised)
 	const earlyBuildOrder = window.TravianQoL.earlyBuildOrder;
 	if (earlyBuildOrder) live.set(earlyBuildOrder.id, earlyBuildOrder);
+	for (const feature of window.TravianQoL.earlyFeatures || []) live.set(feature.id, feature);
 	window.TravianQoL.contentStarted = true;
 
 	function applyState(enabledMap) {

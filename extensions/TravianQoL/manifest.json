@@ -6,7 +6,7 @@
 	},
 	"manifest_version": 3,
 	"name": "Travian QoL",
-	"version": "1.9.25",
+	"version": "1.9.26",
 	"description": "Collection of small quality-of-life tweaks for Travian. Each feature is independently toggleable.",
 	"permissions": ["storage", "contextMenus", "webRequest"],
 	"host_permissions": [
@@ -144,7 +144,9 @@
 				"features/build-order/index.js",
 				"features/build-order/early.js",
 				"features/trade-route-production/core.js",
-				"features/trade-route-production/early.js"
+				"features/trade-route-production/early.js",
+				"features/report-opener/index.js",
+				"features/report-opener/early.js"
 			],
 			"run_at": "document_start"
 		},

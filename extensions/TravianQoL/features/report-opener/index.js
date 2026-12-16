@@ -89,6 +89,8 @@
 		const del = findDeleteAll();
 		const archiveBtn = document.querySelector('button.archive');
 		if (!del && !archiveBtn) return;
+		// While parsing, Delete all may not exist yet: wait instead of falling back.
+		if (!del && document.readyState === 'loading') return;
 
 		const btn = document.createElement('button');
 		btn.id = '_ro-btn';
@@ -116,7 +118,12 @@
 				injectButton();
 			});
 		});
-		observer.observe(document.body, { childList: true, subtree: true });
+		// Observe the whole document so the button can appear while the page is
+		// still parsing (early.js starts this at document_start).
+		observer.observe(document, { childList: true, subtree: true });
+		if (document.readyState === 'loading') {
+			document.addEventListener('DOMContentLoaded', injectButton, { once: true });
+		}
 		injectButton();
 	}
 
@@ -128,11 +135,7 @@
 			// Page-scope guard: only run on the reports page.
 			if (!/\/report/.test(location.pathname)) return;
 
-			if (document.body) {
-				start();
-			} else {
-				window.addEventListener('DOMContentLoaded', start, { once: true });
-			}
+			start();
 		},
 		destroy() {
 			if (observer) {
