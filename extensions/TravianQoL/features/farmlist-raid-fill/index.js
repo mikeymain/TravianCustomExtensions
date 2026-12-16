@@ -53,20 +53,33 @@
 	function render(row, list) {
 		const wrapper = row.querySelector('.lastRaidWrapper');
 		if (!wrapper) return;
-		const existing = wrapper.querySelector(`:scope > .${BADGE_CLASS}`);
+		let existing = wrapper.querySelector(`:scope > .${BADGE_CLASS}`);
 		const avg = core().averageFill(list);
 		if (avg === null) {
 			existing?.remove();
 			return;
 		}
 		const avgEl = wrapper.querySelector(':scope > .averageRaidBounty');
+		const tip = `Average of last ${Math.min(list.length, core().AVG_RAIDS)} of ${list.length} raids · last: ` + list.slice(-10).map((r) => `${Math.round(r.fill * 100)}%`).join(' · ');
+		// The game turns a title into its own tooltip and strips the attribute, so
+		// el.title reads '' afterwards. Compare against the text we wrote (dataset.tip),
+		// and swap in a fresh badge when it changes: rewriting a title on the same
+		// element stacks a second tooltip.
+		if (existing && existing.dataset.tip !== tip) {
+			existing.remove();
+			added.delete(existing);
+			existing = null;
+		}
 		const el = existing || (avgEl && createBadge(avgEl));
 		if (!el) return;
 		const icon = avg >= 0.99 ? 'bounty_full_small' : avg > 0 ? 'bounty_half_small' : 'bounty_empty_small';
 		setIfChanged(el.firstChild, 'className', icon);
 		setIfChanged(el.lastChild, 'textContent', `${Math.round(avg * 100)}%`);
 		setIfChanged(el.lastChild.style, 'color', avg < LOW_FILL ? LOW_COLOR : '');
-		setIfChanged(el, 'title', `Average of last ${Math.min(list.length, core().AVG_RAIDS)} of ${list.length} raids · last: ` + list.slice(-10).map((r) => `${Math.round(r.fill * 100)}%`).join(' · '));
+		if (el.dataset.tip !== tip) {
+			el.dataset.tip = tip;
+			el.title = tip;
+		}
 	}
 
 	function prune(all, now) {

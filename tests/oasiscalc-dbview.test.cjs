@@ -64,6 +64,25 @@ test('database rows filter by radius, type, garrison state, age and search text'
   assert.deepEqual(keys(f('{ query: "-3|" }')), ['-3|0']);
 });
 
+test('crop filter also matches 25% resource + 25% crop and 50% crop oases', () => {
+  const run = loadDbView();
+  run(`var rows = buildDbRows(['1|0', '2|0', '3|0', '4|0', '5|0'], new Map(), new Map([
+    ['1|0', '4:50'], ['2|0', '1:25,4:25'], ['3|0', '2:25,4:25'], ['4|0', '3:25,4:25'], ['5|0', '1:25']]), { x: 0, y: 0 });`);
+  const keys = type => [...run(`filterDbRows(rows, { query: '', type: '${type}', state: 'all', radius: 0, maxAge: Infinity }).map(r => r.key)`)];
+  assert.deepEqual(keys('4'), ['1|0', '2|0', '3|0', '4|0']);
+  assert.deepEqual(keys('1'), ['2|0', '5|0']);
+  assert.deepEqual(keys('2'), ['3|0']);
+});
+
+test('occupied state shows only oases recorded as occupied', () => {
+  const run = loadDbView();
+  run(`occupiedOases = new Set(['2|0']);
+    var rows = buildDbRows(['1|0', '2|0', '3|0'], new Map(), new Map(), { x: 0, y: 0 });`);
+  const keys = state => [...run(`filterDbRows(rows, { query: '', type: 'any', state: '${state}', radius: 0, maxAge: Infinity }).map(r => r.key)`)];
+  assert.deepEqual(keys('occupied'), ['2|0']);
+  assert.deepEqual(keys('all'), ['1|0', '2|0', '3|0']);
+});
+
 test('database rows sort by column with unknown values last', () => {
   const run = loadDbView();
   setupRows(run);

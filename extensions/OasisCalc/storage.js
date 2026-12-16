@@ -121,6 +121,24 @@ function saveOasisBonuses(batch) {
   return _bonusWrite;
 }
 
+// Same merge-on-write as bonuses. A null value removes an oasis that is free
+// again, so the occupied filter only lists oases last seen owned.
+let _occupiedWrite = Promise.resolve();
+function saveOccupiedOases(changes) {
+  _occupiedWrite = _occupiedWrite
+    .then(() => browser.storage.local.get(OCCUPIED_KEY))
+    .then((data) => {
+      const next = { ...(data?.[OCCUPIED_KEY] || {}) };
+      for (const [k, v] of Object.entries(changes)) {
+        if (v) next[k] = v;
+        else delete next[k];
+      }
+      return browser.storage.local.set({ [OCCUPIED_KEY]: next });
+    })
+    .catch(() => {});
+  return _occupiedWrite;
+}
+
 function clearDatabase() {
   if (confirm("Delete entire database?")) {
     knownOases.clear();
@@ -138,6 +156,42 @@ function updateDBCount() {
 
 // Routes Travian serves the rally point on (legacy and current).
 const RALLY_PATHS = ["/build.php", "/building"];
+
+// Stored per-village records (troops, smithy) are keyed by village id, because
+// two villages can share a name. Records saved before that were keyed by name.
+function villageRecordKey(village) {
+  return village.did ? String(village.did) : village.name;
+}
+
+function readVillageRecord(map, village) {
+  if (!map) return undefined;
+  if (village.did && map[village.did] !== undefined) return map[village.did];
+  // A name only identifies the village while no other village shares it.
+  const sameName = getVillages().filter((v) => v.name === village.name).length;
+  return sameName <= 1 ? map[village.name] : undefined;
+}
+
+// Id of the village the fetched page was rendered for, from its sidebar list.
+// Null when the page has no list or marks no village as active.
+function renderedVillageDid(doc) {
+  const entries = doc.querySelectorAll(
+    "#sidebarBoxVillagelist .listEntry, #sidebarBoxVillageList .listEntry, .villageList .listEntry",
+  );
+  for (const entry of entries) {
+    if (!entry.classList.contains("active") && !entry.querySelector(".active")) continue;
+    const href = entry.querySelector("a[href]")?.getAttribute("href") || "";
+    const m = href.match(/newdid=(\d+)|\/village\/(\d+)/);
+    if (m) return m[1] || m[2];
+  }
+  return null;
+}
+
+// A redirect can drop newdid and serve the village that was already active,
+// whose troops would then be stored under the requested one.
+function isOtherVillage(doc, did) {
+  const rendered = renderedVillageDid(doc);
+  return !!did && !!rendered && rendered !== String(did);
+}
 
 async function fetchVillageTroops(did) {
   const base = "/build.php?gid=16&tt=1&filter=3";
@@ -159,6 +213,9 @@ async function fetchVillageTroops(did) {
 
   if (!doc.querySelector("#build.gid16")) {
     throw new Error("Troops page unavailable (no rally point on the returned page)");
+  }
+  if (isOtherVillage(doc, did)) {
+    throw new Error("Troops page unavailable (the game served another village)");
   }
 
   const troops = {};
@@ -209,6 +266,8 @@ async function fetchVillageSmithy(did) {
   const res = await fetch(url, { credentials: "include" });
   const text = await res.text();
   const doc = new DOMParser().parseFromString(text, "text/html");
+  // Another village's levels must not be stored under this one.
+  if (isOtherVillage(doc, did)) return null;
 
   const container = doc.getElementById("build") || doc;
   const levels = {};
@@ -274,6 +333,11 @@ async function fetchAndStoreTroops() {
   try {
     const village = getActiveVillage();
     if (!village) return;
+    // Without an id the request returns whichever village the game has
+    // active, which is only this one when the sidebar marks it active.
+    if (!village.did && !village.active) {
+      throw new Error("Village id not found; switch to this village first");
+    }
 
     // Loading feedback while the village-overview fetch is in flight
     if (btn) {
@@ -289,21 +353,22 @@ async function fetchAndStoreTroops() {
     });
 
     // Merge into existing map so other villages' stored data is preserved
+    const key = villageRecordKey(village);
     const data = await browser.storage.local.get([TROOPS_KEY, SMITHY_KEY]);
     const troopsMap = data[TROOPS_KEY] || {};
-    troopsMap[village.name] = troops;
+    troopsMap[key] = troops;
     const obj = {};
     obj[TROOPS_KEY] = troopsMap;
 
     if (smithy) {
       const smithyMap = data[SMITHY_KEY] || {};
-      smithyMap[village.name] = smithy;
+      smithyMap[key] = smithy;
       obj[SMITHY_KEY] = smithyMap;
     }
     if (totals) obj[TOTALS_KEY] = totals;
-    browser.storage.local.set(obj);
+    await browser.storage.local.set(obj);
 
-    prefillTroopsFromStorage(village.name);
+    await prefillTroopsFromStorage(village);
     if (btn) btn.textContent = "Fetched ✓";
   } catch (err) {
     const reason = err?.message || String(err);
@@ -347,25 +412,42 @@ const SETTING_FIELDS = [
 // setting. Saves wait for the load, and other tabs' saves are applied here.
 let _settingsLoaded = false;
 let _lastSettingsJSON = null;
+// Last stored settings. A save starts from them, so a field whose control is
+// missing or has no valid choice yet keeps its stored value, not a default.
+let _lastSettings = {};
+// Saves this tab wrote whose storage.onChanged echo has not arrived. Echoes
+// can lag behind newer local edits; applying one would revert those edits.
+const _pendingOwnSaves = [];
+const MAX_PENDING_OWN_SAVES = 50;
+// Village (record key) the troop and smithy inputs currently show. Smithy
+// levels are saved only for it, so they never land under a village that was
+// just selected while the inputs still hold the previous one's levels.
+let _troopInputsKey = null;
+
+// A select with no matching option reads "" and must not replace a saved choice.
+function hasChoice(el) {
+  return !(el.tagName === "SELECT" && !el.value);
+}
 
 function saveSettings() {
   if (!_settingsLoaded) return;
-  const settings = {};
+  const settings = { ..._lastSettings };
   SETTING_FIELDS.forEach((id) => {
     const el = document.getElementById(id);
-    if (el) settings[id] = el.value;
+    if (el && hasChoice(el)) settings[id] = el.value;
   });
 
   const heroCheck = document.getElementById("_vptroop-hero");
   if (heroCheck) settings["_vptroop-hero"] = heroCheck.checked;
   const unitsBox = document.getElementById("_vpunits-box");
   if (unitsBox) settings["_vpunits-open"] = unitsBox.open;
-  settings["_vpescort-enabled"] = document.getElementById("_vpescort-enabled")?.checked || false;
-  settings["_vpescort-unit"] = document.getElementById("_vpescort-unit")?.value || "default";
+  const escortCheck = document.getElementById("_vpescort-enabled");
+  if (escortCheck) settings["_vpescort-enabled"] = escortCheck.checked;
+  const escortUnit = document.getElementById("_vpescort-unit");
+  if (escortUnit && hasChoice(escortUnit)) settings["_vpescort-unit"] = escortUnit.value;
 
-  const activeTab =
-    document.querySelector("._vptab.active")?.dataset.tab || "hero";
-  settings["_vpactive-tab"] = activeTab;
+  const activeTab = document.querySelector("._vptab.active")?.dataset.tab;
+  if (activeTab) settings["_vpactive-tab"] = activeTab;
 
   // Density is a panel class, not an input — persist it explicitly.
   settings["_vpdensity"] = getDensity();
@@ -377,7 +459,7 @@ function saveSettings() {
   }
 
   const previewUnit = document.getElementById("_vppreview-unit");
-  if (previewUnit) settings["_vppreview-unit"] = previewUnit.value;
+  if (previewUnit && hasChoice(previewUnit)) settings["_vppreview-unit"] = previewUnit.value;
 
   settings["_vpdisabled-units"] = Array.from(disabledUnits);
 
@@ -392,7 +474,12 @@ function saveSettings() {
   const json = JSON.stringify(settings);
   if (json !== _lastSettingsJSON) {
     _lastSettingsJSON = json;
+    _lastSettings = settings;
+    _pendingOwnSaves.push(json);
+    if (_pendingOwnSaves.length > MAX_PENDING_OWN_SAVES) _pendingOwnSaves.shift();
     browser.storage.local.set({ [SETTINGS_KEY]: settings }).catch((err) => {
+      const at = _pendingOwnSaves.indexOf(json);
+      if (at >= 0) _pendingOwnSaves.splice(at, 1);
       log(`Settings not saved: ${err?.message || err}`);
     });
   }
@@ -407,6 +494,8 @@ function saveSmithyForCurrentVillage() {
 
   const matched = getActiveVillage();
   if (!matched) return;
+  const key = villageRecordKey(matched);
+  if (key !== _troopInputsKey) return;
 
   const smithyLevels = {};
   TROOP_DATA[tribeId].units.forEach((unit) => {
@@ -416,7 +505,7 @@ function saveSmithyForCurrentVillage() {
 
   browser.storage.local.get(SMITHY_KEY).then((data) => {
     const allSmithy = data[SMITHY_KEY] || {};
-    allSmithy[matched.name] = smithyLevels;
+    allSmithy[key] = smithyLevels;
     const obj = {};
     obj[SMITHY_KEY] = allSmithy;
     browser.storage.local.set(obj);
@@ -431,12 +520,14 @@ function loadSettings() {
       // by the panel's defaults.
       _settingsLoaded = true;
       const settings = data?.[SETTINGS_KEY];
-      if (!settings) return;
-      _lastSettingsJSON = JSON.stringify(settings);
-      applySettings(settings);
+      if (settings) {
+        _lastSettingsJSON = JSON.stringify(settings);
+        _lastSettings = settings;
+        applySettings(settings);
+      }
       // Prefill troop inputs and smithy levels from stored data for the active village
       const matched = getActiveVillage();
-      if (matched) prefillTroopsFromStorage(matched.name);
+      if (matched) prefillTroopsFromStorage(matched);
     });
 }
 
@@ -447,8 +538,14 @@ browser.storage.onChanged?.addListener((changes, area) => {
   const settings = changes[SETTINGS_KEY].newValue;
   if (!settings) return;
   const json = JSON.stringify(settings);
+  const own = _pendingOwnSaves.indexOf(json);
+  if (own >= 0) {
+    _pendingOwnSaves.splice(own, 1);
+    return;
+  }
   if (json === _lastSettingsJSON) return;
   _lastSettingsJSON = json;
+  _lastSettings = settings;
   applySettings(settings);
   renderResults();
 });

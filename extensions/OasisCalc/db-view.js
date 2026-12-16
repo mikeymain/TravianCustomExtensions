@@ -73,6 +73,7 @@ function buildDbRows(keys, results, bonuses, origin) {
       ..._dbGarrison(animals),
       scannedAt: Number.isFinite(scannedAt) && scannedAt > 0 ? scannedAt : 0,
       types: parseBonusTypes(bonuses.get(key)),
+      occupied: typeof occupiedOases !== "undefined" && occupiedOases.has(key),
     });
   }
   return rows;
@@ -85,7 +86,7 @@ function _dbMatchesQuery(row, query) {
 }
 
 /**
- * filter: { query, type: "any"|"1".."4"|"none", state: "all"|"animals"|"nodata",
+ * filter: { query, type: "any"|"1".."4"|"none", state: "all"|"animals"|"nodata"|"occupied",
  *           radius: number (0 = no limit), minRadius: number (0 = no minimum),
  *           hideDouble: drop 25%+25% oases with a lumber, clay or iron bonus,
  *           maxAge: ms (Infinity = any) }
@@ -102,6 +103,7 @@ function filterDbRows(rows, filter, now = Date.now()) {
     if (filter.minRadius > 0 && row.dist < filter.minRadius) return false;
     if (filter.state === "animals" && row.count === 0) return false;
     if (filter.state === "nodata" && row.count > 0) return false;
+    if (filter.state === "occupied" && !row.occupied) return false;
     if (filter.type === "none" && row.types.length) return false;
     if (typeId && !row.types.some((t) => t.r === typeId)) return false;
     if (filter.hideDouble && _dbIsDoubleRes(row.types)) return false;
@@ -284,12 +286,17 @@ function openDbOases() {
 
 function _dbLoadBonuses(modal) {
   // Oasis types are saved by every map scan but not loaded on this page.
-  Promise.resolve(browser.storage.local.get(BONUS_KEY))
+  Promise.resolve(browser.storage.local.get([BONUS_KEY, OCCUPIED_KEY]))
     .then((data) => {
       const stored = data?.[BONUS_KEY];
-      if (!stored || typeof stored !== "object") return;
-      for (const [k, v] of Object.entries(stored)) {
-        if (typeof v === "string" && !oasisBonuses.has(k)) oasisBonuses.set(k, v);
+      if (stored && typeof stored === "object") {
+        for (const [k, v] of Object.entries(stored)) {
+          if (typeof v === "string" && !oasisBonuses.has(k)) oasisBonuses.set(k, v);
+        }
+      }
+      const occupied = data?.[OCCUPIED_KEY];
+      if (occupied && typeof occupied === "object") {
+        for (const k of Object.keys(occupied)) occupiedOases.add(k);
       }
       if (modal.style.display === "flex") renderDbList();
     })
@@ -317,6 +324,13 @@ function closeDatabaseView() {
 function initDatabaseView() {
   const tools = document.getElementById("_vpdb-tools");
   if (!tools) return;
+  const state = document.getElementById("_vpdb-state");
+  if (state && !state.querySelector('option[value="occupied"]')) {
+    const opt = document.createElement("option");
+    opt.value = "occupied";
+    opt.textContent = "Occupied";
+    state.appendChild(opt);
+  }
   document.getElementById("_vpdb-radius")?.addEventListener("change", saveSettings);
   document.getElementById("_vpdb-min")?.addEventListener("change", saveSettings);
   tools.addEventListener("input", (e) => {

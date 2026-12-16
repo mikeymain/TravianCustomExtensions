@@ -96,3 +96,16 @@ test('the send cap is the village total of the unit, lowered by Max troops', () 
   s.run('document.getElementById("_vpmax-troops").value = "0"');
   assert.equal(s.run('troopSendCap({ id: "u21" })'), 0);
 });
+
+test('occupied oases are tracked and cleared when seen free again', () => {
+  const s = setup();
+  const occ = { position: { x: 30, y: 10 }, title: '{k.bt}', text: '<a href="/profile/5">p</a>' };
+  const free = { position: { x: 30, y: 10 }, title: '{k.fo}', text: animals };
+  s.run(`var __occ = []; saveOccupiedOases = (c) => { __occ.push(c); };`);
+  s.run(`analyzeTiles(${JSON.stringify([occ])})`);
+  assert.equal(s.run('occupiedOases.has("30|10")'), true);
+  assert.ok(s.run('__occ[0]["30|10"]') > 0);
+  s.run(`analyzeTiles(${JSON.stringify([free])})`);
+  assert.equal(s.run('occupiedOases.has("30|10")'), false);
+  assert.equal(s.run('__occ[1]["30|10"]'), null);
+});

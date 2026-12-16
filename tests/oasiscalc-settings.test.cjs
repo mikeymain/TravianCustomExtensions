@@ -76,3 +76,47 @@ test('a save from another tab updates this tab, so its next save keeps those val
   const last = s.sets.at(-1)?.[s.key];
   assert.ok(!last || (last._vpradius === '40' && last._vpmode === 'DB'));
 });
+
+test('the echo of this tab\'s own earlier save does not revert newer edits', async () => {
+  const s = setupStorage({ ['cf_ts8.x1.europe.travian.com']: { _vpradius: '10', _vpmode: 'GRID' } });
+  await s.run('loadSettings()');
+  const radius = s.document.getElementById('_vpradius');
+  radius.value = '3';
+  s.run('saveSettings()');
+  radius.value = '35';
+  s.run('saveSettings()');
+  // storage.onChanged reports each save later, oldest first.
+  s.fire({ [s.key]: { newValue: s.sets[0][s.key] } });
+  assert.equal(radius.value, '35');
+  s.fire({ [s.key]: { newValue: s.sets[1][s.key] } });
+  assert.equal(radius.value, '35');
+  // A later save from another tab is still applied.
+  s.fire({ [s.key]: { newValue: { ...s.sets[1][s.key], _vpradius: '50' } } });
+  assert.equal(radius.value, '50');
+});
+
+test('a save keeps stored values for controls that are missing or have no valid choice', async () => {
+  const stored = { _vpradius: '25', _vpmode: 'DB', '_vpescort-unit': 'u24', '_vppreview-unit': 'u24', '_vptroop-u24': '120', '_vpactive-tab': 'troops' };
+  const s = setupStorage({ ['cf_ts8.x1.europe.travian.com']: stored });
+  s.document.body.insertAdjacentHTML('beforeend',
+    '<select id="_vpescort-unit"><option value="">Tribe not detected</option></select><select id="_vppreview-unit"></select>');
+  await s.run('loadSettings()');
+  s.document.getElementById('_vpradius').value = '31';
+  s.run('saveSettings()');
+  const saved = s.sets.at(-1)[s.key];
+  assert.equal(saved._vpradius, '31');
+  assert.equal(saved['_vpescort-unit'], 'u24');
+  assert.equal(saved['_vppreview-unit'], 'u24');
+  assert.equal(saved['_vptroop-u24'], '120');
+  assert.equal(saved['_vpactive-tab'], 'troops');
+});
+
+test('a failed write is not waited for as an echo', async () => {
+  const s = setupStorage({ ['cf_ts8.x1.europe.travian.com']: { _vpradius: '10', _vpmode: 'GRID' } });
+  await s.run('loadSettings()');
+  s.run('chrome.storage.local.set = async () => { throw new Error("quota"); }');
+  s.document.getElementById('_vpradius').value = '40';
+  s.run('saveSettings()');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(s.run('_pendingOwnSaves.length'), 0);
+});

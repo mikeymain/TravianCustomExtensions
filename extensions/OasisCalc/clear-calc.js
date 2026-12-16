@@ -54,12 +54,15 @@
     const tribe = TROOP_DATA[detectTribe()];
     const unitId = tribe ? selectedTroopUnit(tribe)?.id : null;
     const settings = ["_vppreview-unit", "_vprisk", "_vptroop-hero", "_vpts-lvl", "_vpmax-hp",
-      "_vphero-off", "_vpdmg-red", "_vpspeed", "_vpmax-troops", "_vpcoords", `_vpsmithy-${unitId}`].map((id) => {
+      "_vphero-off", "_vpdmg-red", "_vpspeed", "_vpmax-troops", "_vpcoords", "_vphero-mounted", "_vphero-map",
+      `_vpsmithy-${unitId}`].map((id) => {
       const el = document.getElementById(id);
       return el?.type === "checkbox" ? el.checked : el?.value;
     });
     const cap = tribe && unitId ? troopSendCap(selectedTroopUnit(tribe)) : 0;
-    const state = JSON.stringify([coords, animals, settings, [...disabledUnits], cap]);
+    // Oasis type and tribe also shape the plan; the type arrives from storage after load.
+    const bonus = coords ? oasisBonuses.get(`${coords.x}|${coords.y}`) ?? "" : "";
+    const state = JSON.stringify([coords, animals, settings, [...disabledUnits], cap, bonus, tribe ? detectTribe() : null]);
     const existing = dialog.querySelector("._vpclear");
     if (existing?.dataset.state === state) return;
     existing?.remove();
@@ -133,5 +136,8 @@
   };
   document.addEventListener("change", onSettings, true);
   document.addEventListener("input", onSettings, true);
+  // Stored settings, hero sync and troop totals fill inputs without events; the
+  // state key makes this a cheap no-op until one of them changed.
+  setInterval(onSettings, 1000);
   check();
 })();

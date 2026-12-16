@@ -35,11 +35,11 @@ function harness(body, stored = {}) {
   return { w, doc: w.document, local, sets, close: () => w.close() };
 }
 
-const row = ({ slot = 40785, units = [[3, 4, 1]], bounty = 75, report = 'r1', time = '04:38:03' } = {}) =>
+const row = ({ slot = 40785, units = [[3, 4, 1]], bounty = 75, report = 'r1', time = '04:38:03', state = 'attack_won_withoutLosses_small' } = {}) =>
   `<tr class="slot"><td class="selection"><label class="checkbox"><input data-farm-list-id="1" data-slot-id="${slot}" type="checkbox" name="selectOne"></label></td>
   <td class="target"><a><span>T</span></a></td>
   <td class="troops"><div>${units.map(([tribe, t, n]) => `<span><i class="unit_small tribe${tribe} t${t}"></i><span class="value">${n}</span></span>`).join('')}</div></td>
-  <td class="lastRaid"><div class="lastRaidWrapper"><a class="lastRaidReport " href="/report?id=${report}&amp;s=1"><i class="lastRaidState attack_won_withoutLosses_small"></i><span class="value">${time}</span></a>
+  <td class="lastRaid"><div class="lastRaidWrapper"><a class="lastRaidReport " href="/report?id=${report}&amp;s=1"><i class="lastRaidState ${state}"></i><span class="value">${time}</span></a>
   <div class="lastRaidBounty"><i class="bounty_full_small"></i><span class="value">&#x202D;${bounty}&#x202C;</span></div>
   <div class="averageRaidBounty"><svg viewBox="0 0 82 100"></svg><span class="value">&#x202D;300&#x202C;</span></div></div></td></tr>`;
 const list = rows => `<div class="buildRallyPointFarmList"><table class="slots"><tbody>${rows}</tbody></table></div>`;
@@ -162,5 +162,57 @@ test('the fill average uses only the last 25 raids', () => {
     assert.equal(averageFill(raids), 1, 'the 10 oldest empty raids are ignored');
     assert.equal(averageFill(raids.slice(0, 15)), 5 / 15, 'fewer than 25 raids average all of them');
     assert.equal(averageFill([]), null);
+  } finally { h.close(); }
+});
+
+test('the tooltip is written once; the game stripping it does not make it stack again', async () => {
+  const h = harness(list(row({ units: [[3, 4, 4]], bounty: 75 })));
+  try {
+    await wait(20);
+    const badge = h.doc.querySelector('.tqol-raid-fill');
+    assert.match(badge.title, /^Average of last 1 of 1 raids/);
+    badge.removeAttribute('title'); // the game moves the title into its own tooltip
+    h.doc.querySelector('.lastRaidWrapper').append(h.doc.createElement('span'));
+    await wait(400);
+    assert.equal(h.doc.querySelectorAll('.tqol-raid-fill').length, 1);
+    assert.equal(h.doc.querySelector('.tqol-raid-fill'), badge, 'same badge kept');
+    assert.equal(badge.hasAttribute('title'), false, 'title not written back');
+  } finally { h.close(); }
+});
+
+test('a changed tooltip text gets a fresh badge instead of a second title on the old one', async () => {
+  const h = harness(list(row({ units: [[3, 4, 4]], bounty: 75 })));
+  try {
+    await wait(20);
+    const first = h.doc.querySelector('.tqol-raid-fill');
+    first.removeAttribute('title');
+    h.doc.querySelector('.lastRaidReport').setAttribute('href', '/report?id=r2&s=1');
+    h.doc.querySelector('.lastRaidBounty .value').textContent = '300';
+    await wait(400);
+    const badges = h.doc.querySelectorAll('.tqol-raid-fill');
+    assert.equal(badges.length, 1);
+    assert.notEqual(badges[0], first, 'old badge replaced');
+    assert.equal(first.isConnected, false);
+    assert.match(badges[0].title, /^Average of last 2 of 2 raids/);
+  } finally { h.close(); }
+});
+
+test('a raid where every unit died is no data, not 0%', async () => {
+  const h = harness('');
+  try {
+    const tb = h.doc.createElement('tbody');
+    tb.innerHTML = row({ bounty: 0, state: 'attack_lost_small' });
+    assert.equal(h.w.TravianQoLRaidFill.lastRaid(tb.firstElementChild), null);
+    tb.innerHTML = row({ bounty: 0, state: 'attack_won_withLosses_small' });
+    assert.ok(h.w.TravianQoLRaidFill.lastRaid(tb.firstElementChild), 'partial losses still count');
+  } finally { h.close(); }
+});
+
+test('a lost raid is not stored and gets no badge', async () => {
+  const h = harness(list(row({ bounty: 0, state: 'attack_lost_small' })));
+  try {
+    await wait(20);
+    assert.equal(h.doc.querySelector('.tqol-raid-fill'), null);
+    assert.equal(h.local[KEY], undefined);
   } finally { h.close(); }
 });

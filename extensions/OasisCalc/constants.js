@@ -26,6 +26,8 @@ const COVERAGE_KEY = "cv2_" + _host;
 const HERO_SYNC_KEY = "hs_" + _host;
 // { "x|y": "4:50" } — read by farmlist.js on the rally point farm list.
 const BONUS_KEY = "ob_" + _host;
+// { "x|y": scannedAt } — oases last seen owned by a player.
+const OCCUPIED_KEY = "oc_" + _host;
 
 // defI = defense vs infantry, defC = defense vs cavalry (mounted hero counts as cavalry)
 const ANIMAL_STATS = {
@@ -505,6 +507,20 @@ const HERO_HP_BUFFER = 9;
 const ANIMAL_SPAWN_MINUTES = { 31: 5, 32: 6, 33: 7, 34: 8, 35: 9, 36: 10, 37: 11, 38: 12, 39: 13, 40: 14 };
 const MAX_SCAN_FORECAST_MINUTES = 60;
 
+// Animals an oasis usually spawns, by bonus ("1:25,4:25": r1 lumber, r2 clay,
+// r3 iron, r4 crop). Rare random extras are left out. Null when the type is unknown.
+const OASIS_USUAL_ANIMALS = {
+	1: { 25: [35, 36, 37], 50: [35, 36, 37, 39] },
+	2: { 25: [31, 32, 35], 50: [31, 32, 35, 38] },
+	3: { 25: [31, 32, 34], 50: [31, 32, 34, 37] },
+	4: { 25: [31, 33, 37, 39], 50: [31, 33, 38, 39] },
+};
+function oasisUsualAnimals(bonus) {
+	const parts = String(bonus || "").split(",").map((p) => p.split(":").map(Number));
+	const main = parts.find(([res]) => res >= 1 && res <= 3) || parts.find(([res]) => res === 4);
+	return (main && OASIS_USUAL_ANIMALS[main[0]]?.[main[1]]) || null;
+}
+
 // Risk slider, levels 1-4. Hero: HP loss the score tolerates (`hp`) and the
 // band "Best score" favours. Troops: how much each lost troop's cost counts
 // against net when picking the raid size with the most net per troop sent.
@@ -537,6 +553,7 @@ let scannedKeys = new Set();
 let sessionScannedOases = new Set();
 // Tombstones prevent async storage restoration from resurrecting cleared targets.
 let resolvedOases = new Set();
+let occupiedOases = new Set();
 // Unit ids the user has toggled off in the Troops tab — excluded from all
 // troop calculations and the preview unit pool. Persisted in settings.
 let disabledUnits = new Set();

@@ -142,19 +142,27 @@ function updateVillageDropdown() {
   }
 }
 
-function prefillTroopsFromStorage(villageName) {
-  if (!villageName) return;
+// Fills the troop and smithy inputs from the stored record of `village`. With
+// reset, a village that has no stored troops zeroes the inputs, so a village
+// just selected does not show the previous one's counts.
+function prefillTroopsFromStorage(village, { reset = false } = {}) {
+  if (!village) return Promise.resolve();
 
   const tribeId = detectTribe();
-  if (!tribeId || !TROOP_DATA[tribeId]) return;
+  if (!tribeId || !TROOP_DATA[tribeId]) return Promise.resolve();
 
-  browser.storage.local.get([TROOPS_KEY, SMITHY_KEY, TOTALS_KEY]).then((data) => {
+  const key = villageRecordKey(village);
+  return browser.storage.local.get([TROOPS_KEY, SMITHY_KEY, TOTALS_KEY]).then((data) => {
     villageTroopTotals = data[TOTALS_KEY] || {};
-    const villTroops = (data[TROOPS_KEY] || {})[villageName];
-    if (villTroops) {
+    // Another village may have been selected while storage was read.
+    const current = getActiveVillage();
+    if (!current || villageRecordKey(current) !== key) return;
+
+    const villTroops = readVillageRecord(data[TROOPS_KEY], village);
+    if (villTroops || reset) {
       TROOP_DATA[tribeId].units.forEach((unit) => {
         const uX = parseInt(unit.id.substring(1));
-        const count = villTroops[troopStorageKey(uX)] || 0;
+        const count = (villTroops && villTroops[troopStorageKey(uX)]) || 0;
         const input = document.getElementById(`_vptroop-${unit.id}`);
         if (!input) return;
         input.value = count;
@@ -164,11 +172,12 @@ function prefillTroopsFromStorage(villageName) {
       });
     }
 
-    const villSmithy = (data[SMITHY_KEY] || {})[villageName];
+    const villSmithy = readVillageRecord(data[SMITHY_KEY], village);
     TROOP_DATA[tribeId].units.forEach((unit) => {
       const smithyEl = document.getElementById(`_vpsmithy-${unit.id}`);
       if (smithyEl) smithyEl.value = (villSmithy && villSmithy[unit.id]) || 0;
     });
+    _troopInputsKey = key;
 
     saveSettings();
     renderResults();
@@ -845,6 +854,8 @@ function createUI() {
     if (vSelect.value && vSelect.value.includes("|")) {
       coordsInput.value = escapeHTML(vSelect.value);
       saveSettings();
+      const village = getActiveVillage();
+      if (village) prefillTroopsFromStorage(village, { reset: true });
       renderResults();
       updateCoverageDisplay();
     }

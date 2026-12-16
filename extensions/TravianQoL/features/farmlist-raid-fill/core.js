@@ -38,6 +38,9 @@
 		const report = row.querySelector('.lastRaidReport');
 		const time = report?.querySelector('.value')?.textContent.trim();
 		if (!Number.isFinite(bounty) || !time) return null;
+		// attack_lost: every unit died, so there is no carrying capacity to measure
+		// against. No data, not 0%.
+		if (row.querySelector('.lastRaidState.attack_lost_small')) return null;
 		const cap = slotCapacity(row);
 		if (!(cap > 0)) return null;
 		const reportId = (report.getAttribute('href') || '').match(/[?&]id=([^&#]+)/)?.[1];

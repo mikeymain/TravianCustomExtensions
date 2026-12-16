@@ -87,7 +87,8 @@ test('team scale reports the fewest copies of 1 TT + 1 Haeduan that win with a s
   const run = setup();
   const team = `[{ unit: ${TT}, count: 1, smithyLvl: 0 }, { unit: ${HD}, count: 1, smithyLvl: 0 }]`;
   const small = run(`minimumScale({ x: 0, y: 0, animals: [{ id: 37, count: 1 }] }, ${team}, null, getRiskThresholds(4), 0, 0)`);
-  assert.ok(small.scale >= 1 && small.lostCount < small.scale * 2);
+  // Sized by loss percentage alone: one unit's worth of the team stays alive.
+  assert.ok(small.scale >= 1 && small.lossRate <= 1 - 1 / (small.scale * 2));
   assert.ok(run(`minimumScale({ x: 2, y: 0, animals: [{ id: 40, count: 3 }] }, ${team}, null, getRiskThresholds(4), 2, 0).scale`) > 1);
 });
 
