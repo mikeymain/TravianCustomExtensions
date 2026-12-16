@@ -190,6 +190,15 @@ function rangeText(a, b, fmt = String) {
   return `${fmt(lo)} to ${fmt(hi)}`;
 }
 
+// Send-link attributes carrying the target and the hero HP loss range the row
+// shows, so the report page can show what was expected (report-hp.js).
+function _heroExpectAttrs(o, now, worst) {
+  if (worst == null || worst === "") return "";
+  const lo = Number(now ?? worst), hi = Number(worst);
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return "";
+  return ` data-xy="${escapeHTML(`${o.x}|${o.y}`)}" data-hp="${escapeHTML(`${lo}|${hi}`)}"`;
+}
+
 const _serverSpeed = (() => {
   const speedMatch = window.location.hostname.match(/\.x(\d+)\./);
   const rawSpeed = speedMatch ? parseInt(speedMatch[1]) : 1;
@@ -629,6 +638,7 @@ function renderHeroTab() {
       meta,
       score: escapeHTML(String(o.xp)),
       rallyHref: `/build.php?gid=16&tt=2&eventType=4&targetMapId=${targetMapId}${didParam}`,
+      rallyAttrs: _heroExpectAttrs(o, o.now.hp, o.hp),
       rallyLabel: "Send",
       chips: _garrisonChips(o.animals),
       stats,
@@ -643,6 +653,7 @@ function renderHeroTab() {
       const troops = getEscortTroops();
       if (Object.keys(troops).length) payload.troops = troops;
       stashRallyPayload(a.href, payload);
+      stashHeroExpectationFromLink(a);
     });
   });
 }
@@ -1070,7 +1081,7 @@ function renderTroopTabPreview(
       meta,
       score: escapeHTML(String(o.oasisXP)),
       rallyHref: rallyUrl,
-      rallyAttrs: ` data-slot="${troopSlot}" data-count="${o.minCount}"`,
+      rallyAttrs: ` data-slot="${troopSlot}" data-count="${o.minCount}"` + _heroExpectAttrs(o, o.now?.heroHpLoss, o.heroHpLoss),
       rallyLabel: `Send ${escapeHTML(String(o.minCount))}`,
       chips: _garrisonChips(o.animals),
       stats,
@@ -1086,6 +1097,7 @@ function renderTroopTabPreview(
         hero: !!hero,
         ts: Date.now(),
       });
+      if (hero) stashHeroExpectationFromLink(a);
     });
   });
 }
@@ -1220,7 +1232,7 @@ function renderTroopTab() {
       meta,
       score: escapeHTML(String(o.oasisXP)),
       rallyHref: `/build.php?gid=16&tt=2&eventType=4&targetMapId=${targetMapId}${didParam}`,
-      rallyAttrs: ` data-team="${escapeHTML(JSON.stringify(rallyTroops(o.sendTeam)))}"`,
+      rallyAttrs: ` data-team="${escapeHTML(JSON.stringify(rallyTroops(o.sendTeam)))}"` + _heroExpectAttrs(o, o.now?.heroHpLoss, o.heroHpLoss),
       rallyLabel: `Send ${escapeHTML(String(o.sendTeam.reduce((n, { count }) => n + count, 0)))}`,
       chips: _garrisonChips(o.animals),
       stats,
@@ -1239,6 +1251,7 @@ function renderTroopTab() {
       };
       if (isHeroEnabled) {
         payload.hero = true;
+        stashHeroExpectationFromLink(a);
       }
       stashRallyPayload(a.href, payload);
     });

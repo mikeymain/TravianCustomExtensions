@@ -185,6 +185,41 @@ function stashRallyPayload(href, payload) {
     .catch(() => {});
 }
 
+// Storage key for the hero HP loss the panel expected when a Send link was
+// clicked. report-hp.js builds the same key and shows the value on the report.
+function heroExpectKey() {
+  return "_hx" + location.hostname.replace(/\./g, "").slice(0, 4);
+}
+const HERO_EXPECT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+const HERO_EXPECT_PER_TARGET = 5;
+
+// Saves the expected hero HP loss range [lo, hi] (percent) for target "x|y".
+function stashHeroExpectation(xy, lo, hi) {
+  if (!/^-?\d+\|-?\d+$/.test(xy || "") || !Number.isFinite(lo) || !Number.isFinite(hi)) return;
+  const key = heroExpectKey();
+  const now = Date.now();
+  browser.storage.local
+    .get(key)
+    .then((stored) => {
+      const all = stored[key] && typeof stored[key] === "object" ? stored[key] : {};
+      const next = {};
+      for (const [k, list] of Object.entries(all)) {
+        const kept = (Array.isArray(list) ? list : []).filter((e) => now - (Number(e?.ts) || 0) < HERO_EXPECT_MAX_AGE_MS);
+        if (kept.length) next[k] = kept;
+      }
+      next[xy] = [...(next[xy] || []), { ts: now, lo: Math.min(lo, hi), hi: Math.max(lo, hi) }].slice(-HERO_EXPECT_PER_TARGET);
+      return browser.storage.local.set({ [key]: next });
+    })
+    .catch(() => {});
+}
+
+// Reads data-xy / data-hp ("lo|hi") from a Send link and stores them.
+function stashHeroExpectationFromLink(a) {
+  if (!a.dataset.hp) return;
+  const [lo, hi] = a.dataset.hp.split("|").map(Number);
+  stashHeroExpectation(a.dataset.xy, lo, hi);
+}
+
 // CSS class for a hero HP-loss percentage
 function hpClass(hp) {
   if (hp > 50) return "_vphp-high";

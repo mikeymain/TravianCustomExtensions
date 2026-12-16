@@ -6,7 +6,7 @@
   },
   "manifest_version": 3,
   "name": "Travian Best Oasis Finder",
-  "version": "70.70",
+  "version": "70.72",
   "description": "Oasis scoring and farm-list sorting for Travian.",
   "icons": {
     "16": "icon16.png",
@@ -53,6 +53,11 @@
       "matches": ["*://*.travian.com/build.php*", "*://*.travian.com/building*"],
       "js": ["constants.js", "farmlist.js", "rally-fill.js"],
       "css": ["farmlist.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://*.travian.com/report*"],
+      "js": ["report-hp.js"],
       "run_at": "document_idle"
     }
   ]
