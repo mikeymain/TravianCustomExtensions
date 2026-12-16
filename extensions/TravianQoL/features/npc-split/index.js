@@ -20,6 +20,8 @@
 	const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
 
 	let panel = null;
+	// Re-applies the toggle state and alignment of the current panel.
+	let toggleApply = null;
 	let readout = null;
 	let observer = null;
 	let timer = null;
@@ -326,15 +328,45 @@
 			body.style.display = expanded ? 'flex' : 'none';
 			toggle.textContent = expanded ? 'NPC split ▾' : 'NPC split ▸';
 			toggle.setAttribute('aria-expanded', String(expanded));
+			alignToggle(wrap, toggle);
 		};
 		toggle.addEventListener('click', () => {
 			expanded = !expanded;
 			apply();
 			if (expanded) refresh();
 		});
-		apply();
 		wrap.append(toggle, body);
+		toggleApply = apply;
 		return wrap;
+	}
+
+	/** The game's first button after the panel (Distribute remaining resources), or null. */
+	function gameButtonAfter(wrap) {
+		for (let sib = wrap.nextElementSibling; sib; sib = sib.nextElementSibling) {
+			const btn = sib.matches('button') ? sib : sib.querySelector('button');
+			if (btn) return btn;
+		}
+		return null;
+	}
+
+	// Collapsed, the toggle takes no height and sits level with the game's
+	// gold button below it, on the left. Expanded, it is back above the panel.
+	function alignToggle(wrap, toggle) {
+		Object.assign(wrap.style, { height: '', margin: '8px 0 0' });
+		Object.assign(toggle.style, { position: '', top: '' });
+		const btn = expanded || !wrap.isConnected ? null : gameButtonAfter(wrap);
+		if (!btn) return;
+		Object.assign(wrap.style, { height: '0', margin: '0' });
+		Object.assign(toggle.style, { position: 'relative', top: '0px' });
+		const b = btn.getBoundingClientRect();
+		const t = toggle.getBoundingClientRect();
+		if (!b.height || b.left < t.right) {
+			// No room beside the button: keep the toggle above it.
+			Object.assign(wrap.style, { height: '', margin: '8px 0 0' });
+			Object.assign(toggle.style, { position: '', top: '' });
+			return;
+		}
+		toggle.style.top = `${Math.round(b.top + b.height / 2 - (t.top + t.height / 2))}px`;
 	}
 
 	function buildBody() {
@@ -363,6 +395,7 @@
 	function removePanel() {
 		panel?.remove();
 		panel = null;
+		toggleApply = null;
 		readout = null;
 	}
 
@@ -370,12 +403,16 @@
 		const npc = document.getElementById('npc');
 		if (!npc) return removePanel();
 		// #npc is the dialog's <table>: the panel sits right after it, never inside.
-		if (panel?.isConnected && panel.previousElementSibling === npc) return refresh();
+		if (panel?.isConnected && panel.previousElementSibling === npc) {
+			toggleApply?.();
+			return refresh();
+		}
 		removePanel();
 		if (!data() || !core() || !npc.querySelector('input[name="desired0"]')) return;
 		state.tribe = resolveTribe();
 		panel = buildPanel();
 		npc.after(panel);
+		toggleApply();
 		refresh();
 	}
 
