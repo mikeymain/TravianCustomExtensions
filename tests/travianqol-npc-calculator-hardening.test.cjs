@@ -5,9 +5,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { JSDOM, VirtualConsole } = require('jsdom');
 
-const dir = path.join(__dirname, '..', 'extensions', 'automerchant');
+// The NPC calculator is the TravianQoL "npc-calculator" feature.
+const dir = path.join(__dirname, '..', 'extensions', 'TravianQoL');
 const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
-const isolated = manifest.content_scripts.find(c => !c.world).js;
+const isolated = ['lib/registry.js', ...manifest.content_scripts[0].js.filter(f => f.startsWith('features/npc-calculator/'))];
 const origin = 'https://ts1.x1.europe.travian.com';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const stockBar = [1, 2, 3, 4].map(i => `<span id="l${i}">${i * 100}</span>`).join('');
@@ -22,6 +23,7 @@ function harness(body, url, before = () => {}) {
   before(w);
   const ctx = dom.getInternalVMContext();
   for (const f of isolated) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
+  w.TravianQoL.features.find(f => f.id === 'npc-calculator').init();
   return { w, doc: w.document, navigations, close: () => w.close() };
 }
 

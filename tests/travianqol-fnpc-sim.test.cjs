@@ -5,14 +5,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'extensions', 'automerchant', 'fnpc-sim.js'), 'utf8');
+const src = fs.readFileSync(path.join(__dirname, '..', 'extensions', 'TravianQoL', 'features', 'fnpc', 'sim.js'), 'utf8');
 
 function load(html = '') {
   const dom = new JSDOM(`<html><body>${html}</body></html>`, { runScripts: 'outside-only' });
   const ctx = dom.getInternalVMContext();
   dom.window.api = { storage: { local: { get: async () => ({}) }, onChanged: { addListener() {} } } };
   vm.runInContext(src, ctx);
-  return dom.window;
+  return dom.window.TravianQoLFnpcSim;
 }
 
 const w = load();
