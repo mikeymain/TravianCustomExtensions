@@ -1,5 +1,5 @@
 // Report opener (ex-reportOpener).
-// Injects an "Open Unread" button next to the Archive button on the report
+// Injects an "Open Unread" button left of "Delete all reports" on the report
 // list page. Clicking it collects every unread report's URL and asks the
 // background worker to open each one in a background tab.
 //
@@ -8,6 +8,8 @@
 (function () {
 	let observer = null;
 	let frameId = null;
+	let movedMargin = null;
+	const MAX_GAP_PX = 8;
 
 	function openAllUnread() {
 		const links = [];
@@ -38,30 +40,56 @@
 		chrome.runtime.sendMessage({ action: 'qol_open_tabs', urls: uniqueLinks });
 	}
 
-	// Insert an "Open Unread" button next to the existing Archive button.
-	// Safe to call repeatedly — the id guard prevents duplicates.
+	// The game's "Delete all reports" button: matched by class or label.
+	function findDeleteAll() {
+		const archiveBtn = document.querySelector('button.archive');
+		const root = (archiveBtn && archiveBtn.closest('form')) || document;
+		return Array.from(root.querySelectorAll('button')).find((b) =>
+			b.id !== '_ro-btn' &&
+			(/\bdelete/i.test(b.className) || /delete all/i.test(b.textContent || '')));
+	}
+
+	// Put the button directly left of "Delete all reports" without moving it.
+	// Floated right: a later right float sits to the left of the earlier one.
+	// Otherwise insert before it; if a gap remains (flex auto margin), move
+	// the auto margin onto our button so both sit together on the right.
+	function placeBeforeDelete(btn, del) {
+		if (getComputedStyle(del).float === 'right') {
+			btn.style.float = 'right';
+			del.after(btn);
+			return;
+		}
+		del.before(btn);
+		const gap = del.getBoundingClientRect().left - btn.getBoundingClientRect().right;
+		if (gap > MAX_GAP_PX) {
+			movedMargin = { el: del, value: del.style.marginLeft };
+			btn.style.marginLeft = 'auto';
+			del.style.marginLeft = '2px';
+		}
+	}
+
+	// Insert an "Open Unread" button left of "Delete all reports"; fall back to
+	// after Archive. Safe to call repeatedly: the id guard prevents duplicates.
 	function injectButton() {
 		if (document.getElementById('_ro-btn')) return;
 
-		const wrapper = document.querySelector('.buttonWrapper');
+		const del = findDeleteAll();
 		const archiveBtn = document.querySelector('button.archive');
-		if (!wrapper || !archiveBtn) return;
+		if (!del && !archiveBtn) return;
 
 		const btn = document.createElement('button');
 		btn.id = '_ro-btn';
 		btn.type = 'button';
 		btn.className = 'textButtonV1 green'; // Reuse Travian's own button styling.
 		btn.innerText = 'Open Unread';
-		btn.style.cssText =
-			'flex:0 1 auto;width:auto;padding:0 10px;margin:0 2px;height:25px';
+		btn.style.cssText = 'width:auto;padding:0 10px;margin:0 2px;height:25px';
 		btn.addEventListener('click', (e) => {
 			e.preventDefault();
 			openAllUnread();
 		});
 
-		// Wrapper defaults to inline; flex makes the new button line up cleanly.
-		wrapper.style.display = 'flex';
-		archiveBtn.after(btn);
+		if (del) placeBeforeDelete(btn, del);
+		else archiveBtn.after(btn);
 	}
 
 	function start() {
@@ -82,7 +110,7 @@
 	window.TravianQoL.register({
 		id: 'report-opener',
 		label: 'Open all unread reports button',
-		description: 'Adds an "Open Unread" button next to Archive on the reports page; one click opens every unread report in a background tab.',
+		description: 'Adds an "Open Unread" button left of Delete all reports on the reports page; one click opens every unread report in a background tab.',
 		init() {
 			// Page-scope guard: only run on the reports page.
 			if (!/\/report/.test(location.pathname)) return;
@@ -102,6 +130,8 @@
 			frameId = null;
 			const btn = document.getElementById('_ro-btn');
 			if (btn) btn.remove();
+			if (movedMargin) movedMargin.el.style.marginLeft = movedMargin.value;
+			movedMargin = null;
 		},
 	});
 })();
