@@ -124,10 +124,13 @@
     return payload;
   }
 
+  // Runs at document_start: the payload read takes milliseconds, so amounts
+  // are set as soon as the form renders. Pages without a pending Send never
+  // start the field observer.
   async function run() {
-    if (!(await waitForFields())) return;
     const payload = await readPayload();
     if (!payload) return;
+    if (!(await waitForFields())) return;
     browser.storage.local
       .remove([...keys, payload.targetMapId ? prefix + payload.targetMapId : null].filter(Boolean))
       .catch(() => {});

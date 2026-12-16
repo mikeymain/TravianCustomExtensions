@@ -51,9 +51,14 @@
     },
     {
       "matches": ["*://*.travian.com/build.php*", "*://*.travian.com/building*"],
-      "js": ["constants.js", "farmlist.js", "rally-fill.js"],
+      "js": ["constants.js", "farmlist.js"],
       "css": ["farmlist.css"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://*.travian.com/build.php*", "*://*.travian.com/building*"],
+      "js": ["rally-fill.js"],
+      "run_at": "document_start"
     },
     {
       "matches": ["*://*.travian.com/report*"],
