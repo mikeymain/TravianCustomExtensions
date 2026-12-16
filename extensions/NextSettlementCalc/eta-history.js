@@ -914,6 +914,7 @@ Object.assign(
 
 		return {
 			ETA_RANGES: RANGES,
+			reachedAt,
 			historyPoints,
 			etaSeries,
 			trendFit,

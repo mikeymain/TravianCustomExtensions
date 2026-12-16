@@ -272,10 +272,39 @@ test("totals show time from account and server start to the settle moment", asyn
 	t.after(p.close);
 	const doc = p.w.document;
 	assert.equal(doc.querySelector("#totalRow").hidden, false);
-	assert.match(doc.querySelector("#totalAccount").textContent, /^\d+d \d+h \d+m$/);
-	const days = (id) => Number(doc.querySelector(id).textContent.split("d")[0]);
-	assert.equal(days("#totalServer") - days("#totalAccount"), 1);
+	assert.match(doc.querySelector("#totalAccount").textContent, /^\d+h \d+m$/);
+	const hours = (id) => Number(doc.querySelector(id).textContent.split("h")[0]);
+	assert.equal(hours("#totalServer") - hours("#totalAccount"), 24);
 	assert.equal(doc.querySelector("#serverSelect"), null);
+});
+test("a reached target shows the time it took to reach it", async (t) => {
+	const hour = 3600000;
+	const p = await popup({
+		[key(url)]: {
+			totalCp: 3000,
+			lastUpdate: at,
+			actualDailyCp: 480,
+			speed: 1,
+			villages: [],
+			accountStart: at - 100 * hour,
+			worldStart: at - 124 * hour,
+		},
+		[`tsp_target_cp_${url}`]: 2000,
+		[`tsp_log_${url}`]: [
+			{ t: at - 10 * hour, cp: 1900, daily: 480, target: 2000 },
+			{ t: at - 5 * hour, cp: 2050, daily: 480, target: 2000 },
+		],
+	});
+	t.after(p.close);
+	const doc = p.w.document;
+	// 2000 CP crossed 2.5 h before the 2050 CP sample.
+	assert.equal(doc.querySelector("#totalAccount").textContent, "92h 30m");
+	assert.equal(doc.querySelector("#totalServer").textContent, "116h 30m");
+	const select = doc.querySelector("#targetSlot");
+	select.value = "8000";
+	select.dispatchEvent(new p.w.Event("change"));
+	// 5000 CP at 480 CP/d: 250 h ahead.
+	assert.equal(doc.querySelector("#totalAccount").textContent, "350h 0m");
 });
 test("ETA history toggles a chart of logged ETAs for the selected target", async (t) => {
 	const log = [0, 1, 2].map((i) => ({
