@@ -14,7 +14,13 @@
 ._vpfl-bonus[data-tier="best"] { background: rgba(60, 170, 60, 0.4); }
 ._vpfl-bonus[data-tier="wood"] { background: rgba(230, 190, 30, 0.45); }
 ._vpfl-bonus[data-tier="crop"] { background: rgba(200, 50, 50, 0.45); }
-._vpfl-bonus i { flex: none; }
+/* Fixed icon box: the game's resource icon is wider than its inline box and
+   would otherwise paint over the percentage next to it. */
+._vpfl-bonus i {
+  flex: none; display: inline-block; width: 16px; height: 14px;
+  background-size: contain; background-repeat: no-repeat; background-position: center;
+}
+._vpfl-bonus i + span { margin-left: 2px; }
 ._vpfl-bonus span + i { margin-left: 3px; }
 ._vpfl-unknown { opacity: 0.6; cursor: help; }
 
@@ -54,5 +60,9 @@ th.target button[data-vpfl-def] {
 }
 th.target button[data-vpfl-def]:hover,
 th.target button[data-vpfl-def][aria-pressed="true"] { text-decoration: underline; }
+
+/* A few px between the target column and the troops and last raid columns. */
+table.slots th.troops, table.slots td.troops,
+table.slots th.lastRaid, table.slots td.lastRaid { padding-left: 12px !important; }
 
 table.slots td.population[hidden] { display: none !important; }
