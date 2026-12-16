@@ -342,7 +342,14 @@ const SETTING_FIELDS = [
   "_vprisk",
 ];
 
+// Settings are stored as one object, so a save before this tab has loaded
+// them, or from a tab still showing older values, would overwrite every
+// setting. Saves wait for the load, and other tabs' saves are applied here.
+let _settingsLoaded = false;
+let _lastSettingsJSON = null;
+
 function saveSettings() {
+  if (!_settingsLoaded) return;
   const settings = {};
   SETTING_FIELDS.forEach((id) => {
     const el = document.getElementById(id);
@@ -382,9 +389,13 @@ function saveSettings() {
     });
   }
 
-  const obj = {};
-  obj[SETTINGS_KEY] = settings;
-  browser.storage.local.set(obj);
+  const json = JSON.stringify(settings);
+  if (json !== _lastSettingsJSON) {
+    _lastSettingsJSON = json;
+    browser.storage.local.set({ [SETTINGS_KEY]: settings }).catch((err) => {
+      log(`Settings not saved: ${err?.message || err}`);
+    });
+  }
 
   // Save smithy levels per village
   saveSmithyForCurrentVillage();
@@ -413,70 +424,91 @@ function saveSmithyForCurrentVillage() {
 }
 
 function loadSettings() {
-  return browser.storage.local.get(SETTINGS_KEY).then((data) => {
-    if (!data || !data[SETTINGS_KEY]) return;
-    const settings = data[SETTINGS_KEY];
-
-    // Restore all settings except coords — active village detection handles that
-    SETTING_FIELDS.forEach((id) => {
-      if (id === "_vpcoords") return;
-      const el = document.getElementById(id);
-      if (el && settings[id] !== undefined) el.value = settings[id];
+  return browser.storage.local
+    .get(SETTINGS_KEY)
+    .then((data) => {
+      // A failed read leaves saves off, so stored settings are never replaced
+      // by the panel's defaults.
+      _settingsLoaded = true;
+      const settings = data?.[SETTINGS_KEY];
+      if (!settings) return;
+      _lastSettingsJSON = JSON.stringify(settings);
+      applySettings(settings);
+      // Prefill troop inputs and smithy levels from stored data for the active village
+      const matched = getActiveVillage();
+      if (matched) prefillTroopsFromStorage(matched.name);
     });
+}
 
-    const heroCheck = document.getElementById("_vptroop-hero");
-    if (heroCheck && settings["_vptroop-hero"] !== undefined)
-      heroCheck.checked = settings["_vptroop-hero"];
-    const unitsBox = document.getElementById("_vpunits-box");
-    if (unitsBox && settings["_vpunits-open"] !== undefined) unitsBox.open = !!settings["_vpunits-open"];
-    const escortCheck = document.getElementById("_vpescort-enabled");
-    if (escortCheck) escortCheck.checked = !!settings["_vpescort-enabled"];
+// A save from another tab updates this tab's panel, so this tab's next save
+// does not write its older values back.
+browser.storage.onChanged?.addListener((changes, area) => {
+  if (area !== "local" || !_settingsLoaded || !changes[SETTINGS_KEY]) return;
+  const settings = changes[SETTINGS_KEY].newValue;
+  if (!settings) return;
+  const json = JSON.stringify(settings);
+  if (json === _lastSettingsJSON) return;
+  _lastSettingsJSON = json;
+  applySettings(settings);
+  renderResults();
+});
 
-    const savedTab = settings["_vpactive-tab"] || "hero";
-    document.querySelectorAll("._vptab").forEach((t) => {
-      t.classList.toggle("active", t.dataset.tab === savedTab);
-      t.setAttribute("aria-selected", String(t.dataset.tab === savedTab));
-    });
-    document.getElementById("_vptab-hero").style.display =
-      savedTab === "hero" ? "" : "none";
-    document.getElementById("_vptab-troops").style.display =
-      savedTab === "troops" ? "" : "none";
-    setPanelTab(savedTab);
-
-    const previewUnit = document.getElementById("_vppreview-unit");
-    if (previewUnit && settings["_vppreview-unit"])
-      previewUnit.value = settings["_vppreview-unit"];
-    const escortUnit = document.getElementById("_vpescort-unit");
-    if (escortUnit && settings["_vpescort-unit"]) escortUnit.value = settings["_vpescort-unit"];
-
-    // Restore disabled units and reflect them on the (already built) unit grid
-    if (Array.isArray(settings["_vpdisabled-units"])) {
-      disabledUnits = new Set(settings["_vpdisabled-units"]);
-      document.querySelectorAll("._vpunit-cell").forEach((cell) => {
-        cell.classList.toggle(
-          "unit-disabled",
-          disabledUnits.has(cell.dataset.unitId),
-        );
-      });
-    }
-
-    // Restore density (panel class) and sync the mode segmented buttons + hero summary
-    setDensity(settings["_vpdensity"] || "normal");
-    updateModeButtons();
-    updateHeroSummary();
-
-    // Restore a previously dragged panel position
-    if (settings["_vppos"]) {
-      const panel = document.getElementById("_vppanel");
-      if (panel) {
-        panel.style.left = settings["_vppos"].left;
-        panel.style.top = settings["_vppos"].top;
-        panel.style.right = "auto";
-      }
-    }
-
-    // Prefill troop inputs and smithy levels from stored data for the active village
-    const matched = getActiveVillage();
-    if (matched) prefillTroopsFromStorage(matched.name);
+function applySettings(settings) {
+  // Restore all settings except coords — active village detection handles that
+  SETTING_FIELDS.forEach((id) => {
+    if (id === "_vpcoords") return;
+    const el = document.getElementById(id);
+    if (el && settings[id] !== undefined) el.value = settings[id];
   });
+
+  const heroCheck = document.getElementById("_vptroop-hero");
+  if (heroCheck && settings["_vptroop-hero"] !== undefined)
+    heroCheck.checked = settings["_vptroop-hero"];
+  const unitsBox = document.getElementById("_vpunits-box");
+  if (unitsBox && settings["_vpunits-open"] !== undefined) unitsBox.open = !!settings["_vpunits-open"];
+  const escortCheck = document.getElementById("_vpescort-enabled");
+  if (escortCheck) escortCheck.checked = !!settings["_vpescort-enabled"];
+
+  const savedTab = settings["_vpactive-tab"] || "hero";
+  document.querySelectorAll("._vptab").forEach((t) => {
+    t.classList.toggle("active", t.dataset.tab === savedTab);
+    t.setAttribute("aria-selected", String(t.dataset.tab === savedTab));
+  });
+  document.getElementById("_vptab-hero").style.display =
+    savedTab === "hero" ? "" : "none";
+  document.getElementById("_vptab-troops").style.display =
+    savedTab === "troops" ? "" : "none";
+  setPanelTab(savedTab);
+
+  const previewUnit = document.getElementById("_vppreview-unit");
+  if (previewUnit && settings["_vppreview-unit"])
+    previewUnit.value = settings["_vppreview-unit"];
+  const escortUnit = document.getElementById("_vpescort-unit");
+  if (escortUnit && settings["_vpescort-unit"]) escortUnit.value = settings["_vpescort-unit"];
+
+  // Restore disabled units and reflect them on the (already built) unit grid
+  if (Array.isArray(settings["_vpdisabled-units"])) {
+    disabledUnits = new Set(settings["_vpdisabled-units"]);
+    document.querySelectorAll("._vpunit-cell").forEach((cell) => {
+      cell.classList.toggle(
+        "unit-disabled",
+        disabledUnits.has(cell.dataset.unitId),
+      );
+    });
+  }
+
+  // Restore density (panel class) and sync the mode segmented buttons + hero summary
+  setDensity(settings["_vpdensity"] || "normal");
+  updateModeButtons();
+  updateHeroSummary();
+
+  // Restore a previously dragged panel position
+  if (settings["_vppos"]) {
+    const panel = document.getElementById("_vppanel");
+    if (panel) {
+      panel.style.left = settings["_vppos"].left;
+      panel.style.top = settings["_vppos"].top;
+      panel.style.right = "auto";
+    }
+  }
 }
