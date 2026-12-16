@@ -1263,6 +1263,25 @@ button.textButtonV1.gold.disabled, button.textButtonV1.gold:disabled { color: va
   border-bottom-color: var(--nm-elevated) !important;
 }
 
+/* Icon filter buttons (report type filters etc.): the native sprite paints a
+   bright green/yellow face. Dark face; active filters keep a green edge. */
+button.iconFilter {
+  background-image: none !important;
+  background-color: var(--nm-base) !important;
+  border: 1px solid var(--nm-border) !important;
+  border-radius: 3px !important;
+  box-sizing: border-box !important;
+}
+
+button.iconFilter:hover {
+  background-color: var(--nm-hover) !important;
+}
+
+button.iconFilter.iconFilterActive {
+  background-color: var(--nm-green-hdr) !important;
+  border-color: var(--nm-link) !important;
+}
+
 #resourceSelection > div,
 #rallyPointSimulators .subTabs {
   background-color: var(--nm-base) !important;
