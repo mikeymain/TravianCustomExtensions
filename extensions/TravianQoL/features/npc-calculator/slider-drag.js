@@ -53,7 +53,7 @@
 	document.addEventListener(
 		"pointerdown",
 		(e) => {
-			if (e.button !== 0 || !e.isTrusted) return;
+			if (!NPC.enabled.sliderDrag || e.button !== 0 || !e.isTrusted) return;
 			const bar = e.target.closest && e.target.closest(BAR);
 			if (!bar) return;
 			// The +/- end caps sit inside the bar. Presses there are clicks on

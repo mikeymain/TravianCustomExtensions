@@ -23,7 +23,7 @@ function harness(body) {
   Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; } });
   const ctx = dom.getInternalVMContext();
   for (const f of isolated) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
-  w.TravianQoL.features.find(f => f.id === 'npc-calculator').init();
+  w.TravianQoL.features.filter(f => f.id.startsWith('npc-')).forEach(f => f.init());
   return { w, doc: w.document, close: () => w.close() };
 }
 

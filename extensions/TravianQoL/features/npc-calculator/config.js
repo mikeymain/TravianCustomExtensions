@@ -13,6 +13,9 @@
 /* eslint-disable no-redeclare */
 var NPC = NPC || {};
 
+// Part switches, set by the toggles registered in main.js.
+NPC.enabled = NPC.enabled || { lock: false, sliderDrag: false, transferTotals: false };
+
 NPC.CONFIG = {
 	STEALTH: true,
 };

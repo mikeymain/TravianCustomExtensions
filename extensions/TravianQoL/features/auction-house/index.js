@@ -30,6 +30,8 @@
   let panel = null;
   let panelBody = null;
   let tabButtons = [];
+  // Tabs switched off in the options; every tab starts off until its toggle inits.
+  const disabledTabs = new Set(TABS.map((tab) => tab.id));
   let pagehideListener = null;
 
   const P = () => globalThis.TravianQoLAuctionPersist;
@@ -170,12 +172,22 @@
 
   // ---- tab selection ------------------------------------------------------
 
+  function visibleTabs() {
+    return TABS.filter((tab) => !disabledTabs.has(tab.id));
+  }
+
+  // Re-render after a tab toggle changes.
+  function refreshTabs() {
+    renderedSig = null;
+    if (active && loaded) renderPanel(loaded.state, Date.now());
+  }
+
   // chrome.storage, not localStorage: the game page can read its own origin's localStorage.
   function loadTab() {
     try {
       chrome.storage.local.get(TAB_STORAGE_KEY, (res) => {
         const saved = res?.[TAB_STORAGE_KEY];
-        if (chrome.runtime?.lastError || !active || !TABS.some((tab) => tab.id === saved) || saved === selectedTab) return;
+        if (chrome.runtime?.lastError || !active || !visibleTabs().some((tab) => tab.id === saved) || saved === selectedTab) return;
         selectedTab = saved;
         renderedSig = null;
         if (loaded) renderPanel(loaded.state, Date.now());
@@ -321,7 +333,12 @@
   function renderPanel(state, now) {
     const api = apis();
     if (!panel || !api) return;
+    const visible = visibleTabs();
+    panel.style.display = visible.length ? '' : 'none';
+    if (!visible.length) return;
+    if (!visible.some((tab) => tab.id === selectedTab)) selectedTab = visible[0].id;
     tabButtons.forEach((button) => {
+      button.style.display = disabledTabs.has(button.dataset.tab) ? 'none' : '';
       button.setAttribute('aria-selected', String(button.dataset.tab === selectedTab));
     });
     const sig = panelSig(state);
@@ -398,4 +415,21 @@
     init,
     destroy,
   });
+
+  // One toggle per panel tab.
+  for (const tab of TABS) {
+    window.TravianQoL.register({
+      id: `auction-house-${tab.id}`,
+      label: `Auction house: ${tab.label}`,
+      description: `Shows the ${tab.label} tab in the auction house panel.`,
+      init() {
+        disabledTabs.delete(tab.id);
+        refreshTabs();
+      },
+      destroy() {
+        disabledTabs.add(tab.id);
+        refreshTabs();
+      },
+    });
+  }
 })();

@@ -43,11 +43,51 @@
 	window.TravianQoL.register({
 		id: "npc-calculator",
 		label: "NPC calculator",
-		description: "Troops trainable after an NPC trade, resource split tools and hero resource transfers on NPC and training pages. Turning it off takes effect after a reload.",
+		description: "Troops trainable after an NPC trade and hero resource pulls on NPC and training pages. Turning it off takes effect after a reload.",
 		init() {
 			if (started) return;
 			started = true;
 			init();
 		},
 	});
+
+	// Separate toggles for the parts that work outside the troop calculator.
+	// Each part reads NPC.enabled, so these take effect without a reload.
+	const parts = [
+		{
+			id: "npc-lock",
+			key: "lock",
+			label: "NPC value locks",
+			description: "Lock buttons next to the NPC dialog inputs; Distribute remaining leaves locked values unchanged.",
+			on: () => NPC.NpcLock?.setup(),
+			off: () => NPC.NpcLock?.teardown(),
+		},
+		{
+			id: "npc-slider-drag",
+			key: "sliderDrag",
+			label: "Draggable market sliders",
+			description: "Press and drag the marketplace send-resources bars to set an amount.",
+		},
+		{
+			id: "npc-transfer-totals",
+			key: "transferTotals",
+			label: "Hero transfer totals",
+			description: "Needed and Selected totals in the hero resource transfer dialog.",
+		},
+	];
+	for (const part of parts) {
+		window.TravianQoL.register({
+			id: part.id,
+			label: part.label,
+			description: part.description,
+			init() {
+				NPC.enabled[part.key] = true;
+				part.on?.();
+			},
+			destroy() {
+				NPC.enabled[part.key] = false;
+				part.off?.();
+			},
+		});
+	}
 })();

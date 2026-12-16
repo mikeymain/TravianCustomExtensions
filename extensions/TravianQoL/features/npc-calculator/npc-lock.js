@@ -87,6 +87,7 @@
 	}
 
 	function setup() {
+		if (!NPC.enabled.lock) return;
 		for (const input of getInputs()) {
 			if (!input || buttonFor(input)) continue;
 			const btn = document.createElement("button");
@@ -120,7 +121,7 @@
 		(e) => {
 			const btn = e.target && e.target.closest && e.target.closest("button, a");
 			if (!btn || btn.classList.contains(BTN_CLASS)) return;
-			if (!/distribute/i.test(btn.textContent || "")) return;
+			if (!NPC.enabled.lock || !/distribute/i.test(btn.textContent || "")) return;
 			if (!getInputs().some((x) => x && locks.has(x))) return;
 			e.preventDefault();
 			e.stopImmediatePropagation();
@@ -129,6 +130,15 @@
 		},
 		true,
 	);
+
+	// Toggle hooks for main.js: setup on enable, unlock and remove on disable.
+	NPC.NpcLock = {
+		setup,
+		teardown() {
+			unlockAll();
+			document.querySelectorAll("." + BTN_CLASS).forEach((b) => b.remove());
+		},
+	};
 
 	setup();
 	const probe = document.getElementsByName("desired0");

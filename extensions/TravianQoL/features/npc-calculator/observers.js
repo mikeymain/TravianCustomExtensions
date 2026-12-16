@@ -21,7 +21,7 @@ NPC.TransferDialogObserver = {
   _lastTarget: null,
 
   _inject(dlg) {
-    if (this._injected.has(dlg)) return;
+    if (!NPC.enabled.transferTotals || this._injected.has(dlg)) return;
     const names = ["lumber", "clay", "iron", "crop"];
     const inputs = names.map((n) => dlg.querySelector(`input[name="${n}"]`));
     if (inputs.some((i) => !i)) return;

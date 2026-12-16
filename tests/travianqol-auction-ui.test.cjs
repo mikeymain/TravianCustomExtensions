@@ -81,7 +81,13 @@ function harness(url, body, { stored = {} } = {}) {
   for (const file of FILES) {
     vm.runInContext(fs.readFileSync(path.join(dir, file), 'utf8'), ctx, { filename: file });
   }
-  const feature = w.TravianQoL.features.find((f) => f.id === 'auction-house');
+  const main = w.TravianQoL.features.find((f) => f.id === 'auction-house');
+  const tabs = w.TravianQoL.features.filter((f) => f.id.startsWith('auction-house-'));
+  // Main feature plus its per-tab toggles, as the loader would start them.
+  const feature = {
+    init() { main.init(); tabs.forEach((f) => f.init()); },
+    destroy() { tabs.forEach((f) => f.destroy()); main.destroy(); },
+  };
   return { w, doc: w.document, local, requests, faults, errors, feature, close: () => w.close() };
 }
 
@@ -239,6 +245,23 @@ test('panel moves after the last game table when React keeps it at the top of #a
     assert.equal(panel.previousElementSibling.className, 'soldListWrapper');
   } finally {
     h.feature.destroy();
+    h.close();
+  }
+});
+
+test('tab toggles: a switched-off tab is hidden, all off hides the panel', async () => {
+  const h = harness(OVERVIEW_URL, fixtures.OVERVIEW_PAGE);
+  try {
+    h.feature.init();
+    await wait(600);
+    const tab = (id) => h.doc.querySelector(`.tqol-ah-tab[data-tab="${id}"]`);
+    const mine = h.w.TravianQoL.features.find((f) => f.id === 'auction-house-mine');
+    mine.destroy();
+    assert.equal(tab('mine').style.display, 'none');
+    assert.equal(tab('prices').style.display, '');
+    for (const id of ['prices', 'activity']) h.w.TravianQoL.features.find((f) => f.id === `auction-house-${id}`).destroy();
+    assert.equal(h.doc.querySelector('.tqol-ah-panel').style.display, 'none');
+  } finally {
     h.close();
   }
 });
