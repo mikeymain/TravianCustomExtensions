@@ -101,7 +101,12 @@ table.slots th.distance, table.slots td.distance,
 table.slots th.troops, table.slots td.troops,
 table.slots th.lastRaid, table.slots td.lastRaid { width: 1px !important; }
 table.slots th.distance, table.slots td.distance { padding-left: 4px !important; padding-right: 4px !important; }
-table.slots td.distance { text-align: left !important; }
+/* Distance and troops values end at the right edge of their header, like
+   population. */
+table.slots td.distance,
+table.slots th.troops, table.slots td.troops { text-align: right !important; }
+table.slots th.troops > div, table.slots td.troops > div { margin-left: auto; }
+table.slots td.troops > div { justify-content: end; }
 table.slots th.troops, table.slots td.troops,
 table.slots th.lastRaid, table.slots td.lastRaid { padding-left: 6px !important; }
 table.slots th.troops, table.slots td.troops,
